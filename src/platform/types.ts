@@ -9,6 +9,13 @@ export interface SendPromptRequest {
   prompt: string
 }
 
+/** Work that exists only in a task's checkout (not on any remote). */
+export interface RepoState {
+  uncommitted: number
+  unpushed: number
+  stashes: number
+}
+
 export interface AppInfo {
   runtime: 'electron' | 'web'
   version: string
@@ -22,6 +29,8 @@ export interface Platform {
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   /** Streams git's progress lines while a clone runs. Returns an unsubscribe. */
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
+  /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
+  getRepoState(cwd: string): Promise<RepoState>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** App state as JSON text, or null on first run. */

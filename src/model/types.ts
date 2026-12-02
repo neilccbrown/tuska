@@ -65,6 +65,8 @@ export interface Task {
   /** True once the session exists on disk, so later prompts must `--resume` it. */
   sessionStarted: boolean
   messages: ChatMessage[]
+  /** Archived tasks are tucked into their project's "Archived" section; nothing is deleted. */
+  archived?: boolean
   /** Unsent text in the prompt box. */
   draft: string
 }

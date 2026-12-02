@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { platform } from '../platform'
+import { platform, type RepoState } from '../platform'
 import { projectNameFromUrl } from './git'
 import { applyAgentEvent, fail } from './events'
 import { deserialize, serialize } from './persist'
@@ -70,6 +70,55 @@ export function addTask(projectId: string) {
 export function chooseType(task: Task, type: TaskTypeId) {
   task.type = type
   task.draft = taskTypeById(type).promptPrefix
+}
+
+// ---- Archiving ----
+
+/** Set when archiving needs the user's confirmation (unsaved work found, or the check failed). */
+export interface ArchiveRequest {
+  taskId: string
+  state?: RepoState
+  error?: string
+}
+export const archiveRequest = ref<ArchiveRequest | null>(null)
+export const archiveRequestTask = computed(() => (archiveRequest.value ? findTask(archiveRequest.value.taskId) : undefined))
+
+let archiveCheckInFlight = false
+
+/** Archives a task, first checking its checkout for work that exists nowhere else. */
+export async function requestArchive(task: Task) {
+  if (archiveCheckInFlight || task.archived || task.status === 'running') return
+  if (task.checkout?.state !== 'ready') return archive(task) // nothing on disk to lose
+  archiveCheckInFlight = true
+  try {
+    const state = await platform.getRepoState(task.checkout.path)
+    if (state.uncommitted || state.unpushed || state.stashes) archiveRequest.value = { taskId: task.id, state }
+    else archive(task)
+  } catch (e: any) {
+    // If we can't tell, ask rather than silently assuming it's safe.
+    archiveRequest.value = { taskId: task.id, error: String(e?.message ?? e) }
+  } finally {
+    archiveCheckInFlight = false
+  }
+}
+
+export function confirmArchive() {
+  const task = archiveRequestTask.value
+  archiveRequest.value = null
+  if (task) archive(task)
+}
+
+export function cancelArchive() {
+  archiveRequest.value = null
+}
+
+export function unarchive(task: Task) {
+  task.archived = false
+}
+
+function archive(task: Task) {
+  task.archived = true
+  if (selectedId.value === task.id) selectedId.value = undefined
 }
 
 export function sendPrompt(task: Task) {

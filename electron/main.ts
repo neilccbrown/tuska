@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import path from 'node:path'
-import { AgentRunner, cloneRepo, validateSend } from './agent'
+import { AgentRunner, cloneRepo, getRepoState, validateCheckout, validateSend } from './agent'
 import { loadState, saveState } from './state'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
@@ -69,6 +69,8 @@ ipcMain.handle('agent:send', (_e, req: Record<string, unknown>) => {
   const v = validateSend(checkoutsRoot(), req)
   runner.send(v.taskId, v.req)
 })
+
+ipcMain.handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd)))
 
 ipcMain.handle('state:load', () => loadState(stateFile()))
 ipcMain.handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))

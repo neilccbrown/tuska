@@ -7,6 +7,7 @@
  *   GET  /api/state   -> saved state JSON text, or 204 if none
  *   PUT  /api/state   -> saves the request body
  *   POST /api/clone   { taskId, gitUrl } -> { path }
+ *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
  *
@@ -17,7 +18,7 @@
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { AgentRunner, cloneRepo, validateSend } from '../electron/agent'
+import { AgentRunner, cloneRepo, getRepoState, validateCheckout, validateSend } from '../electron/agent'
 import { loadState, saveState } from '../electron/state'
 
 const PORT = Number(process.env.FUTURE_IDE_SERVER_PORT ?? 8787)
@@ -89,6 +90,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))
     runner.send(v.taskId, v.req)
     return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/repo-state') {
+    const { cwd } = JSON.parse(await readBody(req))
+    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd)))
   }
   json(res, 404, { error: 'Not found' })
 }

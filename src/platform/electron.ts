@@ -1,8 +1,9 @@
-import type { Platform, SendPromptRequest } from './types'
+import type { Platform, RepoState, SendPromptRequest } from './types'
 
 interface ElectronAPI {
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  getRepoState(cwd: string): Promise<RepoState>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
@@ -23,6 +24,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
       return { runtime: 'electron', version: i.version, details: `Electron ${i.electron} on ${i.platform}` }
     },
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
+    getRepoState: (cwd) => api.getRepoState(cwd),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),
     saveState: (json) => api.saveState(json),

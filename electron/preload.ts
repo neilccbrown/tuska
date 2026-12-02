@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   cloneRepo: (taskId: string, gitUrl: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl),
   sendPrompt: (req: unknown) => ipcRenderer.invoke('agent:send', req),
+  getRepoState: (cwd: string) => ipcRenderer.invoke('repo:state', cwd),
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),
   onCloneProgress: (cb: (msg: { taskId: string; line: string }) => void) => {

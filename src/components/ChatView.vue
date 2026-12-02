@@ -42,7 +42,7 @@ watch(() => props.task.id, async () => {
     <header>
       <h2>{{ project.name }} / {{ task.name }}</h2>
       <div class="meta">
-        {{ taskTypeById(task.type!).label }} ·
+        {{ taskTypeById(task.type!).label }}<template v-if="task.archived"> (archived)</template> ·
         <template v-if="task.checkout?.state === 'ready'"><code>{{ task.checkout.path }}</code></template>
         <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
         <template v-else-if="task.checkout?.state === 'error'">clone failed</template>

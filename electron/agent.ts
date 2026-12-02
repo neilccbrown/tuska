@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -89,15 +89,47 @@ export interface SendRequest {
   prompt: string
 }
 
+/** Resolves `cwd` and checks it is an existing directory inside our checkouts folder. */
+export function validateCheckout(checkoutsRoot: string, cwd: unknown): string {
+  const root = path.resolve(checkoutsRoot) + path.sep
+  const resolved = path.resolve(String(cwd))
+  if (!resolved.startsWith(root) || !fs.existsSync(resolved)) throw new Error('Checkout not found')
+  return resolved
+}
+
+export interface RepoState {
+  /** Modified, staged or untracked files. */
+  uncommitted: number
+  /** Commits on any local branch that exist on no remote. */
+  unpushed: number
+  stashes: number
+}
+
+const git = (cwd: string, args: string[]): Promise<string> =>
+  new Promise((resolve, reject) =>
+    execFile('git', args, { cwd, timeout: 20000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
+      err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
+  )
+
+const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
+
+/** Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. */
+export async function getRepoState(cwd: string): Promise<RepoState> {
+  const [status, unpushed, stash] = await Promise.all([
+    git(cwd, ['status', '--porcelain']),
+    git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),
+    git(cwd, ['stash', 'list']),
+  ])
+  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash) }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Validates an untrusted send request: the agent may only run inside a checkout we created. */
 export function validateSend(checkoutsRoot: string, req: Record<string, unknown>): { taskId: string; req: SendRequest } {
   const taskId = String(req.taskId)
   if (!SAFE_ID.test(taskId)) throw new Error('Invalid task id')
-  const root = path.resolve(checkoutsRoot) + path.sep
-  const cwd = path.resolve(String(req.cwd))
-  if (!cwd.startsWith(root) || !fs.existsSync(cwd)) throw new Error('Checkout not found')
+  const cwd = validateCheckout(checkoutsRoot, req.cwd)
   if (!UUID.test(String(req.sessionId))) throw new Error('Invalid session id')
   return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt) } }
 }

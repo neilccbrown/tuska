@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
 import NewProjectDialog from './components/NewProjectDialog.vue'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import TaskTypePicker from './components/TaskTypePicker.vue'
-import { addProject, addTask, chooseType, projects, selected, selectedId, sendPrompt } from './model/store'
+import {
+  addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
+  projects, requestArchive, selected, selectedId, sendPrompt, unarchive,
+} from './model/store'
 
 const showNewProject = ref(false)
 
@@ -21,7 +25,7 @@ function onCreateProject(gitUrl: string) {
       <div class="toolbar">
         <button @click="showNewProject = true">+ New project</button>
       </div>
-      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" />
     </template>
     <template #right>
       <template v-if="selected">
@@ -41,6 +45,14 @@ function onCreateProject(gitUrl: string) {
       <div v-else class="detail"><p class="empty">Select a task</p></div>
     </template>
   </SplitPane>
+  <ArchiveDialog
+    :open="!!archiveRequest"
+    :task-name="archiveRequestTask?.name ?? ''"
+    :state="archiveRequest?.state"
+    :error="archiveRequest?.error"
+    @confirm="confirmArchive"
+    @cancel="cancelArchive"
+  />
   <NewProjectDialog
     :open="showNewProject"
     :existing-urls="projects.map((p) => p.gitUrl)"
