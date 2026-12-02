@@ -1,4 +1,4 @@
-import type { ChatMessage, Task } from './types'
+import type { ChatMessage, Task, TokenUsage } from './types'
 
 const MAX_OUTPUT = 20000
 
@@ -26,6 +26,22 @@ function flattenPatch(result: any): string[] | undefined {
     out.push(...(h.lines ?? []))
   }
   return out
+}
+
+/** Sums Claude's per-model usage map (modelUsage-style) into one cost and token count. */
+function sumModelUsage(map: any): { costUsd: number; tokens: TokenUsage } | undefined {
+  const models = map && typeof map === 'object' ? Object.values<any>(map) : []
+  if (!models.length) return undefined
+  const t: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  let costUsd = 0
+  for (const m of models) {
+    costUsd += m.costUSD ?? 0
+    t.input += m.inputTokens ?? 0
+    t.output += m.outputTokens ?? 0
+    t.cacheRead += m.cacheReadInputTokens ?? 0
+    t.cacheWrite += m.cacheCreationInputTokens ?? 0
+  }
+  return { costUsd, tokens: t }
 }
 
 export function fail(task: Task, text: string) {
@@ -73,18 +89,27 @@ export function applyAgentEvent(task: Task, ev: any) {
       }
       break
     }
-    case 'result':
+    case 'result': {
+      // `total_cost_usd` is cumulative for the whole (resumed) session, so it can't be summed.
+      // The per-prompt figure is in `model_usage_since_last_result`; fall back to differencing totals.
+      const totalCostUsd: number = ev.total_cost_usd ?? 0
+      const prev = [...task.messages].reverse().find((m) => m.kind === 'summary')
+      const perPrompt = sumModelUsage(ev.model_usage_since_last_result)
+      const costUsd = perPrompt?.costUsd ?? Math.max(0, totalCostUsd - (prev?.kind === 'summary' ? prev.totalCostUsd : 0))
       task.messages.push({
         kind: 'summary',
         ok: !ev.is_error,
         durationMs: ev.duration_ms ?? 0,
-        costUsd: ev.total_cost_usd ?? 0,
+        costUsd,
+        totalCostUsd,
+        tokens: perPrompt?.tokens,
         turns: ev.num_turns ?? 0,
         denials: (ev.permission_denials ?? []).map((d: any) => ({ tool: String(d.tool_name), detail: summarizeInput(d.tool_input) })),
       })
       if (ev.is_error) fail(task, String(ev.result ?? 'The agent reported an error'))
       else task.status = 'awaiting-input' // the agent's turn is over; it's waiting for us
       break
+    }
     case 'process_exit':
       // Exit without a `result` event means the run died abnormally.
       if (task.status === 'running') fail(task, ev.stderr?.trim() || `Agent exited unexpectedly (code ${ev.code})`)

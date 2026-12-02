@@ -34,6 +34,17 @@ function migrateMessage(m: any): ChatMessage {
 
 function repairTask(t: Task): Task {
   const task: Task = { ...t, messages: (t.messages ?? []).map(migrateMessage), draft: t.draft ?? '' }
+  // Early versions saved Claude's cumulative session cost as each prompt's cost. Convert to per-prompt.
+  let prevTotal = 0
+  for (const m of task.messages) {
+    if (m.kind !== 'summary') continue
+    if (m.totalCostUsd === undefined) {
+      const total = m.costUsd
+      m.totalCostUsd = total
+      m.costUsd = Math.max(0, total - prevTotal)
+    }
+    prevTotal = m.totalCostUsd
+  }
   if (task.checkout?.state === 'cloning') {
     // The clone process died with the app; the partial checkout is not usable.
     task.checkout = { state: 'error', error: 'The clone was interrupted when the app closed.' }

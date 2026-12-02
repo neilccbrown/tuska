@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { Project } from '../model/types'
+import { costTooltip, formatUsd, taskCost } from '../model/cost'
 import StatusIcon from './StatusIcon.vue'
 
 defineProps<{ projects: Project[]; selectedId?: string }>()
@@ -28,7 +29,8 @@ function toggle(id: string) {
         <li v-for="t in p.tasks" :key="t.id">
           <button class="task" :class="{ selected: t.id === selectedId }" @click="emit('select', t.id)">
             <StatusIcon :status="t.status" />
-            {{ t.name }}
+            <span class="name">{{ t.name }}</span>
+            <span v-if="taskCost(t).prompts" class="cost" :title="costTooltip(taskCost(t))">{{ formatUsd(taskCost(t).usd) }}</span>
           </button>
         </li>
       </ul>
@@ -50,5 +52,7 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .chevron { display: inline-block; width: 10px; transition: transform .12s; }
 .chevron.closed { transform: rotate(-90deg); }
 .task { padding: 5px 10px 5px 30px; }
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cost { flex: none; font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 .task.selected { background: var(--bg-selected); }
 </style>

@@ -2,6 +2,13 @@ import type { TaskTypeId } from './taskTypes'
 
 export type TaskStatus = 'idle' | 'running' | 'awaiting-input' | 'error' | 'done'
 
+export interface TokenUsage {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+}
+
 /** One entry in a task's transcript. `kind` decides how it is rendered (see display.ts). */
 export type ChatMessage =
   | { kind: 'user'; text: string }
@@ -22,7 +29,18 @@ export type ChatMessage =
       parentId?: string
     }
   | { kind: 'session'; model: string; toolCount: number; cwd: string }
-  | { kind: 'summary'; ok: boolean; durationMs: number; costUsd: number; turns: number; denials: { tool: string; detail: string }[] }
+  | {
+      kind: 'summary'
+      ok: boolean
+      durationMs: number
+      /** Cost of this prompt only (not the session running total). */
+      costUsd: number
+      /** Claude's session running total as of this prompt; kept so per-prompt cost can be derived if needed. */
+      totalCostUsd: number
+      tokens?: TokenUsage
+      turns: number
+      denials: { tool: string; detail: string }[]
+    }
   | { kind: 'error'; text: string }
 
 export type MessageKind = ChatMessage['kind']
