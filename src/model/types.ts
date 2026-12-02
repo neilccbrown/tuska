@@ -30,6 +30,18 @@ export type ChatMessage =
       /** Set when issued by a sub-agent rather than the main agent. */
       parentId?: string
     }
+  /** The agent paused to ask whether it may run something it isn't automatically allowed to. */
+  | {
+      kind: 'approval'
+      id: string
+      toolName: string
+      input: Record<string, unknown>
+      /** Identifies "the same action", for "allow for this task". */
+      key: string
+      state: 'pending' | 'allowed' | 'denied' | 'cancelled'
+      /** True if the user chose to allow this action for the rest of the task. */
+      remembered?: boolean
+    }
   | { kind: 'session'; model: string; toolCount: number; cwd: string }
   | {
       kind: 'summary'
@@ -63,6 +75,8 @@ export interface Task {
   title?: string
   /** What the task is trying to achieve; shown at the top of the task's pane. */
   description?: string
+  /** Actions the user allowed for the rest of this task (keys from approval requests). */
+  allowedActions?: string[]
   /** State reported in the current reply, applied when the run finishes. */
   reportedState?: AgentState
   /** Unset until the user picks a type for a newly created task. */

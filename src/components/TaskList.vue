@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import { parseGitHubUrl } from '../model/git'
+import { isBusy } from '../model/taskState'
 import { projectStats } from '../model/store'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
@@ -36,8 +37,8 @@ function openMenu(e: MouseEvent, task: Task) {
     ? [{ label: 'Unarchive', onSelect: () => emit('unarchive', task) }]
     : [{
         label: 'Archive',
-        disabled: task.status === 'running',
-        title: task.status === 'running' ? 'Wait for the task to finish first' : undefined,
+        disabled: isBusy(task),
+        title: isBusy(task) ? 'Wait for the task to finish first' : undefined,
         onSelect: () => emit('archive', task),
       }]
   menu.value = { x: e.clientX, y: e.clientY, items }

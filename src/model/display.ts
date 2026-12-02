@@ -16,6 +16,7 @@ export const kindDisplay: Record<MessageKind, DisplayMode> = {
   assistant: 'shown',
   error: 'shown',
   verification: 'shown',
+  approval: 'shown',
   thinking: 'collapsed',
   tool: 'collapsed', // refined per tool below
   summary: 'collapsed',
@@ -37,5 +38,6 @@ export const toolDisplay: Record<string, DisplayMode> = {
 
 export function displayFor(m: ChatMessage): DisplayMode {
   if (m.kind === 'tool') return toolDisplay[m.name] ?? kindDisplay.tool
+  if (m.kind === 'approval' && m.state !== 'pending') return 'collapsed' // once answered, just a line in the history
   return kindDisplay[m.kind]
 }

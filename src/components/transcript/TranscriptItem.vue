@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { displayFor } from '../../model/display'
 import { summarizeInput } from '../../model/events'
 import type { ChatMessage } from '../../model/types'
 import Markdown from '../Markdown.vue'
 import StatusIcon from '../StatusIcon.vue'
+import ApprovalCard from './ApprovalCard.vue'
 import ToolBody from './ToolBody.vue'
 
 const props = defineProps<{ item: ChatMessage; showHidden: boolean; root?: string }>()
+const emit = defineEmits<{ decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 
 const mode = computed(() => displayFor(props.item))
 const open = ref(mode.value === 'shown')
+// An approval card folds into a one-line history entry once it has been answered.
+watch(() => (props.item.kind === 'approval' ? props.item.state : undefined), (s, was) => { if (was === 'pending' && s) open.value = false })
 
 const rel = (s: string) => (props.root ? s.split(props.root + '/').join('') : s)
 const firstLine = (s: string) => {
@@ -28,6 +32,10 @@ const headline = computed(() => {
     case 'tool': return `${m.name} ${rel(summarizeInput(m.input))}`
     case 'thinking': return `Thinking — ${firstLine(m.text)}`
     case 'verification': return `Verification — ${firstLine(m.text)}`
+    case 'approval': {
+      const what = `${m.toolName} ${rel(summarizeInput(m.input))}`
+      return { pending: `Permission needed — ${what}`, allowed: `${m.remembered ? 'Allowed for this task' : 'Allowed'} — ${what}`, denied: `Denied — ${what}`, cancelled: `Cancelled — ${what}` }[m.state]
+    }
     case 'session': return `Session started · ${m.model} · ${m.toolCount} tools`
     case 'summary': {
       const bits = [m.ok ? 'Done' : 'Failed', `${(m.durationMs / 1000).toFixed(1)}s`, `$${m.costUsd.toFixed(3)}`, `${m.turns} turns`]
@@ -37,14 +45,14 @@ const headline = computed(() => {
     default: return firstLine(m.text)
   }
 })
-const toolStatus = computed(() => (props.item.kind === 'tool' ? ({ running: 'running', ok: 'done', error: 'error' } as const)[props.item.status] : undefined))
+const toolStatus = computed(() => (props.item.kind === 'tool' ? ({ running: 'running', ok: 'done', error: 'error' } as const)[props.item.status] : props.item.kind === 'approval' && props.item.state === 'pending' ? ('awaiting-input' as const) : undefined))
 /** Folded tool calls render as a compact chip; opening one turns it into a full-width box. */
 const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 </script>
 
 <template>
-  <div v-if="visible" class="item" :class="[item.kind, { hidden: mode === 'hidden', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
+  <div v-if="visible" class="item" :class="[item.kind, { pending: item.kind === 'approval' && item.state === 'pending', hidden: mode === 'hidden', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
     <button v-if="isChip && item.kind === 'tool'" class="chip" :class="{ running: item.status === 'running' }" :title="headline" @click="open = true">
       <span class="play">▶</span>{{ item.name }}
     </button>
@@ -63,6 +71,7 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
       <Markdown v-else-if="item.kind === 'thinking'" class="dim" :source="item.text" />
       <Markdown v-else-if="item.kind === 'verification'" class="pad" :source="item.text" />
       <ToolBody v-else-if="item.kind === 'tool'" :tool="item" :root="root" />
+      <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" :root="root" @decide="emit('decide', item, $event)" />
       <div v-else-if="item.kind === 'session'" class="plain dim">{{ item.model }} · {{ item.toolCount }} tools · {{ item.cwd }}</div>
       <ul v-else-if="item.kind === 'summary'" class="denials">
         <li v-if="!item.denials.length" class="dim">No permission denials.</li>
@@ -90,6 +99,7 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 .error { color: var(--c-error); }
 .dim { color: var(--fg-dim); }
 .pad { padding: 8px 10px; }
+.boxed.pending { border-color: var(--c-await); }
 .boxed { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .boxed.hidden { opacity: .6; border-style: dashed; }
 .head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--fg-dim); }

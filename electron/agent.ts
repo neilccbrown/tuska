@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { ApprovalBroker } from './approvals'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
 
 export type Emit = (taskId: string, event: unknown) => void
@@ -89,6 +90,8 @@ export interface SendRequest {
   /** False for the first prompt of a session (creates it); true afterwards (continues it). */
   resume: boolean
   prompt: string
+  /** Actions the user has already allowed for this task (see approvals.ts). */
+  allowRules?: string[]
 }
 
 /** Resolves `cwd` and checks it is an existing directory inside our checkouts folder. */
@@ -133,13 +136,16 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
   if (!SAFE_ID.test(taskId)) throw new Error('Invalid task id')
   const cwd = validateCheckout(checkoutsRoot, req.cwd)
   if (!UUID.test(String(req.sessionId))) throw new Error('Invalid session id')
-  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt) } }
+  const rules = Array.isArray(req.allowRules) ? req.allowRules : []
+  if (rules.length > 500 || rules.some((r) => typeof r !== 'string' || r.length > 10000)) throw new Error('Invalid allow rules')
+  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[] } }
 }
 
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
 export class AgentRunner {
   private running = new Map<string, ChildProcess>()
-  constructor(private emit: Emit) {}
+  /** `broker` enables interactive approval of actions the agent isn't automatically allowed to take. */
+  constructor(private emit: Emit, private broker?: ApprovalBroker) {}
 
   send(taskId: string, req: SendRequest): void {
     if (this.running.has(taskId)) throw new Error('The agent is still working on the previous prompt')
@@ -153,7 +159,10 @@ export class AgentRunner {
       '--append-system-prompt', APPENDED_SYSTEM_PROMPT,
       req.resume ? '--resume' : '--session-id', req.sessionId,
     ]
-    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+    // Without a broker, anything needing approval is simply denied (the headless default).
+    const approval = this.broker?.ready ? this.broker.beginRun(taskId, req.allowRules) : undefined
+    if (approval) args.push(...approval.args)
+    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...approval?.env } })
     this.running.set(taskId, child)
 
     let buf = ''
@@ -171,10 +180,12 @@ export class AgentRunner {
     child.stderr.on('data', (c: Buffer) => { stderr = (stderr + c.toString('utf8')).slice(-2000) })
     child.stdin.on('error', () => { /* process exited early; reported via close/error */ })
     child.on('error', (e) => {
+      approval?.end()
       this.running.delete(taskId)
       this.emit(taskId, { type: 'process_exit', code: -1, stderr: e.message })
     })
     child.on('close', (code) => {
+      approval?.end()
       this.running.delete(taskId)
       this.emit(taskId, { type: 'process_exit', code, stderr })
     })

@@ -14,14 +14,16 @@ export function serialize(projects: Project[], selectedId: string | undefined): 
 }
 
 /** Parses saved state and repairs tasks that were mid-flight when the app last closed. */
-export function deserialize(text: string | null): { projects: Project[]; selectedId?: string } {
-  if (!text) return { projects: [] }
+export function deserialize(text: string | null): { projects: Project[]; selectedId?: string; orphanedApprovals: string[] } {
+  const none = { projects: [], orphanedApprovals: [] }
+  if (!text) return none
   let data: Partial<PersistedState>
-  try { data = JSON.parse(text) } catch { return { projects: [] } }
-  if (data.version !== STATE_VERSION || !Array.isArray(data.projects)) return { projects: [] }
+  try { data = JSON.parse(text) } catch { return none }
+  if (data.version !== STATE_VERSION || !Array.isArray(data.projects)) return none
 
-  const projects = data.projects.map((p): Project => ({ ...p, tasks: (p.tasks ?? []).map(repairTask) }))
-  return { projects, selectedId: data.selectedId }
+  const orphanedApprovals: string[] = []
+  const projects = data.projects.map((p): Project => ({ ...p, tasks: (p.tasks ?? []).map((t) => repairTask(t, orphanedApprovals)) }))
+  return { projects, selectedId: data.selectedId, orphanedApprovals }
 }
 
 /** Upgrades transcript items saved by earlier versions (tool items used to be { name, detail }). */
@@ -32,8 +34,12 @@ function migrateMessage(m: any): ChatMessage {
   return m
 }
 
-function repairTask(t: Task): Task {
+function repairTask(t: Task, orphanedApprovals: string[]): Task {
   const task: Task = { ...t, messages: (t.messages ?? []).map(migrateMessage), draft: t.draft ?? '' }
+  // A question nobody can answer any more (its page or process is gone).
+  for (const m of task.messages) {
+    if (m.kind === 'approval' && m.state === 'pending') { m.state = 'cancelled'; orphanedApprovals.push(m.id) }
+  }
   // Early versions saved Claude's cumulative session cost as each prompt's cost. Convert to per-prompt.
   let prevTotal = 0
   for (const m of task.messages) {

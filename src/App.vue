@@ -9,7 +9,7 @@ import TaskTypePicker from './components/TaskTypePicker.vue'
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
-  projects, requestArchive, selected, selectedId, sendPrompt, unarchive, updateProject,
+  projects, requestArchive, respondApproval, selected, selectedId, sendPrompt, unarchive, updateProject,
 } from './model/store'
 
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
@@ -39,6 +39,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
           :task="selected.task"
           v-model:draft="selected.task.draft"
           @send="sendPrompt(selected.task)"
+          @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
         <div v-else class="detail">
           <h2>{{ selected.project.name }} / {{ selected.task.name }}</h2>

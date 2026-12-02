@@ -7,6 +7,9 @@ let repoStateError: string | undefined
 let statsRequests: any[] = []
 let statsReply: () => Promise<any>
 let checks = 0
+let sent: any[] = []
+let answers: any[] = []
+let answerFails = false
 
 /** Loads the store once (modules are cached) and returns it with its state reset. */
 let storePromise: Promise<typeof import('../../src/model/store')> | undefined
@@ -18,7 +21,9 @@ async function loadStore() {
       electronAPI: {
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
-        sendPrompt: async () => {}, loadState: async () => null, saveState: async () => {}, onAgentEvent: () => () => {}, onCloneProgress: () => () => {},
+        sendPrompt: async (r: any) => { sent.push(r) },
+        respondApproval: async (id: string, d: any) => { answers.push([id, d]); if (answerFails) throw new Error('no longer pending') },
+        loadState: async () => null, saveState: async () => {}, onAgentEvent: () => () => {}, onCloneProgress: () => () => {},
       },
     })
     storePromise = import('../../src/model/store').then(async (store) => {
@@ -29,7 +34,7 @@ async function loadStore() {
     })
   }
   const store = await storePromise
-  checks = 0; statsRequests = []
+  checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
   store.projects.value = []; store.projectStats.value = {}; store.archiveRequest.value = null; store.selectedId.value = undefined
@@ -160,5 +165,78 @@ describe('sending a prompt', () => {
     b.draft = 'hello'; S.sendPrompt(b)
     expect(a.messages).toHaveLength(0)
     expect(b.messages).toHaveLength(0)
+  })
+})
+
+describe('approving agent actions', () => {
+  const pending = (id: string, key = 'Bash\n{"command":"make deploy"}') => ({ kind: 'approval' as const, id, toolName: 'Bash', input: { command: 'make deploy' }, key, state: 'pending' as const })
+  async function withTask(over = {}) {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1', { status: 'awaiting-input', messages: [pending('a1')], ...over })] }]
+    const task = S.projects.value[0].tasks[0]
+    return { S, task, item: () => task.messages[0] as ReturnType<typeof pending> }
+  }
+
+  it('"allow once" answers yes without remembering, and lets the agent carry on', async () => {
+    const { S, task, item } = await withTask()
+    S.respondApproval(task, item(), 'once')
+    expect(item().state).toBe('allowed')
+    expect(task.status).toBe('running')
+    expect(task.allowedActions).toBeUndefined()
+    expect(answers).toEqual([['a1', { allow: true, remember: false }]])
+  })
+  it('"allow for this task" remembers the action and sends it with later prompts', async () => {
+    const { S, task, item } = await withTask()
+    S.respondApproval(task, item(), 'task')
+    expect(item()).toMatchObject({ state: 'allowed', remembered: true })
+    expect(task.allowedActions).toEqual(['Bash\n{"command":"make deploy"}'])
+    expect(answers[0][1]).toEqual({ allow: true, remember: true })
+
+    task.status = 'idle'; task.draft = 'again'
+    S.sendPrompt(task)
+    expect(sent.at(-1).allowRules).toEqual(['Bash\n{"command":"make deploy"}'])
+  })
+  it('does not store the same rule twice', async () => {
+    const { S, task } = await withTask({ messages: [pending('a1'), pending('a2')] })
+    S.respondApproval(task, task.messages[0] as any, 'task')
+    S.respondApproval(task, task.messages[1] as any, 'task')
+    expect(task.allowedActions).toHaveLength(1)
+  })
+  it('"deny" tells the agent no and remembers nothing', async () => {
+    const { S, task, item } = await withTask()
+    S.respondApproval(task, item(), 'deny')
+    expect(item().state).toBe('denied')
+    expect(task.allowedActions).toBeUndefined()
+    expect(answers[0][1]).toMatchObject({ allow: false })
+    expect(task.status).toBe('running') // the agent continues, having been told no
+  })
+  it('stays paused until every outstanding question is answered', async () => {
+    const { S, task } = await withTask({ messages: [pending('a1'), pending('a2')] })
+    S.respondApproval(task, task.messages[0] as any, 'once')
+    expect(task.status).toBe('awaiting-input')
+    S.respondApproval(task, task.messages[1] as any, 'once')
+    expect(task.status).toBe('running')
+  })
+  it('ignores a second answer to the same question', async () => {
+    const { S, task, item } = await withTask()
+    S.respondApproval(task, item(), 'once')
+    S.respondApproval(task, item(), 'deny')
+    expect(answers).toHaveLength(1)
+    expect(item().state).toBe('allowed')
+  })
+  it('marks the question cancelled if the run had already ended', async () => {
+    const { S, task, item } = await withTask()
+    answerFails = true
+    S.respondApproval(task, item(), 'once')
+    await vi.waitFor(() => expect(item().state).toBe('cancelled'))
+  })
+  it('treats a task waiting on a question as busy: no prompt, no archive', async () => {
+    const { S, task } = await withTask()
+    task.draft = 'hello'
+    S.sendPrompt(task)
+    expect(sent).toHaveLength(0)
+    await S.requestArchive(task)
+    expect(task.archived).toBeFalsy()
+    expect(checks).toBe(0)
   })
 })

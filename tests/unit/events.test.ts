@@ -239,3 +239,26 @@ describe('provisionalTitle', () => {
   })
   it('copes with a single enormous word', () => expect(provisionalTitle('x'.repeat(200)).length).toBeLessThanOrEqual(41))
 })
+
+describe('approval requests', () => {
+  const request = { type: 'approval_request', id: 'a1', toolName: 'Bash', input: { command: 'gh issue view 1' }, key: 'Bash\n{}' }
+  it('adds a pending approval and pauses the task as awaiting input', () => {
+    const task = makeTask({ status: 'running' })
+    applyAgentEvent(task, request)
+    expect(task.messages).toEqual([{ kind: 'approval', id: 'a1', toolName: 'Bash', input: { command: 'gh issue view 1' }, key: 'Bash\n{}', state: 'pending' }])
+    expect(task.status).toBe('awaiting-input')
+  })
+  it('cancels a question left unanswered when the process exits', () => {
+    const task = makeTask({ status: 'running' })
+    applyAgentEvent(task, request)
+    applyAgentEvent(task, { type: 'process_exit', code: 0, stderr: '' })
+    expect(task.messages[0]).toMatchObject({ kind: 'approval', state: 'cancelled' })
+  })
+  it('leaves an answered approval alone when the process exits', () => {
+    const task = makeTask({ status: 'running' })
+    applyAgentEvent(task, request)
+    ;(task.messages[0] as any).state = 'allowed'
+    applyAgentEvent(task, { type: 'process_exit', code: 0, stderr: '' })
+    expect(task.messages[0]).toMatchObject({ state: 'allowed' })
+  })
+})

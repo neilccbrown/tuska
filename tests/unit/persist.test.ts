@@ -49,4 +49,16 @@ describe('persistence', () => {
     const twice = deserialize(serialize([once], undefined)).projects[0]
     expect(taskCost(twice.tasks[0]).usd).toBeCloseTo(0.12)
   })
+
+  it('cancels approvals nobody can answer any more, and reports them so a live run can be told no', () => {
+    const pending = { kind: 'approval', id: 'q1', toolName: 'Bash', input: {}, key: 'k', state: 'pending' }
+    const answered = { kind: 'approval', id: 'q2', toolName: 'Bash', input: {}, key: 'k', state: 'allowed' }
+    const out = deserialize(serialize([project([makeTask({ id: 'a', status: 'awaiting-input', messages: [pending, answered] as any })])], undefined))
+    expect(out.orphanedApprovals).toEqual(['q1'])
+    expect(out.projects[0].tasks[0].messages.map((m: any) => m.state)).toEqual(['cancelled', 'allowed'])
+  })
+  it('keeps remembered approvals across a reload', () => {
+    const t = makeTask({ id: 'a', allowedActions: ['Bash\n{"command":"make test"}'] })
+    expect(deserialize(serialize([project([t])], undefined)).projects[0].tasks[0].allowedActions).toEqual(['Bash\n{"command":"make test"}'])
+  })
 })

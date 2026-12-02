@@ -7,6 +7,8 @@
  *   "dirty" - also writes an uncommitted file into the working directory
  *   "slow"  - takes ~1.5s before finishing
  *   "fail"  - finishes with an error result
+ *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
+ *                  runs it or reports it was refused, like the real CLI does
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
@@ -14,11 +16,28 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 const args = process.argv.slice(2)
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const resumed = args.includes('--resume')
 const sessionId = flag('--resume') ?? flag('--session-id') ?? 'no-session'
+
+/** Calls the MCP permission tool named by --permission-prompt-tool, as the real CLI does. */
+async function askHost(toolName, input) {
+  const i = args.indexOf('--mcp-config')
+  const tool = flag('--permission-prompt-tool') // mcp__<server>__approve
+  if (i < 0 || !tool) return { behavior: 'deny', message: 'This command requires approval' } // headless with nobody to ask
+  const [, serverName, name] = tool.split('__')
+  const server = JSON.parse(args[i + 1]).mcpServers[serverName]
+  const headers = Object.fromEntries(Object.entries(server.headers ?? {}).map(([k, v]) => [k, String(v).replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? '')]))
+  const client = new Client({ name: 'fake-claude', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers } }))
+  const result = await client.callTool({ name, arguments: { tool_name: toolName, input } })
+  await client.close()
+  return JSON.parse(result.content[0].text)
+}
 
 let prompt = ''
 process.stdin.setEncoding('utf8')
@@ -36,11 +55,23 @@ process.stdin.on('end', async () => {
   if (/dirty/i.test(prompt)) fs.writeFileSync(path.join(cwd, 'dirty.txt'), 'uncommitted\n')
 
   const toolUse = (id, name, input) => out({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null })
-  const toolResult = (id, content) => out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] }, parent_tool_use_id: null })
+  const toolResult = (id, content, extra = {}) => out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...extra }] }, parent_tool_use_id: null })
   toolUse('tool_1', 'Bash', { command: 'ls' })
   toolResult('tool_1', fs.readdirSync(cwd).filter((f) => f !== '.git').join('\n'))
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
+
+  let denial
+  if (/approval/i.test(prompt)) {
+    const input = { command: 'make deploy', description: 'Deploy the site' }
+    toolUse('tool_3', 'Bash', input)
+    const decision = await askHost('Bash', input)
+    if (decision.behavior === 'allow') toolResult('tool_3', 'deployed OK')
+    else {
+      toolResult('tool_3', decision.message, { is_error: true })
+      denial = { tool_name: 'Bash', tool_use_id: 'tool_3', tool_input: input }
+    }
+  }
 
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
 
@@ -54,7 +85,7 @@ process.stdin.on('end', async () => {
   const failing = /fail/i.test(prompt)
   out({
     type: 'result', subtype: failing ? 'error_during_execution' : 'success', is_error: failing, result: failing ? 'Simulated failure' : 'done',
-    duration_ms: 1234, num_turns: 3, total_cost_usd: total, permission_denials: [],
+    duration_ms: 1234, num_turns: 3, total_cost_usd: total, permission_denials: denial ? [denial] : [],
     usage: { input_tokens: 10, output_tokens: 20 },
     model_usage_since_last_result: { 'fake-model': { costUSD: turnCost, inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 100, cacheCreationInputTokens: 5 } },
   })

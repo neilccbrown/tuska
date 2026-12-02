@@ -173,7 +173,13 @@ export function applyAgentEvent(task: Task, ev: any) {
       task.reportedState = undefined
       break
     }
+    case 'approval_request':
+      task.messages.push({ kind: 'approval', id: String(ev.id), toolName: String(ev.toolName), input: ev.input ?? {}, key: String(ev.key ?? ''), state: 'pending' })
+      task.status = 'awaiting-input' // paused until the user decides
+      break
     case 'process_exit':
+      // Anything still waiting for an answer can never be answered now.
+      for (const m of task.messages) if (m.kind === 'approval' && m.state === 'pending') m.state = 'cancelled'
       // Exit without a `result` event means the run died abnormally.
       if (task.status === 'running') fail(task, ev.stderr?.trim() || `Agent exited unexpectedly (code ${ev.code})`)
       break

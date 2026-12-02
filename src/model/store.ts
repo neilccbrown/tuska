@@ -3,6 +3,7 @@ import { platform, type RepoState, type RepoStats } from '../platform'
 import { projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
+import { isBusy } from './taskState'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import type { Project, Task } from './types'
 
@@ -129,7 +130,7 @@ let archiveCheckInFlight = false
 
 /** Archives a task, first checking its checkout for work that exists nowhere else. */
 export async function requestArchive(task: Task) {
-  if (archiveCheckInFlight || task.archived || task.status === 'running') return
+  if (archiveCheckInFlight || task.archived || isBusy(task)) return
   if (task.checkout?.state !== 'ready') return archive(task) // nothing on disk to lose
   archiveCheckInFlight = true
   try {
@@ -163,9 +164,26 @@ function archive(task: Task) {
   if (selectedId.value === task.id) selectedId.value = undefined
 }
 
+type ApprovalItem = Extract<Task['messages'][number], { kind: 'approval' }>
+
+/** Answers a pending permission request: allow once, allow for the rest of the task, or deny. */
+export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | 'task' | 'deny') {
+  if (item.state !== 'pending') return
+  item.state = mode === 'deny' ? 'denied' : 'allowed'
+  if (mode === 'task') {
+    item.remembered = true
+    task.allowedActions = [...new Set([...(task.allowedActions ?? []), item.key])]
+  }
+  // The agent carries on once every outstanding question is answered.
+  if (!task.messages.some((m) => m.kind === 'approval' && m.state === 'pending')) task.status = 'running'
+  platform
+    .respondApproval(item.id, mode === 'deny' ? { allow: false, message: 'The user declined this action.' } : { allow: true, remember: mode === 'task' })
+    .catch(() => { item.state = 'cancelled' }) // the run had already ended
+}
+
 export function sendPrompt(task: Task) {
   const text = task.draft.trim()
-  if (!text || task.status === 'running' || task.checkout?.state !== 'ready') return
+  if (!text || isBusy(task) || task.checkout?.state !== 'ready') return
   task.messages.push({ kind: 'user', text })
   // Until the agent supplies a proper title/description, derive them from the first prompt.
   if (!task.description) {
@@ -176,7 +194,7 @@ export function sendPrompt(task: Task) {
   task.draft = ''
   task.status = 'running'
   platform
-    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text })
+    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions })
     .catch((e) => fail(task, String(e?.message ?? e)))
 }
 
@@ -231,6 +249,8 @@ function saveNow() {
 export async function init() {
   const saved = deserialize(await platform.loadState().catch(() => null))
   projects.value = saved.projects
+  // (After a page reload the agent process may still be waiting; tell it the answer is no.)
+  for (const id of saved.orphanedApprovals) platform.respondApproval(id, { allow: false, message: 'The app was reloaded before this was answered.' }).catch(() => {})
   selectedId.value = saved.selectedId
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
   watch([projects, selectedId], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })

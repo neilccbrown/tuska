@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { taskTypeById } from '../model/taskTypes'
-import type { Project, Task } from '../model/types'
+import type { ChatMessage, Project, Task } from '../model/types'
+import { isBusy } from '../model/taskState'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ send: [] }>()
+const emit = defineEmits<{ send: []; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const showHidden = ref(false)
@@ -20,7 +21,7 @@ const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task
 const transcript = ref<HTMLElement>()
 const box = ref<HTMLTextAreaElement>()
 
-const canSend = () => props.task.checkout?.state === 'ready' && props.task.status !== 'running' && !!draft.value.trim()
+const canSend = () => props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
 function submit() { if (canSend()) emit('send') }
 function onKey(e: KeyboardEvent) {
@@ -71,9 +72,9 @@ watch(() => props.task.id, async () => {
       <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
-          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :show-hidden="showHidden" :root="root" />
+          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :show-hidden="showHidden" :root="root" @decide="(i, m) => emit('decide', i, m)" />
         </div>
-        <TranscriptItem v-else :item="g.entry.item" :show-hidden="showHidden" :root="root" />
+        <TranscriptItem v-else :item="g.entry.item" :show-hidden="showHidden" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
       <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…</div>
     </div>

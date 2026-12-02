@@ -1,0 +1,184 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { AgentRunner, cloneRepo, validateSend } from '../../electron/agent'
+import { APPROVAL_SERVER, APPROVAL_TOOL, approvalKey, ApprovalBroker, type ApprovalRequest } from '../../electron/approvals'
+import { makeRepo, tmpDir } from './helpers'
+
+const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+
+describe('approvalKey', () => {
+  it('ignores the free-text description and key order, but not the command', () => {
+    const a = approvalKey('Bash', { command: 'ls', description: 'List files' })
+    expect(approvalKey('Bash', { description: 'Something else', command: 'ls' })).toBe(a)
+    expect(approvalKey('Bash', { command: 'ls -la' })).not.toBe(a)
+    expect(approvalKey('Edit', { command: 'ls' })).not.toBe(a)
+  })
+  it('is stable for nested input', () => {
+    expect(approvalKey('T', { b: { y: 1, x: [1, { z: 2, a: 1 }] }, a: 1 })).toBe(approvalKey('T', { a: 1, b: { x: [1, { a: 1, z: 2 }], y: 1 } }))
+  })
+})
+
+describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)', () => {
+  let broker: ApprovalBroker
+  let requests: ApprovalRequest[]
+  beforeAll(() => { requests = []; broker = new ApprovalBroker((r) => requests.push(r)) })
+  afterEach(() => { requests.length = 0 })
+  afterAll(() => broker.stop())
+
+  /** Connects the way the CLI does: reading the --mcp-config the broker hands out, with the token from the environment. */
+  async function connect(taskId: string, rules: string[] = []) {
+    if (!broker.ready) await broker.start()
+    const run = broker.beginRun(taskId, rules)
+    const server = JSON.parse(run.args[run.args.indexOf('--mcp-config') + 1]).mcpServers[APPROVAL_SERVER]
+    const token = run.env.FUTURE_IDE_APPROVAL_TOKEN
+    expect(server.headers.Authorization).toBe('Bearer ${FUTURE_IDE_APPROVAL_TOKEN}') // the token itself is not on the command line
+    expect(JSON.stringify(run.args)).not.toContain(token)
+    const client = new Client({ name: 't', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+    const ask = async (tool: string, input: object) => JSON.parse(((await client.callTool({ name: 'approve', arguments: { tool_name: tool, input } })).content as any)[0].text)
+    return { run, client, ask, token, url: server.url as string }
+  }
+  const waitForRequest = async () => { await expect.poll(() => requests.length).toBeGreaterThan(0); return requests[0] }
+
+  it('uses a tool name Claude can find, and avoids the reserved "ide" server name', () => {
+    expect(APPROVAL_TOOL).toBe('mcp__futureide__approve')
+    expect(APPROVAL_SERVER).not.toBe('ide')
+  })
+
+  it('exposes only the approve tool', async () => {
+    const { client } = await connect('t1')
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['approve'])
+  })
+
+  it('asks the UI and returns allow with the original input when approved', async () => {
+    const { ask } = await connect('task-a')
+    const pending = ask('Bash', { command: 'gh issue view 1', description: 'View it' })
+    const r = await waitForRequest()
+    expect(r).toMatchObject({ taskId: 'task-a', toolName: 'Bash', input: { command: 'gh issue view 1' } })
+    expect(broker.respond(r.id, { allow: true })).toBe(true)
+    expect(await pending).toEqual({ behavior: 'allow', updatedInput: { command: 'gh issue view 1', description: 'View it' } })
+  })
+
+  it('returns deny with the message when refused', async () => {
+    const { ask } = await connect('t2')
+    const pending = ask('Bash', { command: 'rm -rf /' })
+    const r = await waitForRequest()
+    broker.respond(r.id, { allow: false, message: 'Absolutely not' })
+    expect(await pending).toEqual({ behavior: 'deny', message: 'Absolutely not' })
+  })
+
+  it('answers a request only once', async () => {
+    const { ask } = await connect('t3')
+    const pending = ask('Bash', { command: 'x' })
+    const r = await waitForRequest()
+    expect(broker.respond(r.id, { allow: true })).toBe(true)
+    expect(broker.respond(r.id, { allow: false })).toBe(false)
+    expect(broker.respond('no-such-id', { allow: true })).toBe(false)
+    expect((await pending).behavior).toBe('allow')
+  })
+
+  it('remembers "allow for this task" so the same action is not asked about again, but a different one is', async () => {
+    const { ask } = await connect('t4')
+    const first = ask('Bash', { command: 'make test', description: 'Run tests' })
+    const r = await waitForRequest()
+    broker.respond(r.id, { allow: true, remember: true })
+    await first
+    requests.length = 0
+
+    expect((await ask('Bash', { command: 'make test', description: 'A differently worded description' })).behavior).toBe('allow')
+    expect(requests).toHaveLength(0) // answered from the remembered rule, no prompt
+    const other = ask('Bash', { command: 'make deploy' })
+    await waitForRequest()
+    expect(requests[0].input.command).toBe('make deploy')
+    broker.respond(requests[0].id, { allow: false })
+    await other
+  })
+
+  it('starts a run with rules the user granted earlier in the task', async () => {
+    const { ask } = await connect('t5', [approvalKey('Bash', { command: 'make test' })])
+    expect((await ask('Bash', { command: 'make test' })).behavior).toBe('allow')
+    expect(requests).toHaveLength(0)
+  })
+
+  it('denies anything still waiting when the run ends', async () => {
+    const { ask, run } = await connect('t6')
+    const pending = ask('Bash', { command: 'sleep 99' })
+    await waitForRequest()
+    run.end()
+    expect((await pending).behavior).toBe('deny')
+  })
+
+  it('rejects requests with a missing, wrong, or finished token', async () => {
+    const { url, token, run } = await connect('t7')
+    const post = (headers: Record<string, string>) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: '{}' })
+    expect((await post({})).status).toBe(401)
+    expect((await post({ authorization: 'Bearer nope' })).status).toBe(401)
+    run.end()
+    expect((await post({ authorization: `Bearer ${token}` })).status).toBe(401) // the token dies with the run
+  })
+
+  it('only listens on loopback, and does not serve GET', async () => {
+    const { url, token } = await connect('t8')
+    expect(new URL(url).hostname).toBe('127.0.0.1')
+    expect((await fetch(url, { headers: { authorization: `Bearer ${token}` } })).status).toBe(405)
+  })
+})
+
+describe('AgentRunner with approvals (fake claude)', () => {
+  let origin: string, root: string
+  beforeAll(() => { origin = makeRepo(); root = tmpDir('future-ide-appr-'); process.env.CLAUDE_BIN = FAKE_CLAUDE })
+  afterAll(() => { fs.rmSync(origin, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }) })
+
+  async function run(prompt: string, decide: (r: ApprovalRequest) => Parameters<ApprovalBroker['respond']>[1] | undefined, allowRules?: string[]) {
+    const events: any[] = []
+    let broker!: ApprovalBroker
+    const finished = new Promise<void>((resolve) => {
+      broker = new ApprovalBroker((r) => { events.push({ type: 'approval_request', ...r }); const d = decide(r); if (d) setTimeout(() => broker.respond(r.id, d), 20) })
+      const runner = new AgentRunner((_id, ev: any) => { events.push(ev); if (ev.type === 'process_exit') resolve() }, broker)
+      broker.start().then(async () => {
+        const cwd = await cloneRepo(root, 'r' + Math.random().toString(36).slice(2, 8), `file://${origin}`)
+        runner.send('t', { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt, allowRules })
+      })
+    })
+    await finished
+    broker.stop()
+    return events
+  }
+  const toolResult = (evs: any[], id: string) => evs.flatMap((e) => (e.type === 'user' ? e.message.content : [])).find((b: any) => b.tool_use_id === id)
+
+  it('pauses the run for a request, then carries on when allowed', async () => {
+    const evs = await run('approval please', () => ({ allow: true }))
+    const req = evs.find((e) => e.type === 'approval_request')
+    expect(req).toMatchObject({ toolName: 'Bash', input: { command: 'make deploy' } })
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ content: 'deployed OK' })
+    expect(evs.find((e) => e.type === 'result').permission_denials).toEqual([])
+  })
+  it('tells the agent when refused, and records the denial', async () => {
+    const evs = await run('approval please', () => ({ allow: false, message: 'Nope' }))
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ is_error: true, content: 'Nope' })
+    expect(evs.find((e) => e.type === 'result').permission_denials).toHaveLength(1)
+  })
+  it('does not ask again for an action the task already allows', async () => {
+    const evs = await run('approval please', () => undefined, [approvalKey('Bash', { command: 'make deploy' })])
+    expect(evs.some((e) => e.type === 'approval_request')).toBe(false)
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ content: 'deployed OK' })
+  })
+  it('behaves as before (denied) when no broker is configured', async () => {
+    const evs: any[] = []
+    await new Promise<void>((resolve) => {
+      new AgentRunner((_i, ev: any) => { evs.push(ev); if (ev.type === 'process_exit') resolve() }).send('t', { cwd: origin, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'approval please' })
+    })
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ is_error: true, content: 'This command requires approval' })
+  })
+  it('validates allow rules from the renderer', () => {
+    const base = { taskId: 'a', cwd: path.join(root), sessionId: '123e4567-e89b-42d3-a456-426614174000', prompt: 'x' }
+    const cwd = fs.readdirSync(root).length ? path.join(root, fs.readdirSync(root)[0], fs.readdirSync(path.join(root, fs.readdirSync(root)[0]))[0]) : root
+    expect(() => validateSend(root, { ...base, cwd, allowRules: [1] })).toThrow('Invalid allow rules')
+    expect(() => validateSend(root, { ...base, cwd, allowRules: Array(501).fill('x') })).toThrow('Invalid allow rules')
+    expect(validateSend(root, { ...base, cwd, allowRules: ['a\nb'] }).req.allowRules).toEqual(['a\nb'])
+    expect(validateSend(root, { ...base, cwd }).req.allowRules).toEqual([])
+  })
+})

@@ -7,6 +7,8 @@ export interface SendPromptRequest {
   /** False for the task's first prompt (creates the session), true after. */
   resume: boolean
   prompt: string
+  /** Actions the user already allowed for this task. */
+  allowRules?: string[]
 }
 
 /** Work that exists only in a task's checkout (not on any remote). */
@@ -45,6 +47,8 @@ export interface Platform {
   getRepoState(cwd: string): Promise<RepoState>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
+  /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
+  respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** App state as JSON text, or null on first run. */

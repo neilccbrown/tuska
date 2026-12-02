@@ -19,8 +19,10 @@
     "test:all": "vitest run && playwright test"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "markdown-it": "^15.0.3",
-    "vue": "^3.5.46"
+    "vue": "^3.5.46",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

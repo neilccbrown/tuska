@@ -63,6 +63,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/repo-stats', JSON.stringify(req))
   },
+  async respondApproval(id, decision) {
+    await needBackend()
+    await api('POST', '/api/approve', JSON.stringify({ id, ...decision }))
+  },
   async sendPrompt(req) {
     await needBackend()
     await api('POST', '/api/send', JSON.stringify(req))

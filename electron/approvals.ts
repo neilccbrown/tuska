@@ -1,0 +1,163 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import http from 'node:http'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { z } from 'zod'
+
+/**
+ * Lets the user approve or deny actions the agent isn't automatically allowed to take.
+ *
+ * `claude -p` can hand permission prompts to an MCP tool (`--permission-prompt-tool`). We run a tiny local
+ * MCP server exposing that tool. When the agent wants to run, say, `gh issue view`, Claude calls our tool,
+ * we surface the request to the UI, and the answer (allow/deny) goes back to Claude, which then continues.
+ *
+ * NOTE: the server name must not be "ide" (reserved by Claude Code for its own IDE integration).
+ */
+export const APPROVAL_SERVER = 'futureide'
+export const APPROVAL_TOOL = `mcp__${APPROVAL_SERVER}__approve`
+
+export interface ApprovalRequest {
+  id: string
+  taskId: string
+  toolName: string
+  input: Record<string, unknown>
+  /** Identifies "the same action" for remembered permissions. */
+  key: string
+}
+
+export type Decision = { allow: true; remember?: boolean } | { allow: false; message?: string }
+
+/** Stable identity of an action: the tool plus its input, ignoring the free-text `description` Claude adds. */
+export function approvalKey(toolName: string, input: Record<string, unknown>): string {
+  const stable = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(stable)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'description').sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, stable(x)]))
+    : v
+  return `${toolName}\n${JSON.stringify(stable(input))}`
+}
+
+interface Run {
+  taskId: string
+  /** Actions the user already allowed for this task. */
+  rules: Set<string>
+}
+
+export interface RunHandle {
+  /** Extra CLI flags that wire this run to the broker. */
+  args: string[]
+  /** Environment for the process (carries the auth token, which is therefore never on the command line). */
+  env: Record<string, string>
+  /** Call when the process exits: cancels anything still waiting. */
+  end(): void
+}
+
+export class ApprovalBroker {
+  private runs = new Map<string, Run>() // auth token -> run
+  private pending = new Map<string, { token: string; resolve: (d: Decision) => void }>()
+  private server?: http.Server
+  private port = 0
+
+  constructor(private onRequest: (r: ApprovalRequest) => void) {}
+
+  get ready() {
+    return this.port > 0
+  }
+
+  /** Listens on a random loopback port. Safe to call once at startup. */
+  async start(): Promise<void> {
+    if (this.server) return
+    this.server = http.createServer((req, res) => {
+      this.handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500).end() })
+    })
+    await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve))
+    this.port = (this.server.address() as { port: number }).port
+  }
+
+  stop() {
+    for (const [id, p] of this.pending) { p.resolve({ allow: false, message: 'The app is closing.' }); this.pending.delete(id) }
+    this.server?.close()
+    this.server = undefined
+    this.port = 0
+  }
+
+  beginRun(taskId: string, rules: string[] = []): RunHandle {
+    const token = randomBytes(24).toString('hex')
+    this.runs.set(token, { taskId, rules: new Set(rules) })
+    const config = JSON.stringify({
+      mcpServers: {
+        [APPROVAL_SERVER]: {
+          type: 'http',
+          url: `http://127.0.0.1:${this.port}/mcp`,
+          // Expanded by Claude from the environment, so the token stays off the command line.
+          headers: { Authorization: 'Bearer ${FUTURE_IDE_APPROVAL_TOKEN}' },
+        },
+      },
+    })
+    return {
+      args: ['--mcp-config', config, '--permission-prompt-tool', APPROVAL_TOOL],
+      env: { FUTURE_IDE_APPROVAL_TOKEN: token },
+      end: () => {
+        this.runs.delete(token)
+        for (const [id, p] of this.pending) {
+          if (p.token === token) { p.resolve({ allow: false, message: 'The run ended before this was answered.' }); this.pending.delete(id) }
+        }
+      },
+    }
+  }
+
+  /** Answers a pending request. Returns false if there is no such request (already answered or the run ended). */
+  respond(id: string, decision: Decision): boolean {
+    const p = this.pending.get(id)
+    if (!p) return false
+    this.pending.delete(id)
+    p.resolve(decision)
+    return true
+  }
+
+  private ask(token: string, run: Run, toolName: string, input: Record<string, unknown>): Promise<Decision> {
+    const key = approvalKey(toolName, input)
+    if (run.rules.has(key)) return Promise.resolve({ allow: true })
+    const id = randomUUID()
+    return new Promise((resolve) => {
+      this.pending.set(id, {
+        token,
+        resolve: (d) => {
+          if (d.allow && d.remember) run.rules.add(key) // later identical requests in this run need no prompt
+          resolve(d)
+        },
+      })
+      this.onRequest({ id, taskId: run.taskId, toolName, input, key })
+    })
+  }
+
+  private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')
+    const token = m?.[1]
+    const run = token ? this.runs.get(token) : undefined
+    if (!token || !run) return void res.writeHead(401).end()
+    if (req.method !== 'POST') return void res.writeHead(405).end() // no server-initiated streams needed
+
+    let body = ''
+    for await (const chunk of req) body += chunk
+    // Stateless: a fresh MCP server per request is enough, since the only state lives in the broker.
+    const server = new McpServer({ name: APPROVAL_SERVER, version: '1.0.0' })
+    server.registerTool(
+      'approve',
+      {
+        description: 'Ask the user whether the agent may perform an action it is not already allowed to.',
+        inputSchema: { tool_name: z.string(), input: z.record(z.string(), z.any()), tool_use_id: z.string().optional() },
+      },
+      async (args) => {
+        const d = await this.ask(token, run, args.tool_name, args.input)
+        const payload = d.allow
+          ? { behavior: 'allow', updatedInput: args.input }
+          : { behavior: 'deny', message: d.message ?? 'The user declined this action.' }
+        return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }] }
+      },
+    )
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+    res.on('close', () => { void transport.close(); void server.close() })
+    await server.connect(transport)
+    await transport.handleRequest(req, res, JSON.parse(body))
+  }
+}
