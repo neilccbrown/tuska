@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { taskTypeById } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { isBusy } from '../model/taskState'
@@ -13,6 +13,17 @@ const emit = defineEmits<{ send: []; decide: [item: Extract<ChatMessage, { kind:
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
+
+// Elapsed time of the current run, ticking once a second while the task is running.
+const now = ref(Date.now())
+const timer = setInterval(() => { now.value = Date.now() }, 1000)
+onUnmounted(() => clearInterval(timer))
+const elapsed = computed(() => {
+  const start = props.task.runStartedAt
+  if (props.task.status !== 'running' || !start) return ''
+  const s = Math.max(0, Math.floor((now.value - start) / 1000))
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+})
 const groups = computed(() => groupTranscript(props.task.messages))
 const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task.checkout.path : undefined))
 
@@ -105,7 +116,7 @@ watch(() => props.task.id, async () => {
         </div>
         <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
-      <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…</div>
+      <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…<template v-if="elapsed"> {{ elapsed }}</template></div>
     </div>
 
     <form class="input" @submit.prevent="submit">
