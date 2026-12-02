@@ -1,4 +1,3 @@
-export const DEFAULT_GIT_URL = 'https://github.com/neilccbrown/Strype.git'
 
 /** Accepts https/http/ssh/git URLs, scp-style `git@host:owner/repo`, and local `file:///path` repositories. */
 export function isValidGitUrl(url: string): boolean {

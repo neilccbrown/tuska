@@ -4,10 +4,10 @@ import { FIXTURE_URL } from './env'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
-test('starts empty, with the Strype URL pre-filled in the new-project dialog', async ({ page }) => {
+test('starts empty, with an empty URL field in the new-project dialog', async ({ page }) => {
   await expect(page.getByText('Select a task')).toBeVisible()
   await page.getByRole('button', { name: '+ New project' }).click()
-  await expect(page.getByLabel('Origin repository URL')).toHaveValue('https://github.com/neilccbrown/Strype.git')
+  await expect(page.getByLabel('Origin repository URL')).toHaveValue('')
 })
 
 test('validates URLs and adds a project named after the repository', async ({ page }) => {

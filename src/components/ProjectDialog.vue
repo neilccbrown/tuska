@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { DEFAULT_GIT_URL, isValidGitUrl } from '../model/git'
+import { isValidGitUrl } from '../model/git'
 
 const props = defineProps<{
   open: boolean
@@ -13,7 +13,7 @@ const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefine
 
 const dialog = ref<HTMLDialogElement>()
 const originInput = ref<HTMLInputElement>()
-const origin = ref(DEFAULT_GIT_URL)
+const origin = ref('')
 const upstream = ref('')
 
 const o = computed(() => origin.value.trim())
@@ -29,7 +29,7 @@ const canSubmit = computed(() => !!o.value && !originError.value && !upstreamErr
 
 watch(() => props.open, async (open) => {
   if (open) {
-    origin.value = props.editing?.gitUrl ?? DEFAULT_GIT_URL
+    origin.value = props.editing?.gitUrl ?? ''
     upstream.value = props.editing?.upstreamUrl ?? ''
     dialog.value?.showModal()
     await nextTick()
@@ -50,7 +50,7 @@ function submit() {
       <h2>{{ editing ? 'Edit project' : 'New project' }}</h2>
       <label>
         Origin repository URL
-        <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" />
+        <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" />
         <span class="help">Tasks are cloned from here, and CI status is read from here.</span>
       </label>
       <p class="error">{{ originError }}</p>
