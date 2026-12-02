@@ -1,0 +1,96 @@
+import { expect, test, type Page } from '@playwright/test'
+import { addProject, ask, freshApp, newTask, project, taskRow } from './helpers'
+
+test.beforeEach(async ({ page, request }) => {
+  await freshApp(page, request)
+  await addProject(page)
+})
+
+const archivedHeader = (page: Page) => page.locator('.archived-head')
+const contextMenu = async (page: Page, task: string) => taskRow(page, task).click({ button: 'right' })
+
+test('a clean task archives immediately into a folded Archived section, and can be restored', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'nothing to see') // the fake agent changes no files
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.locator('.task')).toHaveCount(1) // still in the DOM, but inside the folded section
+  await expect(archivedHeader(page)).toContainText('Archived (1)')
+  await expect(taskRow(page, 'Task 1')).toBeHidden() // folded by default
+  await expect(page.getByText('Select a task')).toBeVisible() // the archived task is deselected
+
+  await archivedHeader(page).click()
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+  await taskRow(page, 'Task 1').click() // old tasks can still be read
+  await expect(page.getByText('You said: nothing to see')).toBeVisible()
+  await expect(page.locator('.meta')).toContainText('(archived)')
+
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Unarchive' }).click()
+  await expect(archivedHeader(page)).toHaveCount(0)
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+})
+
+test('warns about uncommitted work, and only archives after confirmation', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'make it dirty') // the fake agent writes an untracked file into the checkout
+
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Archive Task 1?')
+  await expect(dialog).toContainText('1 file with uncommitted changes')
+  await expect(dialog).toContainText("doesn't delete anything")
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(archivedHeader(page)).toHaveCount(0)
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await dialog.getByRole('button', { name: 'Archive anyway' }).click()
+  await expect(archivedHeader(page)).toContainText('Archived (1)')
+})
+
+test('Escape also cancels the warning', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'dirty again')
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(archivedHeader(page)).toHaveCount(0)
+})
+
+test('a task that is still running cannot be archived', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'slow work', false)
+  await contextMenu(page, 'Task 1')
+  await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toBeHidden()
+})
+
+test('the context menu closes on an outside click', async ({ page }) => {
+  await newTask(page)
+  await contextMenu(page, 'Task 1')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.locator('.detail, .chat').first().click({ position: { x: 600, y: 300 } })
+  await expect(page.getByRole('menu')).toBeHidden()
+})
+
+test('archived tasks and their folded state persist across a reload', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'keep this')
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await page.waitForTimeout(700)
+  await page.reload()
+  await expect(project(page, 'origin')).toBeVisible()
+  await expect(archivedHeader(page)).toContainText('Archived (1)')
+  await expect(taskRow(page, 'Task 1')).toBeHidden()
+})

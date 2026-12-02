@@ -1,0 +1,93 @@
+import { expect, test } from '@playwright/test'
+import { addProject, freshApp, project } from './helpers'
+import { FIXTURE_URL } from './env'
+
+test.beforeEach(async ({ page, request }) => freshApp(page, request))
+
+test('starts empty, with the Strype URL pre-filled in the new-project dialog', async ({ page }) => {
+  await expect(page.getByText('Select a task')).toBeVisible()
+  await page.getByRole('button', { name: '+ New project' }).click()
+  await expect(page.getByLabel('Origin repository URL')).toHaveValue('https://github.com/neilccbrown/Strype.git')
+})
+
+test('validates URLs and adds a project named after the repository', async ({ page }) => {
+  await page.getByRole('button', { name: '+ New project' }).click()
+  const dialog = page.getByRole('dialog')
+  const add = dialog.getByRole('button', { name: 'Add project' })
+
+  await dialog.getByLabel('Origin repository URL').fill('not a url')
+  await expect(dialog.getByText('Enter a Git URL')).toBeVisible()
+  await expect(add).toBeDisabled()
+
+  await dialog.getByLabel('Origin repository URL').fill(FIXTURE_URL)
+  await dialog.getByLabel('Upstream repository URL').fill('nonsense')
+  await expect(add).toBeDisabled()
+  await dialog.getByLabel('Upstream repository URL').fill('')
+  await expect(add).toBeEnabled()
+  await add.click()
+
+  await expect(project(page, 'origin')).toBeVisible()
+})
+
+test('rejects adding the same project twice', async ({ page }) => {
+  await addProject(page)
+  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByLabel('Origin repository URL').fill(FIXTURE_URL)
+  await expect(page.getByText('already been added')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add project' })).toBeDisabled()
+})
+
+test('escape closes the dialog without adding anything', async ({ page }) => {
+  await page.getByRole('button', { name: '+ New project' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.locator('.project')).toHaveCount(0)
+})
+
+test('right-click a project to edit its upstream', async ({ page }) => {
+  await addProject(page)
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Edit project' })).toBeVisible()
+  await expect(dialog.getByLabel('Upstream repository URL')).toHaveValue('')
+  await dialog.getByLabel('Upstream repository URL').fill('https://github.com/up/stream.git')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
+  await expect(page.getByLabel('Upstream repository URL')).toHaveValue('https://github.com/up/stream.git')
+})
+
+test('shows open issues (from upstream) and CI queue (from origin) under a GitHub project', async ({ page }) => {
+  const requests: any[] = []
+  await page.route('**/api/repo-stats', async (route) => {
+    requests.push(route.request().postDataJSON())
+    await route.fulfill({ json: { issues: 12, ciQueued: 2, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork' } })
+  })
+  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+
+  await expect(page.getByText('12 open issues')).toBeVisible()
+  await expect(page.getByText('CI: 1 running, 2 queued')).toBeVisible()
+  expect(requests.at(-1)).toEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
+})
+
+test('shows no status line for a non-GitHub project', async ({ page }) => {
+  await addProject(page)
+  await expect(project(page, 'origin')).toBeVisible()
+  // (Not getByText: the closed dialog's help text also mentions "open issues".)
+  await expect(page.locator('.status')).toHaveCount(0)
+})
+
+test('the divider resizes the panes', async ({ page }) => {
+  const left = page.locator('.pane').first()
+  const before = (await left.boundingBox())!.width
+  const divider = page.getByRole('separator')
+  const box = (await divider.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 160, box.y + 200, { steps: 5 })
+  await page.mouse.up()
+  expect((await left.boundingBox())!.width).toBeGreaterThan(before + 100)
+})

@@ -1,0 +1,42 @@
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { FIXTURE_URL } from './env'
+
+export const API = { 'x-future-ide': '1' }
+
+/** Wipes saved state on the backend and loads a fresh page. */
+export async function freshApp(page: Page, request: APIRequestContext) {
+  const res = await request.put('/api/state', { headers: API, data: JSON.stringify({ version: 1, projects: [] }) })
+  expect(res.ok()).toBe(true)
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: '+ New project' })).toBeVisible()
+}
+
+export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string) {
+  await page.getByRole('button', { name: '+ New project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill(origin)
+  if (upstream) await dialog.getByLabel('Upstream repository URL').fill(upstream)
+  await dialog.getByRole('button', { name: 'Add project' }).click()
+  await expect(dialog).toBeHidden()
+}
+
+export const project = (page: Page, name: string) => page.locator('.project', { hasText: name })
+export const taskRow = (page: Page, name: string) => page.locator('.task', { hasText: name })
+export const prompt = (page: Page) => page.locator('textarea')
+
+/** Adds a task, chooses a type, and waits for its checkout to finish cloning. */
+export async function newTask(page: Page, type = 'Free text prompt') {
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await page.getByRole('button', { name: new RegExp(type) }).click()
+  await expect(prompt(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled() // empty prompt
+}
+
+/** Types a prompt, sends it with Enter, and waits for the (fake) agent's reply. */
+export async function ask(page: Page, text: string, expectReply = true) {
+  await prompt(page).fill(text)
+  await expect(prompt(page)).toHaveValue(text)
+  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled({ timeout: 20000 }) // waits for the clone
+  await prompt(page).press('Enter')
+  if (expectReply) await expect(page.getByText(`You said: ${text}`)).toBeVisible()
+}

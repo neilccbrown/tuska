@@ -1,0 +1,144 @@
+import { expect, test } from '@playwright/test'
+import { addProject, ask, freshApp, newTask, project, prompt, taskRow } from './helpers'
+
+test.beforeEach(async ({ page, request }) => {
+  await freshApp(page, request)
+  await addProject(page)
+})
+
+test('each task type pre-fills the prompt differently', async ({ page }) => {
+  const cases: [string, RegExp | string][] = [
+    ['Fix ticket / issue', 'Please fix the following issue: '],
+    ['Free text prompt', ''],
+    ['Address CI failure', /^The CI build is failing/],
+  ]
+  for (const [label, expected] of cases) {
+    await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+    await page.getByRole('button', { name: new RegExp(label) }).click()
+    if (typeof expected === 'string') await expect(prompt(page)).toHaveValue(expected)
+    else await expect(prompt(page)).toHaveValue(expected)
+  }
+  await expect(page.locator('.task')).toHaveCount(3)
+})
+
+test('a new task clones the project and shows progress until it is ready', async ({ page }) => {
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await page.getByRole('button', { name: /Free text prompt/ }).click()
+  await expect(page.locator('.meta code')).toContainText('checkouts', { timeout: 20000 }) // path appears once cloned
+  await expect(page.locator('.meta code')).toContainText('origin')
+  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/idle/)
+})
+
+test('a prompt gets a reply with folded tool chips, a verification box, and a cost', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'implement the thing')
+
+  // The reply is rendered as Markdown and the verification section is split out into its own box.
+  await expect(page.locator('.item.assistant strong', { hasText: 'implement the thing' })).toBeVisible()
+  await expect(page.locator('.item.verification')).toContainText('Ran ls and read README.md')
+  await expect(page.locator('.item.assistant')).not.toContainText('Verification')
+
+  // The agent has finished: waiting for the user, cost recorded.
+  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/awaiting-input/)
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+
+  // Folded tool calls are chips with no success/failure marker, sharing one line.
+  const chips = page.locator('.tools .chip')
+  await expect(chips).toHaveText(['▶Bash', '▶Read'])
+  await expect(page.locator('.tools svg.status')).toHaveCount(0)
+  const [a, b] = await Promise.all([chips.nth(0).boundingBox(), chips.nth(1).boundingBox()])
+  expect(Math.abs(a!.y - b!.y)).toBeLessThan(2)
+  expect(b!.x).toBeGreaterThan(a!.x)
+})
+
+test('clicking a chip opens the tool call full-width, and the header folds it again', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'look around')
+  const bash = page.locator('.item.tool').filter({ hasText: 'Bash' })
+
+  await bash.locator('.chip').click()
+  await expect(bash).toContainText('$ ls')
+  await expect(bash).toContainText('README.md') // the command's output
+  await expect(bash.locator('svg.status')).toBeVisible() // outcome is shown once opened
+
+  // The other call is still a chip and wraps onto its own line below the opened box.
+  // (Matched by its chip: the word "Read" also appears inside the file name README.md.)
+  const read = page.locator('.item.tool').filter({ has: page.locator('.chip', { hasText: 'Read' }) })
+  await expect(read).toBeVisible()
+  expect((await read.boundingBox())!.y).toBeGreaterThan((await bash.boundingBox())!.y)
+
+  await bash.locator('.head').click()
+  await expect(bash.locator('.chip')).toBeVisible()
+  await expect(bash).not.toContainText('$ ls')
+})
+
+test('a second prompt resumes the same session and cost accumulates', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'first')
+  await expect(page.getByText('Session was new')).toBeVisible()
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+
+  await ask(page, 'second')
+  await expect(page.getByText('Session was resumed')).toBeVisible()
+  // Claude's own total would read $0.02 here; the per-task cost is the sum of per-prompt costs.
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.02')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /2 prompts/)
+})
+
+test('send is disabled while the agent works, and the task shows as running', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'slow one', false)
+  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/running/)
+  await prompt(page).fill('another')
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+  await expect(page.getByText('You said: slow one')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+})
+
+test('a failing run shows the error and marks the task as failed', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'please fail', false)
+  await expect(page.locator('.plain.error')).toHaveText('Simulated failure')
+  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/error/)
+})
+
+test('the conversation, cost and session survive a reload', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'remember me')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+  await page.waitForTimeout(700) // let the debounced autosave run
+  await page.reload()
+
+  await expect(project(page, 'origin')).toBeVisible()
+  await taskRow(page, 'Task 1').click()
+  await expect(page.getByText('You said: remember me')).toBeVisible()
+  await expect(page.locator('.item.verification')).toBeVisible()
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+
+  // ...and the saved session id is reused, so the next prompt resumes it.
+  await ask(page, 'and again')
+  await expect(page.getByText('Session was resumed')).toBeVisible()
+})
+
+test('selecting another task shows its own conversation and prompt draft', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'for task one')
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await page.getByRole('button', { name: /Free text prompt/ }).click()
+  await prompt(page).fill('draft for two')
+
+  await taskRow(page, 'Task 1').click()
+  await expect(page.getByText('You said: for task one')).toBeVisible()
+  await taskRow(page, 'Task 2').click()
+  await expect(prompt(page)).toHaveValue('draft for two')
+  await expect(page.getByText('You said: for task one')).toHaveCount(0)
+})
+
+test('collapsing a project hides its tasks', async ({ page }) => {
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+  await project(page, 'origin').click()
+  await expect(taskRow(page, 'Task 1')).toBeHidden()
+  await project(page, 'origin').click()
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+})

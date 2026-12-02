@@ -1,0 +1,27 @@
+# Tests
+
+```
+npm test            # unit tests (Vitest), ~1s
+npm run test:e2e    # browser tests (Playwright), ~30s
+npm run test:all    # both
+npx playwright show-report    # HTML report after an e2e run (traces and screenshots for failures)
+```
+
+## Unit tests (`tests/unit`)
+Plain Node, no browser. They cover the transcript parser, cost accounting, persistence/migration, git URL
+helpers, the Electron-side backend (cloning real throwaway git repos, repo state, path validation, the state
+file) and the store's archive and project-status flows with a stubbed platform.
+
+## End-to-end tests (`tests/e2e`)
+`playwright.config.ts` starts its own copy of the app on ports **5273/8887** (so it can run next to your own
+`npm run dev` on 5173/8787) with an isolated data directory in `tests/.tmp`. Nothing touches `~/.future-ide-dev`.
+
+* **No real Claude.** `CLAUDE_BIN` points at `tests/fixtures/fake-claude.mjs`, which prints a canned
+  `stream-json` conversation (two tool calls, a reply with a `## Verification` section, per-prompt and
+  cumulative cost). Magic words in a prompt change its behaviour: `dirty` leaves an uncommitted file in the
+  checkout, `slow` takes ~1.5s, `fail` ends with an error.
+* **No network.** Projects clone a local fixture repo via `file://`. The GitHub status line is tested by
+  intercepting `/api/repo-stats` in the browser.
+* **Browser.** Uses your installed Google Chrome (`channel: 'chrome'`). To use Playwright's own Chromium
+  instead (e.g. on CI): `npx playwright install chromium` then `PW_CHANNEL= npm run test:e2e`.
+* Tests share one backend, so they run serially (`workers: 1`); each starts from a wiped state file.
