@@ -243,6 +243,7 @@ export function sendPrompt(task: Task) {
   task.reportedState = undefined
   task.draft = ''
   task.status = 'running'
+  task.runStartedAt = Date.now()
   beginRun(task.id)
   platform
     .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort })

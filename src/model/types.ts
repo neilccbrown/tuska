@@ -114,6 +114,8 @@ export interface Task {
   archived?: boolean
   /** Unsent text in the prompt box. */
   draft: string
+  /** When the current run started (ms since epoch); set when a prompt is sent. */
+  runStartedAt?: number
 }
 
 export interface Project {
