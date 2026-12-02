@@ -7,6 +7,9 @@
  *   "dirty" - also writes an uncommitted file into the working directory
  *   "slow"  - takes ~1.5s before finishing
  *   "fail"  - finishes with an error result
+ *   "question"   - reports state needs-input (it is waiting for an answer)
+ *   "unfinished" - reports state incomplete
+ * Like the real instruction, title/description are given on the first reply of a session only.
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -41,9 +44,11 @@ process.stdin.on('end', async () => {
 
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
 
+  const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
+  const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.\n\n## Verification\nRan \`ls\` and read README.md; both worked.` }] },
+    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

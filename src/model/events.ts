@@ -1,4 +1,4 @@
-import type { ChatMessage, Task, TokenUsage } from './types'
+import type { AgentState, ChatMessage, Task, TokenUsage } from './types'
 
 const MAX_OUTPUT = 20000
 
@@ -44,6 +44,41 @@ function sumModelUsage(map: any): { costUsd: number; tokens: TokenUsage } | unde
   return { costUsd, tokens: t }
 }
 
+export interface TaskMeta {
+  state?: AgentState
+  title?: string
+  description?: string
+}
+
+const META_BLOCK = /<task-meta>([\s\S]*?)<\/task-meta>/g
+const STATES: AgentState[] = ['resolved', 'needs-input', 'incomplete']
+
+/** Removes <task-meta> blocks from a reply and returns the last valid one. Malformed blocks are dropped silently. */
+export function extractTaskMeta(text: string): { text: string; meta?: TaskMeta } {
+  let meta: TaskMeta | undefined
+  const stripped = text.replace(META_BLOCK, (_, json: string) => {
+    try {
+      const o = JSON.parse(json)
+      const clean = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
+      meta = {
+        state: STATES.includes(o?.state) ? o.state : undefined,
+        title: clean(o?.title, 80),
+        description: clean(o?.description, 600),
+      }
+    } catch { /* ignore */ }
+    return ''
+  })
+  return { text: stripped.trim(), meta }
+}
+
+/** A short label from a prompt, used until the agent supplies a real title. */
+export function provisionalTitle(prompt: string, max = 40): string {
+  const line = prompt.trim().split('\n')[0].replace(/\s+/g, ' ')
+  if (line.length <= max) return line
+  const cut = line.slice(0, max)
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), max / 2)).trimEnd() + '…'
+}
+
 const VERIFICATION_HEADING = /^#{1,6}[ \t]*\**verification:?\**:?[ \t]*$/gim
 
 /** Splits a reply into its body and a trailing "## Verification" section, if present. */
@@ -86,7 +121,11 @@ export function applyAgentEvent(task: Task, ev: any) {
     case 'assistant':
       for (const block of ev.message?.content ?? []) {
         if (block.type === 'text' && block.text?.trim()) {
-          const { body, verification } = splitVerification(block.text)
+          const { text, meta } = extractTaskMeta(block.text)
+          if (meta?.state) task.reportedState = meta.state
+          if (meta?.title) task.title = meta.title
+          if (meta?.description) task.description = meta.description
+          const { body, verification } = splitVerification(text)
           if (body) task.messages.push({ kind: 'assistant', text: body })
           if (verification) task.messages.push({ kind: 'verification', text: verification })
         }
@@ -126,7 +165,12 @@ export function applyAgentEvent(task: Task, ev: any) {
         denials: (ev.permission_denials ?? []).map((d: any) => ({ tool: String(d.tool_name), detail: summarizeInput(d.tool_input) })),
       })
       if (ev.is_error) fail(task, String(ev.result ?? 'The agent reported an error'))
-      else task.status = 'awaiting-input' // the agent's turn is over; it's waiting for us
+      else {
+        // The agent's turn is over. If it says the original request is resolved the task is done (the user
+        // can still come back with more); otherwise it's waiting for us.
+        task.status = task.reportedState === 'resolved' ? 'done' : 'awaiting-input'
+      }
+      task.reportedState = undefined
       break
     }
     case 'process_exit':

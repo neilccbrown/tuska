@@ -52,10 +52,19 @@ export type Checkout =
   | { state: 'ready'; path: string }
   | { state: 'error'; error: string }
 
+/** What the agent says about the task after a reply (from its <task-meta> block). */
+export type AgentState = 'resolved' | 'needs-input' | 'incomplete'
+
 export interface Task {
   id: string
   name: string
   status: TaskStatus
+  /** Short label shown in the task list; from the agent, or provisionally from the first prompt. */
+  title?: string
+  /** What the task is trying to achieve; shown at the top of the task's pane. */
+  description?: string
+  /** State reported in the current reply, applied when the run finishes. */
+  reportedState?: AgentState
   /** Unset until the user picks a type for a newly created task. */
   type?: TaskTypeId
   /** Absent for mock tasks that have no checkout. */

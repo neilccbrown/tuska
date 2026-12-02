@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { costTooltip, formatUsd, taskCost } from '../model/cost'
+import { taskLabel } from '../model/taskLabel'
 import type { Task } from '../model/types'
 import StatusIcon from './StatusIcon.vue'
 
@@ -7,9 +8,9 @@ defineProps<{ task: Task; selected: boolean }>()
 </script>
 
 <template>
-  <button class="task" :class="{ selected, archived: task.archived }">
+  <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
     <StatusIcon :status="task.status" />
-    <span class="name">{{ task.name }}</span>
+    <span class="name">{{ taskLabel(task) }}</span>
     <span v-if="taskCost(task).prompts" class="cost" :title="costTooltip(taskCost(task))">{{ formatUsd(taskCost(task).usd) }}</span>
   </button>
 </template>

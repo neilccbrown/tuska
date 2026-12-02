@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAgentEvent, splitVerification, summarizeInput } from '../../src/model/events'
+import { applyAgentEvent, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
 import { makeTask, tools } from './helpers'
 
 const toolUse = (id: string, name: string, input: object, parent?: string) => ({ type: 'assistant', parent_tool_use_id: parent ?? null, message: { content: [{ type: 'tool_use', id, name, input }] } })
@@ -142,4 +142,100 @@ describe('summarizeInput', () => {
     expect(summarizeInput({ file_path: '/x' })).toBe('/x')
     expect(summarizeInput(undefined)).toBe('')
   })
+})
+
+describe('extractTaskMeta', () => {
+  const block = (o: object) => `<task-meta>${JSON.stringify(o)}</task-meta>`
+  it('returns the text unchanged when there is no block', () => {
+    expect(extractTaskMeta('Just text')).toEqual({ text: 'Just text', meta: undefined })
+  })
+  it('strips the block and returns its fields', () => {
+    const r = extractTaskMeta(`Done.\n\n## Verification\nok\n\n${block({ state: 'resolved', title: 'Fix login', description: 'Stop the redirect.' })}`)
+    expect(r.text).toBe('Done.\n\n## Verification\nok')
+    expect(r.meta).toEqual({ state: 'resolved', title: 'Fix login', description: 'Stop the redirect.' })
+  })
+  it('accepts each state and ignores unknown ones', () => {
+    for (const s of ['resolved', 'needs-input', 'incomplete']) expect(extractTaskMeta(block({ state: s })).meta?.state).toBe(s)
+    expect(extractTaskMeta(block({ state: 'finished' })).meta?.state).toBeUndefined()
+  })
+  it('drops a malformed block without leaking it into the text', () => {
+    const r = extractTaskMeta('Hello <task-meta>{not json</task-meta> there')
+    expect(r.text).toBe('Hello  there')
+    expect(r.meta).toBeUndefined()
+  })
+  it('uses the last valid block and trims and caps field lengths', () => {
+    const r = extractTaskMeta(`${block({ state: 'incomplete' })}\n${block({ state: 'resolved', title: '  padded  ', description: 'x'.repeat(900) })}`)
+    expect(r.meta?.state).toBe('resolved')
+    expect(r.meta?.title).toBe('padded')
+    expect(r.meta?.description).toHaveLength(600)
+  })
+  it('ignores non-string and blank fields', () => {
+    expect(extractTaskMeta(block({ state: 'resolved', title: 7, description: '   ' })).meta).toEqual({ state: 'resolved', title: undefined, description: undefined })
+  })
+  it('leaves an unterminated tag alone', () => {
+    expect(extractTaskMeta('a <task-meta>{"state":"resolved"}').text).toContain('<task-meta>')
+  })
+})
+
+describe('task completion and description from the agent', () => {
+  const reply = (text: string) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+  const result = { type: 'result', is_error: false, total_cost_usd: 0 }
+  const meta = (o: object) => `<task-meta>${JSON.stringify(o)}</task-meta>`
+
+  it('marks the task done when the agent reports it resolved, and hides the block', () => {
+    const task = makeTask()
+    applyAgentEvent(task, reply(`All fixed.\n\n## Verification\nRan tests.\n\n${meta({ state: 'resolved', title: 'Fix login', description: 'Stop the redirect.' })}`))
+    applyAgentEvent(task, result)
+    expect(task.status).toBe('done')
+    expect(task).toMatchObject({ title: 'Fix login', description: 'Stop the redirect.' })
+    expect(task.reportedState).toBeUndefined() // consumed
+    const shown = JSON.stringify(task.messages)
+    expect(shown).not.toContain('task-meta')
+    expect(task.messages.map((m) => m.kind)).toContain('verification')
+  })
+  it.each(['needs-input', 'incomplete'])('leaves the task awaiting input when the agent reports %s', (state) => {
+    const task = makeTask()
+    applyAgentEvent(task, reply(`Question?\n${meta({ state })}`))
+    applyAgentEvent(task, result)
+    expect(task.status).toBe('awaiting-input')
+  })
+  it('falls back to awaiting input when the agent reports nothing', () => {
+    const task = makeTask()
+    applyAgentEvent(task, reply('No block here'))
+    applyAgentEvent(task, result)
+    expect(task.status).toBe('awaiting-input')
+  })
+  it('does not mark a failed run done, even if it reported resolved first', () => {
+    const task = makeTask()
+    applyAgentEvent(task, reply(meta({ state: 'resolved' })))
+    applyAgentEvent(task, { type: 'result', is_error: true, result: 'boom', total_cost_usd: 0 })
+    expect(task.status).toBe('error')
+  })
+  it('does not carry a previous reply’s state over; a later reply can reopen the task', () => {
+    const task = makeTask()
+    applyAgentEvent(task, reply(meta({ state: 'resolved', title: 'Original' })))
+    applyAgentEvent(task, result)
+    expect(task.status).toBe('done')
+    applyAgentEvent(task, reply(meta({ state: 'needs-input' }))) // follow-up omits title: keep the old one
+    applyAgentEvent(task, result)
+    expect(task.status).toBe('awaiting-input')
+    expect(task.title).toBe('Original')
+  })
+  it('keeps a reply that is only a meta block from producing an empty message', () => {
+    const task = makeTask()
+    applyAgentEvent(task, reply(meta({ state: 'resolved' })))
+    expect(task.messages).toEqual([])
+  })
+})
+
+describe('provisionalTitle', () => {
+  it('uses short prompts as they are', () => expect(provisionalTitle('Fix the login bug')).toBe('Fix the login bug'))
+  it('uses only the first line', () => expect(provisionalTitle('First line\nsecond line')).toBe('First line'))
+  it('shortens long prompts at a word boundary', () => {
+    const t = provisionalTitle('Please investigate why the nightly build intermittently fails on the Windows runner')
+    expect(t.endsWith('…')).toBe(true)
+    expect(t.length).toBeLessThanOrEqual(41)
+    expect(t).not.toMatch(/\s…$/)
+  })
+  it('copes with a single enormous word', () => expect(provisionalTitle('x'.repeat(200)).length).toBeLessThanOrEqual(41))
 })

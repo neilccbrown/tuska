@@ -6,6 +6,7 @@ import ProjectDialog from './components/ProjectDialog.vue'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import TaskTypePicker from './components/TaskTypePicker.vue'
+import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
   projects, requestArchive, selected, selectedId, sendPrompt, unarchive, updateProject,
@@ -50,7 +51,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
   </SplitPane>
   <ArchiveDialog
     :open="!!archiveRequest"
-    :task-name="archiveRequestTask?.name ?? ''"
+    :task-name="archiveRequestTask ? taskLabel(archiveRequestTask) : ''"
     :state="archiveRequest?.state"
     :error="archiveRequest?.error"
     @confirm="confirmArchive"

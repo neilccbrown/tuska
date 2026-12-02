@@ -18,7 +18,7 @@ async function loadStore() {
       electronAPI: {
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
-        loadState: async () => null, saveState: async () => {}, onAgentEvent: () => () => {}, onCloneProgress: () => () => {},
+        sendPrompt: async () => {}, loadState: async () => null, saveState: async () => {}, onAgentEvent: () => () => {}, onCloneProgress: () => () => {},
       },
     })
     storePromise = import('../../src/model/store').then(async (store) => {
@@ -120,5 +120,45 @@ describe('project status', () => {
     statsReply = async () => { throw new Error('backend down') }
     await S.refreshStats(id)
     expect(S.projectStats.value[id]).toMatchObject({ issues: 12, failure: 'backend down', loading: false })
+  })
+})
+
+describe('sending a prompt', () => {
+  it('gives a new task a provisional title and description from the first prompt, and marks it running', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1', { status: 'idle' })] }]
+    const t = S.projects.value[0].tasks[0]
+    t.draft = '  Please investigate why the nightly build intermittently fails on the Windows runner  '
+    S.sendPrompt(t)
+    expect(t.status).toBe('running')
+    expect(t.draft).toBe('')
+    expect(t.title!.endsWith('…')).toBe(true)
+    expect(t.title!.length).toBeLessThanOrEqual(41)
+    expect(t.description).toBe('Please investigate why the nightly build intermittently fails on the Windows runner')
+  })
+  it('keeps the title the agent chose when the user sends a follow-up', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1', { title: 'Fix login', description: 'Stop the redirect.', status: 'done' })] }]
+    const t = S.projects.value[0].tasks[0]
+    t.draft = 'and also the logout page'
+    S.sendPrompt(t)
+    expect(t).toMatchObject({ title: 'Fix login', description: 'Stop the redirect.', status: 'running' })
+  })
+  it('clears a stale reported state so an old "resolved" cannot complete a new run', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1', { reportedState: 'resolved' })] }]
+    const t = S.projects.value[0].tasks[0]
+    t.draft = 'next'
+    S.sendPrompt(t)
+    expect(t.reportedState).toBeUndefined()
+  })
+  it('does nothing for an empty prompt or while already running', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1'), ready('t2', { status: 'running' })] }]
+    const [a, b] = S.projects.value[0].tasks
+    a.draft = '   '; S.sendPrompt(a)
+    b.draft = 'hello'; S.sendPrompt(b)
+    expect(a.messages).toHaveLength(0)
+    expect(b.messages).toHaveLength(0)
   })
 })

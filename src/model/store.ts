@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { platform, type RepoState, type RepoStats } from '../platform'
 import { projectNameFromUrl } from './git'
-import { applyAgentEvent, fail } from './events'
+import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import type { Project, Task } from './types'
@@ -167,6 +167,12 @@ export function sendPrompt(task: Task) {
   const text = task.draft.trim()
   if (!text || task.status === 'running' || task.checkout?.state !== 'ready') return
   task.messages.push({ kind: 'user', text })
+  // Until the agent supplies a proper title/description, derive them from the first prompt.
+  if (!task.description) {
+    task.title = provisionalTitle(text)
+    task.description = text.length > 400 ? text.slice(0, 400).trimEnd() + '…' : text
+  }
+  task.reportedState = undefined
   task.draft = ''
   task.status = 'running'
   platform

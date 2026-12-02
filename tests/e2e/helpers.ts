@@ -21,7 +21,8 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
 }
 
 export const project = (page: Page, name: string) => page.locator('.project', { hasText: name })
-export const taskRow = (page: Page, name: string) => page.locator('.task', { hasText: name })
+/** A task's row by its internal name ("Task 1"), which stays put while its visible label changes to the agent's title. */
+export const taskRow = (page: Page, name: string) => page.locator(`.task[title="${name}"], .task[title^="${name}: "]`)
 export const prompt = (page: Page) => page.locator('textarea')
 
 /** Adds a task, chooses a type, and waits for its checkout to finish cloning. */

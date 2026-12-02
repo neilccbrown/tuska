@@ -40,7 +40,7 @@ test('warns about uncommitted work, and only archives after confirmation', async
   await contextMenu(page, 'Task 1')
   await page.getByRole('menuitem', { name: 'Archive' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Archive Task 1?')
+  await expect(dialog).toContainText('Archive make it dirty?') // titled after the first prompt (the fake agent's 3-word title)
   await expect(dialog).toContainText('1 file with uncommitted changes')
   await expect(dialog).toContainText("doesn't delete anything")
 

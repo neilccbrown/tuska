@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { taskTypeById } from '../model/taskTypes'
 import type { Project, Task } from '../model/types'
 import { displayFor } from '../model/display'
+import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
@@ -11,6 +12,7 @@ const emit = defineEmits<{ send: [] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const showHidden = ref(false)
+const descOpen = ref(false)
 const groups = computed(() => groupTranscript(props.task.messages))
 const hiddenCount = computed(() => props.task.messages.filter((m) => displayFor(m) === 'hidden').length)
 const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task.checkout.path : undefined))
@@ -33,6 +35,7 @@ watch(() => props.task.messages.length, async () => {
 
 // Focus the prompt box (cursor after any prefilled text) when switching to this task.
 watch(() => props.task.id, async () => {
+  descOpen.value = false
   await nextTick()
   box.value?.focus()
   box.value?.setSelectionRange(draft.value.length, draft.value.length)
@@ -42,7 +45,8 @@ watch(() => props.task.id, async () => {
 <template>
   <div class="chat">
     <header>
-      <h2>{{ project.name }} / {{ task.name }}</h2>
+      <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
+      <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
         {{ taskTypeById(task.type!).label }}<template v-if="task.archived"> (archived)</template> ·
         <template v-if="task.checkout?.state === 'ready'"><code>{{ task.checkout.path }}</code></template>
@@ -86,6 +90,8 @@ watch(() => props.task.id, async () => {
 .chat { display: flex; flex-direction: column; height: 100%; }
 header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 14px; }
+.desc { margin: 4px 0 0; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { color: var(--fg-dim); font-size: 12px; margin-top: 2px; }
 code { font-size: 11px; }
 .transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
