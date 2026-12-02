@@ -1,12 +1,25 @@
 {
   "name": "future-ide",
   "version": "0.1.0",
+  "description": "Run several Claude Code agent tasks side by side across your projects, each in its own checkout, from one desktop or browser window.",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "ai",
+    "agent",
+    "ide",
+    "electron",
+    "vue",
+    "vite"
+  ],
+  "license": "MIT",
+  "author": "Neil Brown and contributors",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k -n server,web \"tsx watch --clear-screen=false server/dev-server.ts\" \"vite\"",
-    "dev:electron": "npm run build:electron && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "dev:electron": "npm run build:electron && concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "build": "vue-tsc --noEmit && vite build",
     "build:electron": "tsc -p tsconfig.electron.json && node -e \"const fs=require('fs');fs.writeFileSync('dist-electron/package.json','{\\\"type\\\":\\\"commonjs\\\"}');fs.copyFileSync('electron/port-guard.cjs','dist-electron/port-guard.cjs')\"",
     "start": "npm run build && npm run build:electron && electron .",
@@ -17,6 +30,9 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:all": "vitest run && playwright test"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

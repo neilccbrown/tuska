@@ -1,0 +1,164 @@
+# Future IDE
+
+> **Status: early and experimental.** This is a working prototype, built quickly and still changing. It runs real
+> agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
+> you do not trust. "Future IDE" is a working title.
+
+Run several [Claude Code](https://docs.claude.com/en/docs/claude-code) agent tasks side by side across your projects,
+from one window. Each task works in its own checkout of the project, so tasks never trip over each other.
+
+```
+┌───────────────────────────┬──────────────────────────────────────────────┐
+│ + New project             │  Strype / Fix issue 1140                     │
+│ 5h ▓▓▓▓░░ 41% · resets in │  Fixes the localisation bug on "My project". │
+│   2h 10m · 16%/h          │  ─────────────────────────────────────────── │
+│ ▾ STRYPE   12 open issues │  you:   Please fix issue 1140 …              │
+│     ✓ Fix issue 1140 ~3%  │  ▶ Bash  ▶ Read  ▶ Edit   (click to expand)  │
+│     ? Add menu tests  ~1% │  Claude: I found the cause in …              │
+│     ⟳ Refactor store      │  ┌ Verification ───────────────────────────┐ │
+│ ▸ Archived (4)            │  │ Ran the unit tests (all pass) …         │ │
+│                           │  └─────────────────────────────────────────┘ │
+└───────────────────────────┴──────────────────────────────────────────────┘
+```
+
+*(Illustrative sketch, not a screenshot.)*
+
+## What it does
+
+- **Projects and tasks.** Each project is a Git remote (and, optionally, an upstream repository where issues live).
+  Each task is one conversation with an agent, in its own checkout, with a status icon: running, awaiting input,
+  done, or error.
+- **A real Claude Code session per task.** It drives your installed `claude` CLI (`claude -p`), so it uses your own
+  login and settings. Sessions are saved and resume across restarts.
+- **Cheap checkouts.** Each project keeps one hidden copy of its full history (the "planet"); each task's checkout (a
+  "satellite") borrows from it, so a new task starts in about a second and costs only its working files.
+- **Ready to work.** After the checkout, dependencies are installed (`npm ci`, or the yarn/pnpm/bun equivalent) without
+  ever changing a tracked file, and web apps get their own dev-server port, unique across every project and task, even
+  if the project hard-codes one.
+- **A readable transcript.** Tool calls fold into small chips, edits show as diffs, the agent's account of how it
+  verified its work is split out, and replies are rendered as Markdown. What is shown, folded or hidden is one small
+  config file ([`src/model/display.ts`](src/model/display.ts)).
+- **You stay in control.** Actions an agent is not allowed to take on its own appear as an approval card (allow once,
+  allow for this task, deny). Archiving a task warns you first if its checkout has uncommitted or unpushed work.
+- **Usage at a glance.** A meter shows your Claude 5-hour and 7-day usage, with a reset countdown and burn rate, and
+  each task shows an estimated share of the 5-hour window.
+- **Project status.** Open issues and queued or running CI runs (GitHub), refreshed faster while a run is live or right
+  after the agent pushes.
+- **Desktop or browser.** The interface runs in Electron today and in a plain browser (backed by a small local
+  server), through one narrow `Platform` interface.
+
+## Requirements
+
+- **Node.js 22.12 or newer**, and npm.
+- **git**.
+- **The [Claude Code CLI](https://docs.claude.com/en/docs/claude-code)** (`claude`) installed and logged in.
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), logged in, for the issues and CI status line. Without it
+  the app falls back to GitHub's anonymous API, which is heavily rate-limited, and polls more slowly.
+- Developed and tested on **macOS**. Linux should work. **Windows is untested.**
+
+## Quick start
+
+```sh
+git clone <this repository>
+cd future-ide
+npm ci
+
+npm run dev            # in a browser: http://localhost:5173 (starts a local backend on 127.0.0.1:8787 too)
+npm run dev:electron   # in Electron, with hot reload
+npm start              # build, then run the production build in Electron
+```
+
+Then in the app:
+
+1. **+ New project**: paste a Git URL (a local `file:///path/to/repo` works too). Optionally add an upstream URL if issues
+   live in a different repository (for example, you work on a fork).
+2. Hover the project and click **+** to start a **task**. Choose a type, edit the pre-filled prompt, and press
+   Enter.
+3. Right-click a task to **archive** it. Right-click a project to edit its URLs.
+
+## Configuration
+
+All optional.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `FUTURE_IDE_PERMISSION_MODE` | `auto` | How agents decide whether they may run something: `auto` (a classifier approves routine actions), `acceptEdits` (stricter: only edits and a short list of read-only commands run unprompted, everything else goes to an approval card), `manual`, `plan` or `dontAsk`. `bypassPermissions` is deliberately not accepted. |
+| `FUTURE_IDE_IGNORE_INSTALL_SCRIPTS` | unset | `1` adds `--ignore-scripts` to the dependency install. Your own npm configuration (for example `ignore-scripts=true`) is always respected. |
+| `CLAUDE_BIN` | search `PATH` | Path to the `claude` executable. |
+| `FUTURE_IDE_DATA` | `~/.future-ide-dev` | Data directory for the **browser dev backend** (`npm run dev`). |
+| `FUTURE_IDE_SERVER_PORT` | `8787` | Port of the dev backend. |
+| `FUTURE_IDE_WEB_PORT` | `5173` | Port of the Vite dev server. |
+| `FUTURE_IDE_DEVTOOLS` | unset | `1` opens Chromium DevTools when Electron starts (F12 or Cmd/Ctrl+Shift+I toggles them anyway). |
+
+## Where things are stored
+
+| | Electron | `npm run dev` (browser) |
+| --- | --- | --- |
+| App state (projects, tasks, transcripts, session ids) | `state.json` in Electron's per-user data folder (`~/Library/Application Support/future-ide/` on macOS) | `~/.future-ide-dev/state.json` |
+| Checkouts | `checkouts/<repo>/<task>/` in the same folder | `~/.future-ide-dev/checkouts/…` |
+| Shared history ("planets") | `checkouts/_planets/` | `~/.future-ide-dev/checkouts/_planets/` |
+
+The two are deliberately separate. Deleting a task's folder is always safe. **Do not delete `_planets` by hand while
+tasks exist**: they borrow history from it. (If you do, the app rebuilds it before the next prompt.) See
+[docs/architecture.md](docs/architecture.md#shared-history-planets-and-satellites).
+
+## Security and privacy
+
+This tool runs AI agents and project scripts **on your computer, with your permissions**. In particular:
+
+- **Agents can run commands.** With the default `auto` permission mode, Claude's classifier decides whether routine
+  commands run without asking you. In testing it let through commands like `gh issue view` and `pkill` unprompted. Set
+  `FUTURE_IDE_PERMISSION_MODE=acceptEdits` if you want to approve anything beyond edits yourself.
+- **New tasks install dependencies automatically**, which can run package install scripts, unless your npm
+  configuration disables them. Only add repositories you trust.
+- **The browser dev backend has no login.** It binds to `127.0.0.1` only and rejects requests with an unexpected
+  `Host` or `Origin` header or without the app's custom header, but it can clone repositories and run agents. Do not
+  expose it to a network.
+- **Network use.** Conversations go through your `claude` CLI, to Anthropic, as they would in a terminal. Project status
+  calls GitHub (through `gh`, or anonymously). This project adds no telemetry.
+- **Usage figures are estimates.** Claude reports 5-hour and 7-day usage for your whole account, in whole percent; the
+  per-task figures are estimated from token cost.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Development
+
+```sh
+npm test                 # unit tests (Vitest), about a second
+npm run test:e2e         # browser tests (Playwright, using your installed Google Chrome)
+npm run test:all         # both
+npm run build            # type-check and build the interface
+npm run build:electron   # compile the Electron main process
+npm run typecheck:server # type-check the dev backend
+```
+
+The tests never call the real Claude: `tests/fixtures/fake-claude.mjs` is a stand-in `claude` that prints canned
+output, and projects are cloned from local fixture repositories. The browser tests run their own copy of the app on
+different ports (5273 and 8887), so they can run alongside `npm run dev`. See [tests/README.md](tests/README.md) and
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Project layout
+
+```
+src/            the Vue 3 interface
+  components/     panes, task list, chat view, transcript items, dialogs
+  model/          state, transcript parsing, usage, persistence (pure logic, heavily unit-tested)
+  platform/       the one interface to the host: Electron IPC or the browser dev backend
+electron/       main process and everything that touches git, processes and the network
+server/         the small HTTP + SSE backend that stands in for Electron in a browser
+tests/          unit tests, Playwright tests, and the fake claude
+docs/           architecture notes
+```
+
+## Known limitations
+
+- Early prototype; expect rough edges and breaking changes to saved state.
+- Electron is run from source. There are no packaged installers or code signing yet.
+- Windows is untested, and the Windows paths in the code (shell launching, long paths) have not been exercised.
+- Issues and CI status work for GitHub remotes only.
+- One user, one machine: no accounts, no sync.
+- Each task keeps its own `node_modules`, which can be large (about 600 MB for the project this was built around).
+
+## License
+
+[MIT](LICENSE) © 2026 Neil Brown and contributors.

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The dependencies need Node 22.12+ (Vitest also supports 24 and 26+).
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          # The tests never start Electron, so skip its ~100 MB binary download.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Build the interface (type-checks it)
+        run: npm run build
+
+      - name: Compile the Electron main process
+        run: npm run build:electron
+
+      - name: Type-check the dev backend
+        run: npm run typecheck:server
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: npm run test:e2e
+        env:
+          # Empty means "use Playwright's own Chromium" rather than an installed Google Chrome (see playwright.config.ts).
+          PW_CHANNEL: ''
+          CI: 'true'
+
+      - name: Keep the Playwright report if something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-node-${{ matrix.node }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

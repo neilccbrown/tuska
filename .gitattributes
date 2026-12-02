@@ -1,0 +1,9 @@
+# Keep line endings as LF in the repository and in working copies on every platform. The fake `claude`
+# used by the tests starts with a shebang line, which breaks if checked out with CRLF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.icns binary

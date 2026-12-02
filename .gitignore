@@ -1,8 +1,28 @@
+# Dependencies and build output
 /node_modules
 /dist
 /dist-electron
-*.log
-.DS_Store
+
+# Test output (the e2e run builds its fixtures and data under tests/.tmp)
 /tests/.tmp
 /test-results
 /playwright-report
+/coverage
+
+# Logs
+*.log
+
+# Environment files: never commit secrets
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

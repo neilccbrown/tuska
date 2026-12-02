@@ -1,0 +1,50 @@
+name: Bug report
+description: Something is not working as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **For security problems, please do not open a public issue**: see the Security policy instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a project …
+        2. Start a task …
+        3. …
+  - type: dropdown
+    id: where
+    attributes:
+      label: How are you running it?
+      options:
+        - Browser (npm run dev)
+        - Electron (npm run dev:electron or npm start)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04, Windows 11 …
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `node -v`, `git --version` and `claude --version`.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or a screenshot
+      description: Anything from the terminal running the app, or the browser/Electron DevTools console. Please remove anything private first.
+      render: shell

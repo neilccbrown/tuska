@@ -1,0 +1,127 @@
+# Architecture
+
+A map of how the pieces fit together and why they are shaped this way. For setup and usage see the
+[README](../README.md).
+
+## Overview
+
+```
+ Vue 3 interface (src/)                      host: does everything that touches the machine
+┌───────────────────────────┐   Platform    ┌─────────────────────────────────────────────────┐
+│ components/  model/       │◄─────────────►│ Electron main process      (electron/main.ts)   │
+│ (pure logic, unit-tested) │  interface    │   — or —                                        │
+└───────────────────────────┘ (src/platform)│ dev backend over HTTP+SSE  (server/dev-server.ts)│
+                                            └──────────┬──────────────────────────────────────┘
+                                                       │ both use the same modules in electron/
+              git · npm · claude -p · gh · local MCP approval server · dev-server port guard
+```
+
+**The `Platform` seam.** The interface never imports Electron or Node. It talks to the host only through the
+`Platform` interface in [`src/platform/types.ts`](../src/platform/types.ts): clone a repository, set up a checkout,
+send a prompt, answer an approval, read repository state or GitHub status, load and save state, and subscribe to agent
+and progress events. There are two implementations: Electron IPC (`electron.ts`) and an HTTP client for the dev
+backend (`web.ts`). That is what lets the same interface run in Electron now and in a browser later.
+
+**One backend, two entry points.** `electron/agent.ts`, `planet.ts`, `setup.ts`, `approvals.ts`, `github.ts`,
+`state.ts` and `ports.ts` are plain Node modules. `electron/main.ts` exposes them over IPC; `server/dev-server.ts`
+exposes the same calls over HTTP (commands) and Server-Sent Events (progress and agent output).
+
+## Agent runs
+
+Each prompt starts one `claude -p --output-format stream-json` process in the task's checkout. Conversations continue
+across prompts and restarts with a session id the app generates (`--session-id` the first time, `--resume` afterwards),
+which is saved with the task.
+
+The raw event stream is turned into typed transcript items by [`src/model/events.ts`](../src/model/events.ts): text,
+thinking, tool calls (with their results matched back by id, and a diff for edits), a per-run summary, and so on.
+[`src/model/display.ts`](../src/model/display.ts) decides whether each kind of item is shown, folded or hidden.
+
+The app appends a system prompt (`electron/prompts.ts`) asking each reply to end with a `## Verification` section and a
+small `<task-meta>` JSON line (state `resolved` / `needs-input` / `incomplete`, and on the first reply a short title and
+description). The parser strips those out of the visible text and uses them for the status icon, the task title and the
+description.
+
+### Permissions
+
+Agents run with `--permission-mode auto` by default (`FUTURE_IDE_PERMISSION_MODE` changes it). When Claude does ask for
+permission, the request goes to `electron/approvals.ts`: a local MCP server on `127.0.0.1` handed to the CLI with
+`--permission-prompt-tool`. It surfaces an approval card and returns your decision. Two details worth knowing: the server
+name must not be `ide` (Claude Code reserves it, and the tool is then "not found"), and the auth token travels in an
+environment variable expanded inside `--mcp-config`, never on the command line.
+
+## Shared history: planets and satellites
+
+A full clone per task was about 570 MB of identical history each. Instead, `electron/planet.ts` keeps one hidden bare
+**planet** per project (`checkouts/_planets/<repo>-<urlhash>.git`) and makes each task's checkout a **satellite**: an
+independent repository that borrows the planet's objects through git *alternates*, a text file containing a path.
+
+- A satellite has its own branches, stash, config and remote refs. Its `origin` is the real remote, so fetch, pull and
+  push never touch the planet; the planet is refreshed from the remote before each new satellite.
+- It uses plain paths, not hard links or worktrees, so it does not depend on filesystem features and works across
+  drives. (Worktrees were rejected because they share branches and stashes, which breaks per-task "unsaved work"
+  checks.)
+- **The planet must never lose objects.** It keeps reflogs and has pruning, reflog expiry and auto-gc switched off, and
+  it is fetched without `--prune` (deleting a ref deletes its reflog, which is what keeps rewritten history alive). This
+  is tested against `git gc`, `gc --prune=now` and `git prune` after an upstream force-push.
+- A damaged planet is moved aside and rebuilt. A deleted planet is rebuilt before the next prompt, which heals every
+  satellite, because objects are content-addressed. `detachFromPlanet` makes a satellite self-contained.
+- The planet is never a valid working directory for an agent or for repository inspection.
+
+## Setting up a checkout
+
+After cloning, [`electron/setup.ts`](../electron/setup.ts) prepares the checkout before the agent may use it:
+
+1. **Install.** The package manager and a *frozen* command come from the lockfile (`npm ci`, `yarn install
+   --frozen-lockfile` or `--immutable`, `pnpm install --frozen-lockfile`, `bun install --frozen-lockfile`; `npm install
+   --no-package-lock` when there is no lockfile), so no lockfile is rewritten. Anything an install modified in a tracked
+   file is put back, and new files it created are hidden through the checkout's own `.git/info/exclude`, so nothing it
+   does can be committed. The user's npm configuration is respected.
+2. **A dev-server port**, for web apps (a known dev-server framework plus a `dev`/`serve`/`start` script). Ports come
+   from 5400–5999, unique across every task and project (archived ones included). The check binds each loopback address
+   separately, because binding the wildcard address succeeds on macOS even while something holds the port on `127.0.0.1`
+   or `::1`.
+3. **Making dev servers use it without editing source.** Projects often hard-code a port in a `package.json` script
+   (`vite --port 8081`), which neither an environment variable nor an extra flag overrides.
+   [`electron/port-guard.cjs`](../electron/port-guard.cjs) is loaded into the agent's Node processes
+   (`NODE_OPTIONS=--require …`) and, when the process is a known dev server, rewrites the port in its arguments. It does
+   nothing unless `FUTURE_IDE_PORT` is set, never throws, and writes nothing to disk. The agent also receives `PORT`,
+   `FUTURE_IDE_PORT` and a note in its system prompt.
+
+## Persistence
+
+The renderer owns the application state and saves it as one JSON file through `Platform.saveState` (debounced, written
+atomically by the host; a corrupt file is moved aside, not deleted). On load, anything that was in flight when the app
+closed is repaired: running tasks are marked interrupted, a clone that was cut short is marked failed, a setup that was
+cut short is marked usable-with-a-warning, and open approval questions are cancelled. Older saved shapes are migrated
+([`src/model/persist.ts`](../src/model/persist.ts)).
+
+## Usage and cost
+
+Claude's `rate_limit_event` reports your account's utilization of the 5-hour and 7-day windows, in whole percent, and
+when they reset. [`src/model/usage.ts`](../src/model/usage.ts) shows that exactly (with a burn rate). Per-task figures are
+*estimates*: the window's size in dollars is not published, so the app learns "points per dollar" from how far the meter
+moves across consecutive clean runs (no overlap, same window, runs close together) and shows dimmed dollars until it has
+seen enough. Claude's `total_cost_usd` is cumulative for a session, so per-run costs come from
+`model_usage_since_last_result`.
+
+## GitHub status
+
+For GitHub remotes, the backend counts open issues (in the upstream repository if there is one, since forks usually have
+none) and queued or running CI runs (on the origin), through `gh` when available. Polling is adaptive
+([`src/model/polling.ts`](../src/model/polling.ts)): rare when idle, frequent while a run is live or just after the agent
+pushes. A push is detected by comparing the checkout's remote-tracking refs before and after each run, so it works
+however the push was made. Runs queued for over a day are treated as stuck and not counted.
+
+## Security model
+
+- The browser dev backend binds to `127.0.0.1`, rejects unexpected `Host` and `Origin` headers, and requires a custom
+  header that other web pages cannot send without a CORS preflight. It has no login and must not be exposed.
+- Requests that name a directory are checked to be inside the checkouts folder and not inside `_planets`. Git URLs and ids
+  are validated before they reach a command line.
+- The approval server is loopback-only with a per-run token that dies with the run.
+
+## Testing
+
+Unit tests (Vitest) cover the pure logic and the backend against real git repositories and real `npm`. Browser tests
+(Playwright) drive the real app against `tests/fixtures/fake-claude.mjs`, a stand-in `claude` with canned output, so no
+test calls the real API. See [`tests/README.md`](../tests/README.md).
