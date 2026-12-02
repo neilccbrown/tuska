@@ -41,7 +41,7 @@ test('a prompt gets a reply with folded tool chips, a verification box, and a co
 
   // The agent reported the request resolved, so the task is done; cost recorded.
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/done/)
-  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /^\$0\.0100 over/)
 
   // Folded tool calls are chips with no success/failure marker, sharing one line.
   const chips = page.locator('.tools .chip')
@@ -77,12 +77,12 @@ test('a second prompt resumes the same session and cost accumulates', async ({ p
   await newTask(page)
   await ask(page, 'first')
   await expect(page.getByText('Session was new')).toBeVisible()
-  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /^\$0\.0100 over/)
 
   await ask(page, 'second')
   await expect(page.getByText('Session was resumed')).toBeVisible()
   // Claude's own total would read $0.02 here; the per-task cost is the sum of per-prompt costs.
-  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.02')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /^\$0\.0200 over/)
   await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /2 prompts/)
 })
 
@@ -106,7 +106,7 @@ test('a failing run shows the error and marks the task as failed', async ({ page
 test('the conversation, cost and session survive a reload', async ({ page }) => {
   await newTask(page)
   await ask(page, 'remember me')
-  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /^\$0\.0100 over/)
   await page.waitForTimeout(700) // let the debounced autosave run
   await page.reload()
 
@@ -114,7 +114,7 @@ test('the conversation, cost and session survive a reload', async ({ page }) => 
   await taskRow(page, 'Task 1').click()
   await expect(page.getByText('You said: remember me')).toBeVisible()
   await expect(page.locator('.item.verification')).toBeVisible()
-  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveText('$0.01')
+  await expect(taskRow(page, 'Task 1').locator('.cost')).toHaveAttribute('title', /^\$0\.0100 over/)
 
   // ...and the saved session id is reused, so the next prompt resumes it.
   await ask(page, 'and again')

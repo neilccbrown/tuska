@@ -25,6 +25,9 @@ export function taskCost(task: Task): TaskCost {
   return c
 }
 
+/** Shown instead of a percentage until the meter has moved enough to convert dollars to points. */
+export const CALIBRATING_LABEL = '…%'
+
 export function formatUsd(usd: number): string {
   if (usd <= 0) return '$0'
   return usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`
@@ -37,10 +40,10 @@ export function taskPoints(c: TaskCost, usage: UsageState): number | undefined {
   return c.prompts ? estimatePoints(c.usd, usage) : undefined
 }
 
-/** What to show beside a task: an estimated share of the 5-hour window, or (while calibrating) its dollars, dimmed. */
+/** What to show beside a task: an estimated share of the 5-hour window, or (while calibrating) a dimmed placeholder. Dollars are only in the tooltip. */
 export function taskUsageLabel(c: TaskCost, usage: UsageState): { text: string; calibrating: boolean } {
   const pts = taskPoints(c, usage)
-  return pts === undefined ? { text: formatUsd(c.usd), calibrating: true } : { text: formatPoints(pts), calibrating: false }
+  return pts === undefined ? { text: CALIBRATING_LABEL, calibrating: true } : { text: formatPoints(pts), calibrating: false }
 }
 
 /** Hover text with the exact figures, and how the percentage was worked out. */
@@ -56,7 +59,7 @@ export function costTooltip(c: TaskCost, usage?: UsageState): string {
     } else {
       const morePoints = Math.max(0, MIN_POINTS - usage.calibration.points)
       const moreSpend = Math.max(0, MIN_COST_USD - usage.calibration.costUsd)
-      lines.push(`Calibrating: showing dollars until the 5-hour meter has been seen to move about ${morePoints.toFixed(0)} more point${morePoints === 1 ? '' : 's'} (and $${moreSpend.toFixed(2)} more has been spent) across runs.`)
+      lines.push(`Calibrating: showing …% until the 5-hour meter has been seen to move about ${morePoints.toFixed(0)} more point${morePoints === 1 ? '' : 's'} (and $${moreSpend.toFixed(2)} more has been spent) across runs.`)
     }
   }
   return lines.join('\n')

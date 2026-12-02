@@ -47,11 +47,12 @@ test('the tooltip explains the reading and warns that it covers the whole accoun
   await expect(meter(page)).toHaveAttribute('title', /Pace: 16% per hour/)
 })
 
-test('a task shows its dollars (dimmed) while the conversion is still calibrating', async ({ page }) => {
+test('a task shows a dimmed placeholder, with dollars only in the tooltip, while calibrating', async ({ page }) => {
   await ask(page, 'calibrating')
-  await expect(cost(page)).toHaveText('$0.01')
+  await expect(cost(page)).toHaveText('…%')
+  await expect(cost(page)).toHaveAttribute('title', /^\$0\.0100 over/)
   await expect(cost(page)).toHaveClass(/calibrating/)
-  await expect(cost(page)).toHaveAttribute('title', /Calibrating: showing dollars/)
+  await expect(cost(page)).toHaveAttribute('title', /Calibrating: showing …%/)
 })
 
 test('once calibrated, tasks show an estimated share of the 5-hour window instead of dollars', async ({ page }) => {
