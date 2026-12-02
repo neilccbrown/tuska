@@ -8,7 +8,7 @@ import StatusIcon from '../StatusIcon.vue'
 import ApprovalCard from './ApprovalCard.vue'
 import ToolBody from './ToolBody.vue'
 
-const props = defineProps<{ item: ChatMessage; showHidden: boolean; root?: string }>()
+const props = defineProps<{ item: ChatMessage; root?: string }>()
 const emit = defineEmits<{ decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 
 const mode = computed(() => displayFor(props.item))
@@ -49,11 +49,10 @@ const headline = computed(() => {
 const toolStatus = computed(() => (props.item.kind === 'tool' ? ({ running: 'running', ok: 'done', error: 'error' } as const)[props.item.status] : props.item.kind === 'approval' && props.item.state === 'pending' ? ('awaiting-input' as const) : undefined))
 /** Folded tool calls render as a compact chip; opening one turns it into a full-width box. */
 const isChip = computed(() => props.item.kind === 'tool' && !open.value)
-const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 </script>
 
 <template>
-  <div v-if="visible" class="item" :class="[item.kind, { pending: item.kind === 'approval' && item.state === 'pending', hidden: mode === 'hidden', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
+  <div class="item" :class="[item.kind, { pending: item.kind === 'approval' && item.state === 'pending', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
     <button v-if="isChip && item.kind === 'tool'" class="chip" :class="{ running: item.status === 'running' }" :title="headline" @click="open = true">
       <span class="play">▶</span>{{ item.name }}
     </button>
@@ -62,7 +61,6 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
       <span class="chev" :class="{ closed: !open }">▾</span>
       <StatusIcon v-if="toolStatus" :status="toolStatus" />
       <span class="title">{{ headline }}</span>
-      <span v-if="mode === 'hidden'" class="badge">hidden</span>
     </button>
 
     <div v-if="!isChip && (!hasHeader || open)" class="content">
@@ -91,7 +89,6 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 .chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border: 1px solid var(--border); border-radius: 999px; font: 12px ui-monospace, monospace; color: var(--fg-dim); cursor: pointer; }
 .chip:hover, .chip:focus-visible { background: var(--bg-hover); color: var(--fg); border-color: var(--c-running); }
 .play { font-size: 8px; color: var(--c-running); }
-.item.hidden .chip { opacity: .6; border-style: dashed; }
 .chip.running .play { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .2; } }
 .item.user { align-self: flex-end; max-width: 80%; }
@@ -102,7 +99,6 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 .pad { padding: 8px 10px; }
 .boxed.pending { border-color: var(--c-await); }
 .boxed { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.boxed.hidden { opacity: .6; border-style: dashed; }
 .head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--fg-dim); }
 .boxed .head:hover { background: var(--bg-hover); }
 .item:not(.boxed) .head { padding: 0; }
@@ -110,7 +106,6 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 .tool .title { color: var(--fg); }
 .chev { display: inline-block; width: 10px; transition: transform .12s; }
 .chev.closed { transform: rotate(-90deg); }
-.badge { font-size: 10px; text-transform: uppercase; border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
 .boxed .content { border-top: 1px solid var(--border); }
 .denials { margin: 0; padding: 6px 10px 6px 26px; font-size: 12px; }
 .content { min-width: 0; }

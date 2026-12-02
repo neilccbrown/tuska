@@ -36,7 +36,7 @@ from one window. Each task works in its own checkout of the project, so tasks ne
   ever changing a tracked file, and web apps get their own dev-server port, unique across every project and task, even
   if the project hard-codes one.
 - **A readable transcript.** Tool calls fold into small chips, edits show as diffs, the agent's account of how it
-  verified its work is split out, and replies are rendered as Markdown. What is shown, folded or hidden is one small
+  verified its work is split out, and replies are rendered as Markdown. What is shown or folded is one small
   config file ([`src/model/display.ts`](src/model/display.ts)).
 - **You stay in control.** Actions an agent is not allowed to take on its own appear as an approval card (allow once,
   allow for this task, deny). Archiving a task warns you first if its checkout has uncommitted or unpushed work.

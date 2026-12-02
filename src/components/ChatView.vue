@@ -12,10 +12,8 @@ const props = defineProps<{ project: Project; task: Task }>()
 const emit = defineEmits<{ send: []; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
-const showHidden = ref(false)
 const descOpen = ref(false)
 const groups = computed(() => groupTranscript(props.task.messages))
-const hiddenCount = computed(() => props.task.messages.filter((m) => displayFor(m) === 'hidden').length)
 const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task.checkout.path : undefined))
 
 const transcript = ref<HTMLElement>()
@@ -73,7 +71,6 @@ watch(() => props.task.id, async () => {
         <template v-else-if="task.checkout?.state === 'setup'">installing dependencies…</template>
         <template v-else-if="task.checkout?.state === 'error'">clone failed</template>
         <template v-else>no checkout</template>
-        <label v-if="hiddenCount" class="toggle"><input v-model="showHidden" type="checkbox" /> show {{ hiddenCount }} hidden</label>
       </div>
       <div v-if="task.setup?.error || task.setup?.portError" class="setup-warning" role="alert">
         <template v-if="task.setup.error">⚠ {{ task.setup.command ? 'Installing dependencies failed' : 'Setting up failed' }}: {{ task.setup.error }}</template>
@@ -104,9 +101,9 @@ watch(() => props.task.id, async () => {
       <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
-          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :show-hidden="showHidden" :root="root" @decide="(i, m) => emit('decide', i, m)" />
+          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
         </div>
-        <TranscriptItem v-else :item="g.entry.item" :show-hidden="showHidden" :root="root" @decide="(i, m) => emit('decide', i, m)" />
+        <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
       <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…</div>
     </div>
@@ -135,7 +132,6 @@ code { font-size: 11px; }
 .setup-log { margin-top: 6px; font-size: 12px; color: var(--fg-dim); }
 .setup-log summary { cursor: pointer; }
 .setup-log pre { margin: 4px 0 0; padding: 6px 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px ui-monospace, monospace; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); }
-.toggle { margin-left: 12px; cursor: pointer; }
 .msg.error { color: var(--c-error); }
 .clone { display: flex; flex-direction: column; gap: 8px; }
 .bar { position: relative; height: 18px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-hover); overflow: hidden; }

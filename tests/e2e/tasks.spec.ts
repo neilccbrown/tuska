@@ -38,6 +38,10 @@ test('a prompt gets a reply with folded tool chips, a verification box, and a co
   await expect(page.locator('.item.verification')).toContainText('Ran ls and read README.md')
   await expect(page.locator('.item.assistant')).not.toContainText('Verification')
 
+  // Nothing is hidden: the session line is a folded header, and there is no "show hidden" switch.
+  await expect(page.locator('.item.session .head')).toContainText('Session started')
+  await expect(page.getByText(/show \d+ hidden/)).toHaveCount(0)
+
   // Opened, the header is just "Verification" (the body repeats the first line); folded, it previews that line.
   const head = page.locator('.item.verification .head .title')
   await expect(head).toHaveText('Verification')

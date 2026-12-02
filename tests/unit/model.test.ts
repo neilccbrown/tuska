@@ -61,11 +61,11 @@ describe('transcript grouping', () => {
 })
 
 describe('display config', () => {
-  it('folds tool calls by default, including failed ones, and hides the session line', () => {
+  it('folds tool calls by default, including failed ones, and folds the session line', () => {
     expect(displayFor(tool('a', 'Bash'))).toBe('collapsed')
     expect(displayFor(tool('a', 'Bash', 'error'))).toBe('collapsed')
-    expect(displayFor({ kind: 'session', model: 'm', toolCount: 1, cwd: '/' })).toBe('hidden')
-    expect(displayFor(tool('a', 'ToolSearch'))).toBe('hidden')
+    expect(displayFor({ kind: 'session', model: 'm', toolCount: 1, cwd: '/' })).toBe('collapsed')
+    expect(displayFor(tool('a', 'ToolSearch'))).toBe('collapsed')
   })
   it('shows conversation text and verification', () => {
     for (const k of ['user', 'assistant', 'verification'] as const) expect(displayFor(text(k))).toBe('shown')

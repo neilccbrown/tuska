@@ -51,6 +51,8 @@ environment variable expanded inside `--mcp-config`, never on the command line.
 
 ## Shared history: planets and satellites
 
+(The reasoning, and the options rejected, is in [DESIGN_DECISIONS.md](../DESIGN_DECISIONS.md).)
+
 A full clone per task was about 570 MB of identical history each. Instead, `electron/planet.ts` keeps one hidden bare
 **planet** per project (`checkouts/_planets/<repo>-<urlhash>.git`) and makes each task's checkout a **satellite**: an
 independent repository that borrows the planet's objects through git *alternates*, a text file containing a path.
