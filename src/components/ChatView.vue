@@ -2,14 +2,14 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { taskTypeById } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
-import { isBusy } from '../model/taskState'
+import { canResend, isBusy } from '../model/taskState'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ send: []; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ send: []; resend: []; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -118,6 +118,7 @@ watch(() => props.task.id, async () => {
         <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
       <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…<template v-if="elapsed"> {{ elapsed }}</template></div>
+      <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">Resend last prompt</button>
     </div>
 
     <form class="input" @submit.prevent="submit">
@@ -134,6 +135,7 @@ header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 14px; }
 .desc { margin: 4px 0 0; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.resend { align-self: flex-start; margin: 4px 0; }
 .meta { color: var(--fg-dim); font-size: 12px; margin-top: 2px; }
 code { font-size: 11px; }
 .transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }

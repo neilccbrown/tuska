@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canResend } from '../../src/model/taskState'
 import { makeTask } from './helpers'
 
 /** The store talks to the host only through `platform`, so stub the Electron bridge it picks up. */
@@ -602,6 +603,21 @@ describe('losing contact with the agents', () => {
     await new Promise((r) => setTimeout(r, 5))
     S.syncAgents([])
     expect(task('fresh').status).toBe('error') // acknowledged, yet no agent is running
+  })
+  it('offers to resend the last prompt of an interrupted run, and resends it without using the draft', () => {
+    S.projects.value[0].tasks.push(ready('cut', { status: 'running', messages: [{ kind: 'user', text: 'first' }, { kind: 'user', text: 'do the thing' }], draft: 'typing…' }))
+    S.syncAgents(['alive'])
+    const t = task('cut')
+    expect(canResend(t)).toBe(true)
+    S.resendLastPrompt(t)
+    expect(sent.at(-1)).toMatchObject({ taskId: 'cut', prompt: 'do the thing', resume: true })
+    expect(t.draft).toBe('typing…')
+    expect(t.messages.filter((m) => m.kind === 'user').map((m) => m.text)).toEqual(['first', 'do the thing', 'do the thing'])
+    expect(canResend(t)).toBe(false) // running again
+  })
+  it('does not offer to resend after an ordinary failure', () => {
+    const t = ready('plain', { status: 'error', messages: [{ kind: 'user', text: 'x' }, { kind: 'error', text: 'boom' }] })
+    expect(canResend(t)).toBe(false)
   })
   it('leaves tasks whose agent is still running, and tasks that are not busy', () => {
     S.syncAgents(['alive'])

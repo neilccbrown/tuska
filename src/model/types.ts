@@ -55,7 +55,8 @@ export type ChatMessage =
       turns: number
       denials: { tool: string; detail: string }[]
     }
-  | { kind: 'error'; text: string }
+  /** `interrupted`: the run was cut off (app closed, connection lost), so its last prompt can be sent again. */
+  | { kind: 'error'; text: string; interrupted?: boolean }
 
 export type MessageKind = ChatMessage['kind']
 

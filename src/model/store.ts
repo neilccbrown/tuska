@@ -4,7 +4,7 @@ import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
-import { isBusy } from './taskState'
+import { canResend, isBusy } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import type { Project, Task } from './types'
@@ -243,6 +243,19 @@ export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | '
 export function sendPrompt(task: Task) {
   const text = task.draft.trim()
   if (!text || isBusy(task) || task.checkout?.state !== 'ready') return
+  task.draft = ''
+  dispatchPrompt(task, text)
+}
+
+/** Sends the task's last prompt again, leaving whatever is in the prompt box alone. */
+export function resendLastPrompt(task: Task) {
+  if (!canResend(task)) return
+  const last = [...task.messages].reverse().find((m) => m.kind === 'user')
+  if (last?.kind === 'user') dispatchPrompt(task, last.text)
+}
+
+function dispatchPrompt(task: Task, text: string) {
+  if (task.checkout?.state !== 'ready') return
   task.messages.push({ kind: 'user', text })
   // Until the agent supplies a proper title/description, derive them from the first prompt.
   if (!task.description) {
@@ -250,7 +263,6 @@ export function sendPrompt(task: Task) {
     task.description = text.length > 400 ? text.slice(0, 400).trimEnd() + '…' : text
   }
   task.reportedState = undefined
-  task.draft = ''
   task.status = 'running'
   task.runStartedAt = Date.now()
   sending.add(task.id)
@@ -357,6 +369,8 @@ export function syncAgents(running: string[]) {
       for (const m of task.messages) if (m.kind === 'tool' && m.status === 'running') m.status = 'error'
       activeRuns.delete(task.id)
       applyAgentEvent(task, { type: 'process_exit', code: null, stderr: 'The connection to the local server dropped while this was running, so the rest of its output was lost. Any work it did is still in the checkout: send another prompt to continue.' })
+      const last = task.messages[task.messages.length - 1]
+      if (last?.kind === 'error') last.interrupted = true
     }
   }
 }

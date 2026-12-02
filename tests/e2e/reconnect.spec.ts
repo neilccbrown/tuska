@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, taskRow } from './helpers'
+import { addProject, ask, freshApp, newTask, prompt, taskRow } from './helpers'
 
 /**
  * Regression: the dev server restarting (tsx watch does this on every backend edit) makes the proxy answer the event
@@ -40,4 +40,11 @@ test('a run whose output was missed while disconnected is reported, not left "Wo
   await ask(page, 'finished while disconnected', false)
   await expect(page.getByText(/connection to the local server dropped/)).toBeVisible({ timeout: 20000 })
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/error/)
+
+  // The cut-off prompt can be sent again with one click, without touching what is typed in the prompt box.
+  await prompt(page).fill('something else I was typing')
+  await page.getByRole('button', { name: 'Resend last prompt' }).click()
+  await expect(page.getByText('You said: finished while disconnected')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('button', { name: 'Resend last prompt' })).toHaveCount(0)
+  await expect(prompt(page)).toHaveValue('something else I was typing')
 })

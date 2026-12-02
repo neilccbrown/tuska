@@ -28,7 +28,7 @@ describe('persistence', () => {
     const [cloning, busy, idle] = deserialize(state).projects[0].tasks
     expect(cloning).toMatchObject({ status: 'error', checkout: { state: 'error' } })
     expect(busy.status).toBe('error')
-    expect(busy.messages.at(-1)).toMatchObject({ kind: 'error' })
+    expect(busy.messages.at(-1)).toMatchObject({ kind: 'error', interrupted: true }) // so its last prompt can be resent
     expect(busy.messages[0]).toMatchObject({ kind: 'tool', status: 'error' }) // no tool is left "running" forever
     expect(idle.status).toBe('awaiting-input')
   })

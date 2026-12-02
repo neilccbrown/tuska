@@ -4,3 +4,9 @@ export const hasPendingApproval = (task: Task) => task.messages.some((m) => m.ki
 
 /** True while the agent's process is alive: working, or paused waiting for the user to approve something. */
 export const isBusy = (task: Task) => task.status === 'running' || hasPendingApproval(task)
+
+/** True if the task's run was cut off (app closed, connection lost), so its last prompt may be sent again. */
+export function canResend(task: Task): boolean {
+  const last = task.messages[task.messages.length - 1]
+  return last?.kind === 'error' && !!last.interrupted && !isBusy(task) && task.checkout?.state === 'ready' && task.messages.some((m) => m.kind === 'user')
+}

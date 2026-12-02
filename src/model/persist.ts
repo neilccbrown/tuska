@@ -65,7 +65,7 @@ function repairTask(t: Task, orphanedApprovals: string[]): Task {
     task.status = 'error'
   } else if (task.status === 'running') {
     for (const m of task.messages) if (m.kind === 'tool' && m.status === 'running') m.status = 'error'
-    task.messages.push({ kind: 'error', text: 'Interrupted: the app was closed while the agent was working. You can send another prompt to continue.' })
+    task.messages.push({ kind: 'error', text: 'Interrupted: the app was closed while the agent was working. You can send another prompt to continue.', interrupted: true })
     task.status = 'error'
   }
   return task
