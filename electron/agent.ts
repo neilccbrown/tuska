@@ -84,6 +84,19 @@ function resolveClaude(): string {
   return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
 }
 
+/**
+ * How the agent decides whether it may run a tool without asking. Default `auto`: a classifier approves benign
+ * actions on its own (so e.g. `gh issue view` just runs) and the user isn't asked. Override with
+ * FUTURE_IDE_PERMISSION_MODE=acceptEdits to get the stricter behaviour where only edits and a short list of
+ * read-only commands run unprompted and everything else goes to the approval card. `bypassPermissions` is
+ * deliberately not selectable.
+ */
+const PERMISSION_MODES = ['auto', 'acceptEdits', 'manual', 'plan', 'dontAsk']
+export function permissionMode(env: NodeJS.ProcessEnv = process.env): string {
+  const m = env.FUTURE_IDE_PERMISSION_MODE
+  return m && PERMISSION_MODES.includes(m) ? m : 'auto'
+}
+
 export interface SendRequest {
   cwd: string
   sessionId: string
@@ -154,8 +167,7 @@ export class AgentRunner {
       '-p',
       '--output-format', 'stream-json',
       '--verbose',
-      // Edits inside the checkout are auto-approved; other tools that need approval are denied (headless).
-      '--permission-mode', 'acceptEdits',
+      '--permission-mode', permissionMode(),
       '--append-system-prompt', APPENDED_SYSTEM_PROMPT,
       req.resume ? '--resume' : '--session-id', req.sessionId,
     ]

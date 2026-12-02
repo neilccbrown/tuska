@@ -42,7 +42,7 @@ export type ChatMessage =
       /** True if the user chose to allow this action for the rest of the task. */
       remembered?: boolean
     }
-  | { kind: 'session'; model: string; toolCount: number; cwd: string }
+  | { kind: 'session'; model: string; toolCount: number; cwd: string; permissionMode?: string }
   | {
       kind: 'summary'
       ok: boolean

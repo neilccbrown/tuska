@@ -51,7 +51,7 @@ process.stdin.on('end', async () => {
   const total = (resumed && fs.existsSync(totalFile) ? Number(fs.readFileSync(totalFile, 'utf8')) : 0) + turnCost
   fs.writeFileSync(totalFile, String(total))
 
-  out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-model', tools: ['Bash', 'Read', 'Edit'], cwd })
+  out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-model', tools: ['Bash', 'Read', 'Edit'], cwd, permissionMode: flag('--permission-mode') })
   if (/dirty/i.test(prompt)) fs.writeFileSync(path.join(cwd, 'dirty.txt'), 'uncommitted\n')
 
   const toolUse = (id, name, input) => out({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null })

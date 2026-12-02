@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, cloneRepo, getRepoState, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, cloneRepo, getRepoState, permissionMode, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { loadState, saveState } from '../../electron/state'
 import { git, makeRepo, tmpDir } from './helpers'
@@ -171,4 +171,30 @@ describe('CI run classification (stuck runs are not "queued")', () => {
     expect(classifyRuns([{ name: 'x', created_at: 'nonsense' }], 'in_progress', now)).toEqual({ live: 1, stale: [] })
   })
   it('handles no runs', () => expect(classifyRuns([], 'queued', now)).toEqual({ live: 0, stale: [] }))
+})
+
+describe('agent permission mode', () => {
+  const run = (env?: Record<string, string>) => new Promise<any>((resolve) => {
+    const saved = process.env.FUTURE_IDE_PERMISSION_MODE
+    if (env) process.env.FUTURE_IDE_PERMISSION_MODE = env.FUTURE_IDE_PERMISSION_MODE
+    else delete process.env.FUTURE_IDE_PERMISSION_MODE
+    let init: any
+    const runner = new AgentRunner((_i, ev: any) => {
+      if (ev.type === 'system') init = ev
+      if (ev.type === 'process_exit') { if (saved === undefined) delete process.env.FUTURE_IDE_PERMISSION_MODE; else process.env.FUTURE_IDE_PERMISSION_MODE = saved; resolve(init) }
+    })
+    runner.send('t', { cwd: origin, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'hi' })
+  })
+
+  it('defaults to auto mode', async () => {
+    expect((await run()).permissionMode).toBe('auto')
+  })
+  it('can be switched back to the stricter mode with FUTURE_IDE_PERMISSION_MODE', async () => {
+    expect((await run({ FUTURE_IDE_PERMISSION_MODE: 'acceptEdits' })).permissionMode).toBe('acceptEdits')
+  })
+  it('ignores unknown values, and never allows bypassPermissions', () => {
+    for (const bad of ['bypassPermissions', 'yolo', '', '--dangerously-skip-permissions'])
+      expect(permissionMode({ FUTURE_IDE_PERMISSION_MODE: bad })).toBe('auto')
+    expect(permissionMode({})).toBe('auto')
+  })
 })

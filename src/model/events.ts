@@ -114,7 +114,7 @@ export function applyAgentEvent(task: Task, ev: any) {
       // Every prompt starts a new process and re-announces the session; only note it when it changes.
       const last = [...task.messages].reverse().find((m) => m.kind === 'session')
       if (!last || (last.kind === 'session' && last.model !== ev.model)) {
-        task.messages.push({ kind: 'session', model: String(ev.model ?? ''), toolCount: ev.tools?.length ?? 0, cwd: String(ev.cwd ?? '') })
+        task.messages.push({ kind: 'session', model: String(ev.model ?? ''), toolCount: ev.tools?.length ?? 0, cwd: String(ev.cwd ?? ''), permissionMode: typeof ev.permissionMode === 'string' ? ev.permissionMode : undefined })
       }
       break
     }

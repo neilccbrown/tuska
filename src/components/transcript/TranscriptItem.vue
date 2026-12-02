@@ -36,7 +36,7 @@ const headline = computed(() => {
       const what = `${m.toolName} ${rel(summarizeInput(m.input))}`
       return { pending: `Permission needed — ${what}`, allowed: `${m.remembered ? 'Allowed for this task' : 'Allowed'} — ${what}`, denied: `Denied — ${what}`, cancelled: `Cancelled — ${what}` }[m.state]
     }
-    case 'session': return `Session started · ${m.model} · ${m.toolCount} tools`
+    case 'session': return `Session started · ${m.model} · ${m.toolCount} tools${m.permissionMode ? ` · ${m.permissionMode} mode` : ''}`
     case 'summary': {
       const bits = [m.ok ? 'Done' : 'Failed', `${(m.durationMs / 1000).toFixed(1)}s`, `$${m.costUsd.toFixed(3)}`, `${m.turns} turns`]
       if (m.denials.length) bits.push(`${m.denials.length} denied`)
