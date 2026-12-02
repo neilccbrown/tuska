@@ -9,3 +9,5 @@ export const DATA_DIR = path.join(TMP, 'data')
 export const FIXTURE_REPO = path.join(TMP, 'origin')
 export const FIXTURE_URL = `file://${FIXTURE_REPO}`
 export const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+/** Where the fake claude keeps its account-wide 5-hour meter (see FAKE_CLAUDE_STATE in playwright.config.ts). */
+export const FAKE_ACCOUNT = path.join(TMP, 'fake-account.json')

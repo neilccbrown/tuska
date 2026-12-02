@@ -11,6 +11,7 @@
  *                  runs it or reports it was refused, like the real CLI does
  *   "push"       - commits a file and pushes it to a new branch on origin (like an agent pushing for CI)
  *   "commit"     - commits a file locally but does not push
+ *   "[cost:0.5]"  - sets what the run costs (default 0.01), which also moves the account-wide 5-hour meter
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
@@ -42,13 +43,40 @@ async function askHost(toolName, input) {
   return JSON.parse(result.content[0].text)
 }
 
+const accountFile = process.env.FAKE_CLAUDE_STATE ?? path.join(os.tmpdir(), 'fake-claude-account.json')
+const capacityUsd = Number(process.env.FAKE_CLAUDE_CAPACITY_USD ?? 100) // dollars that would fill the 5-hour window
+function readAccount() {
+  let a
+  try { a = JSON.parse(fs.readFileSync(accountFile, 'utf8')) } catch { /* first run */ }
+  const nowS = Math.floor(Date.now() / 1000)
+  // The window keeps one reset time until it passes, like the real one (calibration relies on that).
+  if (!a || a.resetsAt <= nowS) a = { resetsAt: nowS + Number(process.env.FAKE_CLAUDE_RESETS_IN_MIN ?? 150) * 60, spentUsd: 0 }
+  return a
+}
+const utilization = (a, extraCost) => Math.min(1, Math.round((0.4 + (a.spentUsd + extraCost) / capacityUsd) * 100) / 100)
+
 let prompt = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (d) => (prompt += d))
 process.stdin.on('end', async () => {
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
   const cwd = process.cwd()
-  const turnCost = 0.01
+  const costTag = /\[cost:([\d.]+)\]/.exec(prompt)
+  const turnCost = costTag ? Number(costTag[1]) : 0.01
+
+  // The account-wide 5-hour meter, shared by every run (and so every task), like the real one. It starts at 40%,
+  // rises by (cost / capacity) and is reported in whole percent, as the real CLI does.
+  const account = readAccount()
+  const rateEvent = (extraCost) => out({
+    type: 'rate_limit_event',
+    rate_limit_info: {
+      status: 'allowed', rateLimitType: 'five_hour',
+      unifiedWindows: {
+        five_hour: { utilization: utilization(account, extraCost), resetsAt: account.resetsAt, status: 'allowed' },
+        seven_day: { utilization: 0.32, resetsAt: account.resetsAt + 3 * 86400, status: 'allowed' },
+      },
+    },
+  })
   // Claude reports a cumulative session total as well as the per-prompt figure; mimic that.
   const totalFile = path.join(os.tmpdir(), `fake-claude-total-${sessionId}`)
   const total = (resumed && fs.existsSync(totalFile) ? Number(fs.readFileSync(totalFile, 'utf8')) : 0) + turnCost
@@ -63,6 +91,7 @@ process.stdin.on('end', async () => {
   toolResult('tool_1', fs.readdirSync(cwd).filter((f) => f !== '.git').join('\n'))
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
+  rateEvent(turnCost / 2) // a reading part-way through the run, as the real CLI emits one per request
 
   if (/\b(push|commit)\b/i.test(prompt)) {
     const sh = (cmd) => execSync(cmd, { cwd, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 'f', GIT_AUTHOR_EMAIL: 'f@f', GIT_COMMITTER_NAME: 'f', GIT_COMMITTER_EMAIL: 'f@f' } })
@@ -94,6 +123,9 @@ process.stdin.on('end', async () => {
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)
+  account.spentUsd += turnCost
+  fs.writeFileSync(accountFile, JSON.stringify(account))
+  rateEvent(0) // the final reading, reflecting everything this run cost
   out({
     type: 'result', subtype: failing ? 'error_during_execution' : 'success', is_error: failing, result: failing ? 'Simulated failure' : 'done',
     duration_ms: 1234, num_turns: 3, total_cost_usd: total, permission_denials: denial ? [denial] : [],

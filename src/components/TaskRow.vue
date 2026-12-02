@@ -1,17 +1,23 @@
 <script setup lang="ts">
-import { costTooltip, formatUsd, taskCost } from '../model/cost'
+import { computed } from 'vue'
+import { costTooltip, taskCost, taskUsageLabel } from '../model/cost'
+import { usage } from '../model/store'
 import { taskLabel } from '../model/taskLabel'
 import type { Task } from '../model/types'
 import StatusIcon from './StatusIcon.vue'
 
-defineProps<{ task: Task; selected: boolean }>()
+const props = defineProps<{ task: Task; selected: boolean }>()
+
+// "~3%" of a 5-hour window once the conversion is calibrated; until then its dollars, dimmed.
+const cost = computed(() => taskCost(props.task))
+const label = computed(() => taskUsageLabel(cost.value, usage.value))
 </script>
 
 <template>
   <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
     <StatusIcon :status="task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
-    <span v-if="taskCost(task).prompts" class="cost" :title="costTooltip(taskCost(task))">{{ formatUsd(taskCost(task).usd) }}</span>
+    <span v-if="cost.prompts" class="cost" :class="{ calibrating: label.calibrating }" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
 </template>
 
@@ -22,4 +28,5 @@ defineProps<{ task: Task; selected: boolean }>()
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cost { flex: none; font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.cost.calibrating { opacity: .6; font-style: italic; }
 </style>

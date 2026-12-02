@@ -1,4 +1,5 @@
 import type { ChatMessage, Project, Task } from './types'
+import { emptyUsage, type UsageState } from './usage'
 
 export const STATE_VERSION = 1
 
@@ -6,16 +7,18 @@ export interface PersistedState {
   version: number
   projects: Project[]
   selectedId?: string
+  /** The latest 5-hour/7-day readings and the dollars-to-points calibration. */
+  usage?: UsageState
 }
 
-export function serialize(projects: Project[], selectedId: string | undefined): string {
-  const state: PersistedState = { version: STATE_VERSION, projects, selectedId }
+export function serialize(projects: Project[], selectedId: string | undefined, usage?: UsageState): string {
+  const state: PersistedState = { version: STATE_VERSION, projects, selectedId, usage }
   return JSON.stringify(state)
 }
 
 /** Parses saved state and repairs tasks that were mid-flight when the app last closed. */
-export function deserialize(text: string | null): { projects: Project[]; selectedId?: string; orphanedApprovals: string[] } {
-  const none = { projects: [], orphanedApprovals: [] }
+export function deserialize(text: string | null): { projects: Project[]; selectedId?: string; orphanedApprovals: string[]; usage: UsageState } {
+  const none = { projects: [], orphanedApprovals: [], usage: emptyUsage() }
   if (!text) return none
   let data: Partial<PersistedState>
   try { data = JSON.parse(text) } catch { return none }
@@ -23,7 +26,7 @@ export function deserialize(text: string | null): { projects: Project[]; selecte
 
   const orphanedApprovals: string[] = []
   const projects = data.projects.map((p): Project => ({ ...p, tasks: (p.tasks ?? []).map((t) => repairTask(t, orphanedApprovals)) }))
-  return { projects, selectedId: data.selectedId, orphanedApprovals }
+  return { projects, selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }
 }
 
 /** Upgrades transcript items saved by earlier versions (tool items used to be { name, detail }). */
@@ -61,4 +64,18 @@ function repairTask(t: Task, orphanedApprovals: string[]): Task {
     task.status = 'error'
   }
   return task
+}
+
+/** Keeps what is usable from saved usage data and drops anything malformed. */
+function repairUsage(u: UsageState | undefined): UsageState {
+  const out = emptyUsage()
+  if (!u || typeof u !== 'object') return out
+  const ok = (w: unknown): w is NonNullable<UsageState['fiveHour']> =>
+    !!w && typeof w === 'object' && ['utilization', 'resetsAt', 'at'].every((k) => Number.isFinite((w as Record<string, unknown>)[k]))
+  if (ok(u.fiveHour)) out.fiveHour = u.fiveHour
+  if (ok(u.sevenDay)) out.sevenDay = u.sevenDay
+  if (ok(u.lastRunEnd)) out.lastRunEnd = u.lastRunEnd
+  const c = u.calibration
+  if (c && Number.isFinite(c.costUsd) && Number.isFinite(c.points) && c.costUsd >= 0 && c.points >= 0) out.calibration = { costUsd: c.costUsd, points: c.points }
+  return out
 }

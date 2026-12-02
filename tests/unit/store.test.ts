@@ -339,3 +339,77 @@ describe('status polling schedule', () => {
     expect(statsRequests).toHaveLength(1)
   })
 })
+
+describe('usage meter and calibration', () => {
+  const RESET = Math.floor(Date.now() / 1000) + 3 * 3600
+  const rate = (u: number, resetsAt = RESET) => ({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: u, resetsAt }, seven_day: { utilization: 0.3, resetsAt: resetsAt + 86400 } } } })
+  const result = (costUsd: number) => ({ type: 'result', is_error: false, total_cost_usd: costUsd, model_usage_since_last_result: { m: { costUSD: costUsd, inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } })
+  const send = (taskId: string, event: unknown) => agentCb!({ taskId, event })
+
+  async function setup(ids = ['t1']) {
+    const S = await loadStore()
+    S.usage.value = (await import('../../src/model/usage')).emptyUsage()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: ids.map((id) => ready(id)) }]
+    return S
+  }
+  /** One complete run of a task: start it, receive the meter reading, finish. */
+  const run = (S: Awaited<ReturnType<typeof loadStore>>, id: string, cost: number, u: number) => {
+    const t = S.projects.value[0].tasks.find((x) => x.id === id)!
+    t.draft = 'go'; t.status = 'idle'
+    S.sendPrompt(t)
+    send(id, rate(u)); send(id, result(cost)); send(id, { type: 'process_exit', code: 0, stderr: '' })
+  }
+
+  it('shows the latest 5-hour and 7-day readings', async () => {
+    const S = await setup()
+    send('t1', rate(0.62))
+    expect(S.usage.value.fiveHour).toMatchObject({ utilization: 0.62, resetsAt: RESET })
+    expect(S.usage.value.sevenDay).toMatchObject({ utilization: 0.3 })
+  })
+
+  it('takes the reading even when it arrives for a task that no longer exists', async () => {
+    const S = await setup()
+    send('ghost-task', rate(0.5))
+    expect(S.usage.value.fiveHour?.utilization).toBe(0.5)
+  })
+
+  it('learns points-per-dollar from successive runs, and then estimates a task’s share', async () => {
+    const S = await setup()
+    run(S, 't1', 0.5, 0.40)                 // baseline
+    for (const u of [0.44, 0.48, 0.52]) run(S, 't1', 0.5, u) // each moves the meter 4 points for $0.50
+    const { pointsPerDollar, estimatePoints } = await import('../../src/model/usage')
+    expect(S.usage.value.calibration.points).toBeCloseTo(12)
+    expect(S.usage.value.calibration.costUsd).toBeCloseTo(1.5)
+    expect(pointsPerDollar(S.usage.value)).toBeCloseTo(8)   // 8 points per dollar
+    expect(estimatePoints(2.0, S.usage.value)).toBeCloseTo(16) // a task that cost $2 used ~16% of a window
+  })
+
+  it('does not learn from runs that overlapped', async () => {
+    const S = await setup(['t1', 't2'])
+    run(S, 't1', 0.5, 0.40)
+    const a = S.projects.value[0].tasks[0], b = S.projects.value[0].tasks[1]
+    a.draft = 'x'; a.status = 'idle'; S.sendPrompt(a)
+    b.draft = 'y'; b.status = 'idle'; S.sendPrompt(b)       // both running at once
+    send('t1', rate(0.60)); send('t1', result(0.5)); send('t1', { type: 'process_exit', code: 0, stderr: '' })
+    send('t2', rate(0.62)); send('t2', result(0.5)); send('t2', { type: 'process_exit', code: 0, stderr: '' })
+    expect(S.usage.value.calibration).toEqual({ costUsd: 0, points: 0 })
+  })
+
+  it('does not learn across a window reset', async () => {
+    const S = await setup()
+    run(S, 't1', 0.5, 0.90)
+    const t = S.projects.value[0].tasks[0]
+    t.draft = 'x'; t.status = 'idle'; S.sendPrompt(t)
+    send('t1', rate(0.03, RESET + 5 * 3600)); send('t1', result(0.5)); send('t1', { type: 'process_exit', code: 0, stderr: '' })
+    expect(S.usage.value.calibration).toEqual({ costUsd: 0, points: 0 })
+  })
+
+  it('saves the readings and the calibration, and restores them', async () => {
+    const S = await setup()
+    run(S, 't1', 0.5, 0.40); run(S, 't1', 0.5, 0.50)
+    const { serialize, deserialize } = await import('../../src/model/persist')
+    const back = deserialize(serialize(S.projects.value, undefined, S.usage.value)).usage
+    expect(back.fiveHour?.utilization).toBe(0.5)
+    expect(back.calibration.points).toBeCloseTo(10)
+  })
+})

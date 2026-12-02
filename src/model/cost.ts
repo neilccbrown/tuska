@@ -1,4 +1,5 @@
 import type { Task, TokenUsage } from './types'
+import { estimatePoints, formatPoints, MIN_COST_USD, MIN_POINTS, pointsPerDollar, type UsageState } from './usage'
 
 export interface TaskCost {
   usd: number
@@ -31,10 +32,32 @@ export function formatUsd(usd: number): string {
 
 const n = (x: number) => x.toLocaleString('en-US')
 
-/** Hover text with the exact figures. */
-export function costTooltip(c: TaskCost): string {
+/** The task's usage as a share of the 5-hour window, or undefined while the conversion is still being calibrated. */
+export function taskPoints(c: TaskCost, usage: UsageState): number | undefined {
+  return c.prompts ? estimatePoints(c.usd, usage) : undefined
+}
+
+/** What to show beside a task: an estimated share of the 5-hour window, or (while calibrating) its dollars, dimmed. */
+export function taskUsageLabel(c: TaskCost, usage: UsageState): { text: string; calibrating: boolean } {
+  const pts = taskPoints(c, usage)
+  return pts === undefined ? { text: formatUsd(c.usd), calibrating: true } : { text: formatPoints(pts), calibrating: false }
+}
+
+/** Hover text with the exact figures, and how the percentage was worked out. */
+export function costTooltip(c: TaskCost, usage?: UsageState): string {
   const t = c.tokens
   const total = t.input + t.output + t.cacheRead + t.cacheWrite
-  return `$${c.usd.toFixed(4)} over ${c.prompts} prompt${c.prompts === 1 ? '' : 's'}` +
-    (total ? `\n${n(total)} tokens: ${n(t.input)} in, ${n(t.output)} out, ${n(t.cacheRead)} cache read, ${n(t.cacheWrite)} cache write` : '')
+  const lines = [`$${c.usd.toFixed(4)} over ${c.prompts} prompt${c.prompts === 1 ? '' : 's'}`]
+  if (total) lines.push(`${n(total)} tokens: ${n(t.input)} in, ${n(t.output)} out, ${n(t.cacheRead)} cache read, ${n(t.cacheWrite)} cache write`)
+  if (usage) {
+    const k = pointsPerDollar(usage)
+    if (k !== undefined) {
+      lines.push(`Estimated at ${formatPoints(c.usd * k)} of a 5-hour window (about ${k.toFixed(1)} points per dollar, learned from ${usage.calibration.points.toFixed(0)} points of observed usage). Only an estimate: Claude reports whole percent, for your whole account.`)
+    } else {
+      const morePoints = Math.max(0, MIN_POINTS - usage.calibration.points)
+      const moreSpend = Math.max(0, MIN_COST_USD - usage.calibration.costUsd)
+      lines.push(`Calibrating: showing dollars until the 5-hour meter has been seen to move about ${morePoints.toFixed(0)} more point${morePoints === 1 ? '' : 's'} (and $${moreSpend.toFixed(2)} more has been spent) across runs.`)
+    }
+  }
+  return lines.join('\n')
 }

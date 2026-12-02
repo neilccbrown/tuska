@@ -62,3 +62,23 @@ describe('persistence', () => {
     expect(deserialize(serialize([project([t])], undefined)).projects[0].tasks[0].allowedActions).toEqual(['Bash\n{"command":"make test"}'])
   })
 })
+
+describe('persisted usage', () => {
+  const win = { utilization: 0.4, resetsAt: 1_800_000_000, at: 1_799_990_000_000 }
+  it('round-trips readings and calibration', () => {
+    const usage = { fiveHour: win, sevenDay: { ...win, utilization: 0.3 }, lastRunEnd: win, calibration: { costUsd: 2, points: 9 } }
+    expect(deserialize(serialize([], undefined, usage)).usage).toEqual(usage)
+  })
+  it('starts empty when nothing was saved (state from before this feature)', () => {
+    expect(deserialize(serialize([], undefined)).usage).toEqual({ calibration: { costUsd: 0, points: 0 } })
+  })
+  it('drops malformed usage instead of failing to load', () => {
+    const bad = JSON.stringify({ version: 1, projects: [], usage: { fiveHour: { utilization: 'x' }, sevenDay: null, calibration: { costUsd: -1, points: 'many' } } })
+    expect(deserialize(bad).usage).toEqual({ calibration: { costUsd: 0, points: 0 } })
+  })
+  it('keeps a good window while dropping a bad one', () => {
+    const mixed = JSON.stringify({ version: 1, projects: [], usage: { fiveHour: win, sevenDay: { utilization: NaN }, calibration: { costUsd: 1, points: 5 } } })
+    const u = deserialize(mixed).usage
+    expect(u.fiveHour).toEqual(win); expect(u.sevenDay).toBeUndefined(); expect(u.calibration).toEqual({ costUsd: 1, points: 5 })
+  })
+})

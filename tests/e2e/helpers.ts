@@ -1,10 +1,13 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
-import { FIXTURE_URL } from './env'
+import fs from 'node:fs'
+import { FAKE_ACCOUNT, FIXTURE_URL } from './env'
 
 export const API = { 'x-future-ide': '1' }
 
 /** Wipes saved state on the backend and loads a fresh page. */
 export async function freshApp(page: Page, request: APIRequestContext) {
+  // The fake claude's account-wide 5-hour meter is shared by every run; start each test from a fresh one (40%, no spend).
+  fs.rmSync(FAKE_ACCOUNT, { force: true })
   const res = await request.put('/api/state', { headers: API, data: JSON.stringify({ version: 1, projects: [] }) })
   expect(res.ok()).toBe(true)
   await page.goto('/')

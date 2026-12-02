@@ -6,6 +6,7 @@ import ProjectDialog from './components/ProjectDialog.vue'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import TaskTypePicker from './components/TaskTypePicker.vue'
+import UsageMeter from './components/UsageMeter.vue'
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
@@ -29,6 +30,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
       <div class="toolbar">
         <button @click="projectDialog = 'new'">+ New project</button>
       </div>
+      <UsageMeter />
       <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" />
     </template>
     <template #right>

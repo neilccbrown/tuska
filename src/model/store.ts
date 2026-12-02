@@ -5,6 +5,7 @@ import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { isBusy } from './taskState'
+import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import type { Project, Task } from './types'
 
@@ -224,16 +225,49 @@ export function sendPrompt(task: Task) {
   task.reportedState = undefined
   task.draft = ''
   task.status = 'running'
+  beginRun(task.id)
   platform
     .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions })
     .catch((e) => fail(task, String(e?.message ?? e)))
 }
 
+// ---- Usage (5-hour / 7-day allowance) ----
+
+/** Account-wide usage readings and the dollars-to-points calibration. See usage.ts. */
+export const usage = ref<UsageState>(emptyUsage())
+
+/** Runs in progress, to tell the calibration which runs it can learn from. */
+const activeRuns = new Map<string, { lastReading?: UsageWindow; overlapped: boolean }>()
+
+function beginRun(taskId: string) {
+  // If anything else is running, the meter moves for more than one reason: neither run is a clean measurement.
+  const overlapped = activeRuns.size > 0
+  for (const run of activeRuns.values()) run.overlapped = true
+  activeRuns.set(taskId, { overlapped })
+}
+
 function handleAgentEvent(taskId: string, ev: unknown) {
+  const type = (ev as { type?: string } | null)?.type
+  if (type === 'rate_limit_event') {
+    // Account-wide, so it is handled even if the task it arrived on is gone.
+    const reading = readingFromEvent(ev, Date.now())
+    if (reading) {
+      recordReading(usage.value, reading)
+      const run = activeRuns.get(taskId)
+      if (run && reading.fiveHour) run.lastReading = reading.fiveHour
+    }
+    return
+  }
   const task = findTask(taskId)
   if (!task) return
-  if ((ev as { type?: string })?.type === 'remote_updated') return noteRemoteUpdated(task)
+  if (type === 'remote_updated') return noteRemoteUpdated(task)
   applyAgentEvent(task, ev)
+  if (type === 'result') {
+    const last = task.messages[task.messages.length - 1]
+    const run = activeRuns.get(taskId)
+    if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
+  }
+  if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
 }
 
 // Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer
@@ -275,7 +309,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 function saveNow() {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  void platform.saveState(serialize(projects.value, selectedId.value))
+  void platform.saveState(serialize(projects.value, selectedId.value, usage.value))
 }
 
 /** Loads saved state, then starts auto-saving. Must finish before the UI mounts. */
@@ -285,8 +319,9 @@ export async function init() {
   // (After a page reload the agent process may still be waiting; tell it the answer is no.)
   for (const id of saved.orphanedApprovals) platform.respondApproval(id, { allow: false, message: 'The app was reloaded before this was answered.' }).catch(() => {})
   selectedId.value = saved.selectedId
+  usage.value = saved.usage
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
-  watch([projects, selectedId], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
+  watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
   startStatsPolling()
 }
