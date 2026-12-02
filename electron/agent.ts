@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { APPENDED_SYSTEM_PROMPT } from './prompts'
 
 export type Emit = (taskId: string, event: unknown) => void
 
@@ -115,6 +116,7 @@ export class AgentRunner {
       '--verbose',
       // Edits inside the checkout are auto-approved; other tools that need approval are denied (headless).
       '--permission-mode', 'acceptEdits',
+      '--append-system-prompt', APPENDED_SYSTEM_PROMPT,
       req.resume ? '--resume' : '--session-id', req.sessionId,
     ]
     const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'] })

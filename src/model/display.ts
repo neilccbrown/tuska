@@ -15,6 +15,7 @@ export const kindDisplay: Record<MessageKind, DisplayMode> = {
   user: 'shown',
   assistant: 'shown',
   error: 'shown',
+  verification: 'shown',
   thinking: 'collapsed',
   tool: 'collapsed', // refined per tool below
   summary: 'collapsed',

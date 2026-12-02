@@ -14,6 +14,8 @@ export type ChatMessage =
   | { kind: 'user'; text: string }
   | { kind: 'assistant'; text: string }
   | { kind: 'thinking'; text: string }
+  /** The agent's account of how it checked its work (split from the end of a reply). */
+  | { kind: 'verification'; text: string }
   | {
       kind: 'tool'
       /** tool_use id, used to attach the result when it arrives */

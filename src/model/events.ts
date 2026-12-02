@@ -44,6 +44,21 @@ function sumModelUsage(map: any): { costUsd: number; tokens: TokenUsage } | unde
   return { costUsd, tokens: t }
 }
 
+const VERIFICATION_HEADING = /^#{1,6}[ \t]*\**verification:?\**:?[ \t]*$/gim
+
+/** Splits a reply into its body and a trailing "## Verification" section, if present. */
+export function splitVerification(text: string): { body: string; verification?: string } {
+  let cut = -1
+  let after = 0
+  for (const m of text.matchAll(VERIFICATION_HEADING)) {
+    cut = m.index!
+    after = m.index! + m[0].length
+  }
+  if (cut < 0) return { body: text }
+  const verification = text.slice(after).trim()
+  return { body: text.slice(0, cut).trim(), verification: verification || undefined }
+}
+
 export function fail(task: Task, text: string) {
   task.messages.push({ kind: 'error', text })
   task.status = 'error'
@@ -70,7 +85,11 @@ export function applyAgentEvent(task: Task, ev: any) {
     }
     case 'assistant':
       for (const block of ev.message?.content ?? []) {
-        if (block.type === 'text' && block.text?.trim()) task.messages.push({ kind: 'assistant', text: block.text })
+        if (block.type === 'text' && block.text?.trim()) {
+          const { body, verification } = splitVerification(block.text)
+          if (body) task.messages.push({ kind: 'assistant', text: body })
+          if (verification) task.messages.push({ kind: 'verification', text: verification })
+        }
         else if (block.type === 'thinking' && block.thinking?.trim()) task.messages.push({ kind: 'thinking', text: block.thinking })
         else if (block.type === 'tool_use') {
           task.messages.push({ kind: 'tool', id: block.id, name: block.name, input: block.input ?? {}, status: 'running', parentId })

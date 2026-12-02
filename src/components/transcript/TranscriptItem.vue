@@ -27,6 +27,7 @@ const headline = computed(() => {
   switch (m.kind) {
     case 'tool': return `${m.name} ${rel(summarizeInput(m.input))}`
     case 'thinking': return `Thinking — ${firstLine(m.text)}`
+    case 'verification': return `Verification — ${firstLine(m.text)}`
     case 'session': return `Session started · ${m.model} · ${m.toolCount} tools`
     case 'summary': {
       const bits = [m.ok ? 'Done' : 'Failed', `${(m.durationMs / 1000).toFixed(1)}s`, `$${m.costUsd.toFixed(3)}`, `${m.turns} turns`]
@@ -54,6 +55,7 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
       <div v-else-if="item.kind === 'error'" class="plain error">{{ item.text }}</div>
       <Markdown v-else-if="item.kind === 'assistant'" :source="item.text" />
       <Markdown v-else-if="item.kind === 'thinking'" class="dim" :source="item.text" />
+      <Markdown v-else-if="item.kind === 'verification'" class="pad" :source="item.text" />
       <ToolBody v-else-if="item.kind === 'tool'" :tool="item" :root="root" />
       <div v-else-if="item.kind === 'session'" class="plain dim">{{ item.model }} · {{ item.toolCount }} tools · {{ item.cwd }}</div>
       <ul v-else-if="item.kind === 'summary'" class="denials">
@@ -73,6 +75,7 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 .plain { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .error { color: var(--c-error); }
 .dim { color: var(--fg-dim); }
+.pad { padding: 8px 10px; }
 .boxed { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .boxed.hidden { opacity: .6; border-style: dashed; }
 .head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--fg-dim); }
