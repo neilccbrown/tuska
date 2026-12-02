@@ -43,7 +43,7 @@ description.
 
 ### Permissions
 
-Agents run with `--permission-mode auto` by default (`FUTURE_IDE_PERMISSION_MODE` changes it). When Claude does ask for
+Agents run with `--permission-mode auto` by default (`TUSKA_PERMISSION_MODE` changes it). When Claude does ask for
 permission, the request goes to `electron/approvals.ts`: a local MCP server on `127.0.0.1` handed to the CLI with
 `--permission-prompt-tool`. It surfaces an approval card and returns your decision. Two details worth knowing: the server
 name must not be `ide` (Claude Code reserves it, and the tool is then "not found"), and the auth token travels in an
@@ -84,8 +84,8 @@ After cloning, [`electron/setup.ts`](../electron/setup.ts) prepares the checkout
    (`vite --port 8081`), which neither an environment variable nor an extra flag overrides.
    [`electron/port-guard.cjs`](../electron/port-guard.cjs) is loaded into the agent's Node processes
    (`NODE_OPTIONS=--require …`) and, when the process is a known dev server, rewrites the port in its arguments. It does
-   nothing unless `FUTURE_IDE_PORT` is set, never throws, and writes nothing to disk. The agent also receives `PORT`,
-   `FUTURE_IDE_PORT` and a note in its system prompt.
+   nothing unless `TUSKA_PORT` is set, never throws, and writes nothing to disk. The agent also receives `PORT`,
+   `TUSKA_PORT` and a note in its system prompt.
 
 ## Persistence
 

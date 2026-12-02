@@ -1,8 +1,8 @@
-# Future IDE
+# Tuska
 
 > **Status: early and experimental.** This is a working prototype, built quickly and still changing. It runs real
 > agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
-> you do not trust. "Future IDE" is a working title.
+> you do not trust.
 
 Run several [Claude Code](https://docs.claude.com/en/docs/claude-code) agent tasks side by side across your projects,
 from one window. Each task works in its own checkout of the project, so tasks never trip over each other.
@@ -59,8 +59,8 @@ from one window. Each task works in its own checkout of the project, so tasks ne
 ## Quick start
 
 ```sh
-git clone <this repository>
-cd future-ide
+git clone https://github.com/neilccbrown/tuska.git
+cd tuska
 npm ci
 
 npm run dev            # in a browser: http://localhost:5173 (starts a local backend on 127.0.0.1:8787 too)
@@ -82,21 +82,21 @@ All optional.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `FUTURE_IDE_PERMISSION_MODE` | `auto` | How agents decide whether they may run something: `auto` (a classifier approves routine actions), `acceptEdits` (stricter: only edits and a short list of read-only commands run unprompted, everything else goes to an approval card), `manual`, `plan` or `dontAsk`. `bypassPermissions` is deliberately not accepted. |
-| `FUTURE_IDE_IGNORE_INSTALL_SCRIPTS` | unset | `1` adds `--ignore-scripts` to the dependency install. Your own npm configuration (for example `ignore-scripts=true`) is always respected. |
+| `TUSKA_PERMISSION_MODE` | `auto` | How agents decide whether they may run something: `auto` (a classifier approves routine actions), `acceptEdits` (stricter: only edits and a short list of read-only commands run unprompted, everything else goes to an approval card), `manual`, `plan` or `dontAsk`. `bypassPermissions` is deliberately not accepted. |
+| `TUSKA_IGNORE_INSTALL_SCRIPTS` | unset | `1` adds `--ignore-scripts` to the dependency install. Your own npm configuration (for example `ignore-scripts=true`) is always respected. |
 | `CLAUDE_BIN` | search `PATH` | Path to the `claude` executable. |
-| `FUTURE_IDE_DATA` | `~/.future-ide-dev` | Data directory for the **browser dev backend** (`npm run dev`). |
-| `FUTURE_IDE_SERVER_PORT` | `8787` | Port of the dev backend. |
-| `FUTURE_IDE_WEB_PORT` | `5173` | Port of the Vite dev server. |
-| `FUTURE_IDE_DEVTOOLS` | unset | `1` opens Chromium DevTools when Electron starts (F12 or Cmd/Ctrl+Shift+I toggles them anyway). |
+| `TUSKA_DATA` | `~/.tuska-dev` | Data directory for the **browser dev backend** (`npm run dev`). |
+| `TUSKA_SERVER_PORT` | `8787` | Port of the dev backend. |
+| `TUSKA_WEB_PORT` | `5173` | Port of the Vite dev server. |
+| `TUSKA_DEVTOOLS` | unset | `1` opens Chromium DevTools when Electron starts (F12 or Cmd/Ctrl+Shift+I toggles them anyway). |
 
 ## Where things are stored
 
 | | Electron | `npm run dev` (browser) |
 | --- | --- | --- |
-| App state (projects, tasks, transcripts, session ids) | `state.json` in Electron's per-user data folder (`~/Library/Application Support/future-ide/` on macOS) | `~/.future-ide-dev/state.json` |
-| Checkouts | `checkouts/<repo>/<task>/` in the same folder | `~/.future-ide-dev/checkouts/…` |
-| Shared history ("planets") | `checkouts/_planets/` | `~/.future-ide-dev/checkouts/_planets/` |
+| App state (projects, tasks, transcripts, session ids) | `state.json` in Electron's per-user data folder (`~/Library/Application Support/tuska/` on macOS) | `~/.tuska-dev/state.json` |
+| Checkouts | `checkouts/<repo>/<task>/` in the same folder | `~/.tuska-dev/checkouts/…` |
+| Shared history ("planets") | `checkouts/_planets/` | `~/.tuska-dev/checkouts/_planets/` |
 
 The two are deliberately separate. Deleting a task's folder is always safe. **Do not delete `_planets` by hand while
 tasks exist**: they borrow history from it. (If you do, the app rebuilds it before the next prompt.) See
@@ -108,7 +108,7 @@ This tool runs AI agents and project scripts **on your computer, with your permi
 
 - **Agents can run commands.** With the default `auto` permission mode, Claude's classifier decides whether routine
   commands run without asking you. In testing it let through commands like `gh issue view` and `pkill` unprompted. Set
-  `FUTURE_IDE_PERMISSION_MODE=acceptEdits` if you want to approve anything beyond edits yourself.
+  `TUSKA_PERMISSION_MODE=acceptEdits` if you want to approve anything beyond edits yourself.
 - **New tasks install dependencies automatically**, which can run package install scripts, unless your npm
   configuration disables them. Only add repositories you trust.
 - **The browser dev backend has no login.** It binds to `127.0.0.1` only and rejects requests with an unexpected

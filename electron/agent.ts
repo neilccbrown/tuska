@@ -49,13 +49,13 @@ function resolveClaude(): string {
 /**
  * How the agent decides whether it may run a tool without asking. Default `auto`: a classifier approves benign
  * actions on its own (so e.g. `gh issue view` just runs) and the user isn't asked. Override with
- * FUTURE_IDE_PERMISSION_MODE=acceptEdits to get the stricter behaviour where only edits and a short list of
+ * TUSKA_PERMISSION_MODE=acceptEdits to get the stricter behaviour where only edits and a short list of
  * read-only commands run unprompted and everything else goes to the approval card. `bypassPermissions` is
  * deliberately not selectable.
  */
 const PERMISSION_MODES = ['auto', 'acceptEdits', 'manual', 'plan', 'dontAsk']
 export function permissionMode(env: NodeJS.ProcessEnv = process.env): string {
-  const m = env.FUTURE_IDE_PERMISSION_MODE
+  const m = env.TUSKA_PERMISSION_MODE
   return m && PERMISSION_MODES.includes(m) ? m : 'auto'
 }
 

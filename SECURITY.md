@@ -11,7 +11,7 @@ allow time for a fix before disclosing publicly.
 
 ## What this software does, so you can judge impact
 
-Future IDE runs AI agents and project scripts **on the user's own computer, with the user's permissions**. That is the
+Tuska runs AI agents and project scripts **on the user's own computer, with the user's permissions**. That is the
 product, not a bug, but it means the following are in scope and worth reporting:
 
 - **The local backend** (`server/dev-server.ts`) clones repositories and runs agents, and has no login. It must only be
@@ -28,7 +28,7 @@ product, not a bug, but it means the following are in scope and worth reporting:
 ## Known and accepted behaviour (not vulnerabilities)
 
 - With the default `auto` permission mode, Claude's own classifier decides whether routine commands run without asking.
-  Use `FUTURE_IDE_PERMISSION_MODE=acceptEdits` for stricter behaviour.
+  Use `TUSKA_PERMISSION_MODE=acceptEdits` for stricter behaviour.
 - New tasks run the project's dependency install, which can run package install scripts, unless the user's npm
   configuration disables them. Only add repositories you trust.
 - A repository you add can contain anything; the app does not sandbox it.

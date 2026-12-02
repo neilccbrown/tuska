@@ -33,8 +33,8 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
     if (!broker.ready) await broker.start()
     const run = broker.beginRun(taskId, rules)
     const server = JSON.parse(run.args[run.args.indexOf('--mcp-config') + 1]).mcpServers[APPROVAL_SERVER]
-    const token = run.env.FUTURE_IDE_APPROVAL_TOKEN
-    expect(server.headers.Authorization).toBe('Bearer ${FUTURE_IDE_APPROVAL_TOKEN}') // the token itself is not on the command line
+    const token = run.env.TUSKA_APPROVAL_TOKEN
+    expect(server.headers.Authorization).toBe('Bearer ${TUSKA_APPROVAL_TOKEN}') // the token itself is not on the command line
     expect(JSON.stringify(run.args)).not.toContain(token)
     const client = new Client({ name: 't', version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
@@ -44,7 +44,7 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
   const waitForRequest = async () => { await expect.poll(() => requests.length).toBeGreaterThan(0); return requests[0] }
 
   it('uses a tool name Claude can find, and avoids the reserved "ide" server name', () => {
-    expect(APPROVAL_TOOL).toBe('mcp__futureide__approve')
+    expect(APPROVAL_TOOL).toBe('mcp__tuska__approve')
     expect(APPROVAL_SERVER).not.toBe('ide')
   })
 
@@ -129,7 +129,7 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
 
 describe('AgentRunner with approvals (fake claude)', () => {
   let origin: string, root: string
-  beforeAll(() => { origin = makeRepo(); root = tmpDir('future-ide-appr-'); process.env.CLAUDE_BIN = FAKE_CLAUDE })
+  beforeAll(() => { origin = makeRepo(); root = tmpDir('tuska-appr-'); process.env.CLAUDE_BIN = FAKE_CLAUDE })
   afterAll(() => { fs.rmSync(origin, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }) })
 
   async function run(prompt: string, decide: (r: ApprovalRequest) => Parameters<ApprovalBroker['respond']>[1] | undefined, allowRules?: string[]) {

@@ -56,7 +56,7 @@ export function planInstall(cwd: string, env: NodeJS.ProcessEnv = process.env): 
     case 'yarn': args = berry ? (frozen ? ['install', '--immutable'] : ['install']) : (frozen ? ['install', '--frozen-lockfile'] : ['install', '--no-lockfile']); break
   }
   // Optional safety valve: skip every package's install scripts (they can be needed, e.g. to fetch native binaries).
-  if (env.FUTURE_IDE_IGNORE_INSTALL_SCRIPTS === '1' && !berry) args = [...args, '--ignore-scripts']
+  if (env.TUSKA_IGNORE_INSTALL_SCRIPTS === '1' && !berry) args = [...args, '--ignore-scripts']
   return { manager, args, label: `${manager} ${args.join(' ')}`, frozen }
 }
 
@@ -163,7 +163,7 @@ function hide(cwd: string, entries: string[]) {
   const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
   const lines = new Set(existing.split('\n'))
   const add = entries.map((e) => `/${e}`).filter((e) => !lines.has(e))
-  if (add.length) fs.appendFileSync(file, `${existing && !existing.endsWith('\n') ? '\n' : ''}# added by future-ide: created by the dependency install\n${add.join('\n')}\n`)
+  if (add.length) fs.appendFileSync(file, `${existing && !existing.endsWith('\n') ? '\n' : ''}# added by tuska: created by the dependency install\n${add.join('\n')}\n`)
 }
 
 /** Puts back tracked files an install modified, and hides new files it created. Returns what it did. */
@@ -232,7 +232,7 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
 
 /** The environment that gives an agent run its port and loads the guard that moves dev servers onto it. */
 export function devServerEnv(port: number, guardPath: string | undefined, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const env: Record<string, string> = { PORT: String(port), FUTURE_IDE_PORT: String(port) }
+  const env: Record<string, string> = { PORT: String(port), TUSKA_PORT: String(port) }
   // Only if the guard really exists: a missing --require target would stop every Node process the agent starts.
   if (guardPath && fs.existsSync(guardPath)) {
     const quoted = `--require "${guardPath.replace(/(["\\])/g, '\\$1')}"`
@@ -246,7 +246,7 @@ export function devServerNote(cwd: string, port: number): string {
   const web = detectWebApp(cwd)
   const lines = [
     `This task has its own dev-server port: ${port}. It is reserved for this task and unique across every project and task in this IDE, so several tasks can run dev servers at the same time.`,
-    `- The environment variables PORT and FUTURE_IDE_PORT are already set to ${port}.`,
+    `- The environment variables PORT and TUSKA_PORT are already set to ${port}.`,
     `- Dev servers you start here (Vite, Next.js, webpack, Vue CLI, Angular, Astro, Nuxt, Parcel, serve) are automatically moved to port ${port}, even when a package.json script hard-codes another (for example "--port 8081"). After starting one, use http://localhost:${port}/ and not the port written in the script.`,
     '- Never edit tracked files (package.json, vite/webpack config, .env files, test configs...) just to change a port. Nothing port-related may end up in a commit.',
     '- A test setup that waits for a hard-coded port will not find the server there. Start the server yourself and give the tests the real URL or port (for example BASE_URL), or tell the user.',

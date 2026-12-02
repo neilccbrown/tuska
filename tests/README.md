@@ -14,7 +14,7 @@ file) and the store's archive and project-status flows with a stubbed platform.
 
 ## End-to-end tests (`tests/e2e`)
 `playwright.config.ts` starts its own copy of the app on ports **5273/8887** (so it can run next to your own
-`npm run dev` on 5173/8787) with an isolated data directory in `tests/.tmp`. Nothing touches `~/.future-ide-dev`.
+`npm run dev` on 5173/8787) with an isolated data directory in `tests/.tmp`. Nothing touches `~/.tuska-dev`.
 
 * **No real Claude.** `CLAUDE_BIN` points at `tests/fixtures/fake-claude.mjs`, which prints a canned
   `stream-json` conversation (two tool calls, a reply with a `## Verification` section, per-prompt and

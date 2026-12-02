@@ -83,7 +83,7 @@ test('the agent is given the task’s port, loads the port guard and is told how
   await newTaskIn(page, 'webapp')
   const port = await devPort(page)
   await ask(page, 'which port should I use')
-  await expect(page.getByText(`PORT=${port} FUTURE_IDE_PORT=${port} guard=loaded note=own dev-server port: ${port}`)).toBeVisible()
+  await expect(page.getByText(`PORT=${port} TUSKA_PORT=${port} guard=loaded note=own dev-server port: ${port}`)).toBeVisible()
 })
 
 test('a project with no port gets no port variables and no guard', async ({ page }) => {
@@ -91,7 +91,7 @@ test('a project with no port gets no port variables and no guard', async ({ page
   await newTaskIn(page, 'origin')
   await checkoutPath(page)
   await ask(page, 'which port should I use')
-  await expect(page.getByText('PORT=unset FUTURE_IDE_PORT=unset guard=absent note=absent')).toBeVisible()
+  await expect(page.getByText('PORT=unset TUSKA_PORT=unset guard=absent note=absent')).toBeVisible()
 })
 
 test('while dependencies install, the task says so and cannot be sent yet', async ({ page }) => {

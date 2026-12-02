@@ -2,7 +2,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import { FAKE_ACCOUNT, FIXTURE_URL } from './env'
 
-export const API = { 'x-future-ide': '1' }
+export const API = { 'x-tuska': '1' }
 
 /** Wipes saved state on the backend and loads a fresh page. */
 export async function freshApp(page: Page, request: APIRequestContext) {

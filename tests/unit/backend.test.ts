@@ -11,7 +11,7 @@ let origin: string, root: string
 
 beforeAll(() => {
   origin = makeRepo()
-  root = tmpDir('future-ide-checkouts-')
+  root = tmpDir('tuska-checkouts-')
   process.env.CLAUDE_BIN = FAKE_CLAUDE
 })
 afterAll(() => {
@@ -175,13 +175,13 @@ describe('CI run classification (stuck runs are not "queued")', () => {
 
 describe('agent permission mode', () => {
   const run = (env?: Record<string, string>) => new Promise<any>((resolve) => {
-    const saved = process.env.FUTURE_IDE_PERMISSION_MODE
-    if (env) process.env.FUTURE_IDE_PERMISSION_MODE = env.FUTURE_IDE_PERMISSION_MODE
-    else delete process.env.FUTURE_IDE_PERMISSION_MODE
+    const saved = process.env.TUSKA_PERMISSION_MODE
+    if (env) process.env.TUSKA_PERMISSION_MODE = env.TUSKA_PERMISSION_MODE
+    else delete process.env.TUSKA_PERMISSION_MODE
     let init: any
     const runner = new AgentRunner((_i, ev: any) => {
       if (ev.type === 'system') init = ev
-      if (ev.type === 'process_exit') { if (saved === undefined) delete process.env.FUTURE_IDE_PERMISSION_MODE; else process.env.FUTURE_IDE_PERMISSION_MODE = saved; resolve(init) }
+      if (ev.type === 'process_exit') { if (saved === undefined) delete process.env.TUSKA_PERMISSION_MODE; else process.env.TUSKA_PERMISSION_MODE = saved; resolve(init) }
     })
     runner.send('t', { cwd: origin, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'hi' })
   })
@@ -189,12 +189,12 @@ describe('agent permission mode', () => {
   it('defaults to auto mode', async () => {
     expect((await run()).permissionMode).toBe('auto')
   })
-  it('can be switched back to the stricter mode with FUTURE_IDE_PERMISSION_MODE', async () => {
-    expect((await run({ FUTURE_IDE_PERMISSION_MODE: 'acceptEdits' })).permissionMode).toBe('acceptEdits')
+  it('can be switched back to the stricter mode with TUSKA_PERMISSION_MODE', async () => {
+    expect((await run({ TUSKA_PERMISSION_MODE: 'acceptEdits' })).permissionMode).toBe('acceptEdits')
   })
   it('ignores unknown values, and never allows bypassPermissions', () => {
     for (const bad of ['bypassPermissions', 'yolo', '', '--dangerously-skip-permissions'])
-      expect(permissionMode({ FUTURE_IDE_PERMISSION_MODE: bad })).toBe('auto')
+      expect(permissionMode({ TUSKA_PERMISSION_MODE: bad })).toBe('auto')
     expect(permissionMode({})).toBe('auto')
   })
 })

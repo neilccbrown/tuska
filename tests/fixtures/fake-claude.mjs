@@ -118,7 +118,7 @@ process.stdin.on('end', async () => {
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
 
   const portReport = /which port/i.test(prompt)
-    ? `\n\nDev server: PORT=${process.env.PORT ?? 'unset'} FUTURE_IDE_PORT=${process.env.FUTURE_IDE_PORT ?? 'unset'} guard=${/port-guard\.cjs/.test(process.env.NODE_OPTIONS ?? '') ? 'loaded' : 'absent'} note=${/own dev-server port: \d+/.exec(flag('--append-system-prompt') ?? '')?.[0] ?? 'absent'}`
+    ? `\n\nDev server: PORT=${process.env.PORT ?? 'unset'} TUSKA_PORT=${process.env.TUSKA_PORT ?? 'unset'} guard=${/port-guard\.cjs/.test(process.env.NODE_OPTIONS ?? '') ? 'loaded' : 'absent'} note=${/own dev-server port: \d+/.exec(flag('--append-system-prompt') ?? '')?.[0] ?? 'absent'}`
     : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }

@@ -10,7 +10,7 @@ export function makeTask(over: Partial<Task> = {}): Task {
 
 export const tools = (task: Task) => task.messages.filter((m): m is Extract<ChatMessage, { kind: 'tool' }> => m.kind === 'tool')
 
-export function tmpDir(prefix = 'future-ide-test-'): string {
+export function tmpDir(prefix = 'tuska-test-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix))
 }
 
@@ -18,7 +18,7 @@ const git = (cwd: string, cmd: string) => execSync(`git ${cmd}`, { cwd, stdio: '
 
 /** A small committed repository to clone from; returns its path (use `file://` + path to clone it). */
 export function makeRepo(): string {
-  const dir = tmpDir('future-ide-repo-')
+  const dir = tmpDir('tuska-repo-')
   git(dir, 'init -q')
   fs.writeFileSync(path.join(dir, 'README.md'), 'hello\n')
   git(dir, 'add -A')

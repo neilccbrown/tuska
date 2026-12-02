@@ -28,9 +28,9 @@ import { getRepoStats } from '../electron/github'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
 
-const PORT = Number(process.env.FUTURE_IDE_SERVER_PORT ?? 8787)
-const WEB_PORT = Number(process.env.FUTURE_IDE_WEB_PORT ?? 5173)
-const DATA_DIR = process.env.FUTURE_IDE_DATA ?? path.join(os.homedir(), '.future-ide-dev')
+const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
+const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
+const DATA_DIR = process.env.TUSKA_DATA ?? path.join(os.homedir(), '.tuska-dev')
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
 const MAX_BODY = 64 * 1024 * 1024
@@ -70,7 +70,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
 
   if (!req.headers.host || !hosts.has(req.headers.host)) return json(res, 403, { error: 'Bad Host header' })
   if (req.headers.origin && !origins.has(req.headers.origin)) return json(res, 403, { error: 'Bad Origin' })
-  if (req.headers['x-future-ide'] !== '1' && url.pathname !== '/api/events') return json(res, 403, { error: 'Missing client header' })
+  if (req.headers['x-tuska'] !== '1' && url.pathname !== '/api/events') return json(res, 403, { error: 'Missing client header' })
 
   if (req.method === 'GET' && url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })

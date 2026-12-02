@@ -13,7 +13,7 @@ import { z } from 'zod'
  *
  * NOTE: the server name must not be "ide" (reserved by Claude Code for its own IDE integration).
  */
-export const APPROVAL_SERVER = 'futureide'
+export const APPROVAL_SERVER = 'tuska'
 export const APPROVAL_TOOL = `mcp__${APPROVAL_SERVER}__approve`
 
 export interface ApprovalRequest {
@@ -89,13 +89,13 @@ export class ApprovalBroker {
           type: 'http',
           url: `http://127.0.0.1:${this.port}/mcp`,
           // Expanded by Claude from the environment, so the token stays off the command line.
-          headers: { Authorization: 'Bearer ${FUTURE_IDE_APPROVAL_TOKEN}' },
+          headers: { Authorization: 'Bearer ${TUSKA_APPROVAL_TOKEN}' },
         },
       },
     })
     return {
       args: ['--mcp-config', config, '--permission-prompt-tool', APPROVAL_TOOL],
-      env: { FUTURE_IDE_APPROVAL_TOKEN: token },
+      env: { TUSKA_APPROVAL_TOKEN: token },
       end: () => {
         this.runs.delete(token)
         for (const [id, p] of this.pending) {

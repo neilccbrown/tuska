@@ -4,10 +4,10 @@
  *
  * Projects often hard-code a port in package.json scripts (`vite --port 8081`), where an environment variable or an
  * extra flag would not override it. So this file is loaded into every Node process the agent starts (the app sets
- * NODE_OPTIONS=--require <this file>) and, when the process is a known dev server and FUTURE_IDE_PORT is set, rewrites
+ * NODE_OPTIONS=--require <this file>) and, when the process is a known dev server and TUSKA_PORT is set, rewrites
  * the port in that process's command line before the tool reads it. Nothing is written to disk.
  *
- * It must never break anything: it does nothing unless FUTURE_IDE_PORT is a valid port and the script is one of the
+ * It must never break anything: it does nothing unless TUSKA_PORT is a valid port and the script is one of the
  * dev servers below, and any error is swallowed.
  */
 
@@ -138,7 +138,7 @@ function originalPort(rule, args) {
 }
 
 function apply() {
-  const port = Number(process.env.FUTURE_IDE_PORT)
+  const port = Number(process.env.TUSKA_PORT)
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return
   const script = process.argv[1]
   if (!script) return
@@ -152,7 +152,7 @@ function apply() {
     if (!next) return
     const was = originalPort(rule, args)
     process.argv = process.argv.slice(0, 2).concat(next)
-    process.stderr.write(`[future-ide] ${rule.name} will listen on port ${port}${was && was !== String(port) ? ` (not ${was})` : ''}, this task's own port\n`)
+    process.stderr.write(`[tuska] ${rule.name} will listen on port ${port}${was && was !== String(port) ? ` (not ${was})` : ''}, this task's own port\n`)
     return
   }
 }

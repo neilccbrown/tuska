@@ -7,11 +7,11 @@ import { makeRepo, tmpDir } from './helpers'
 const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
 const GUARD = path.resolve('electron/port-guard.cjs')
 let origin: string, root: string, cwd: string
-const savedPort = { PORT: process.env.PORT, FUTURE_IDE_PORT: process.env.FUTURE_IDE_PORT, NODE_OPTIONS: process.env.NODE_OPTIONS }
+const savedPort = { PORT: process.env.PORT, TUSKA_PORT: process.env.TUSKA_PORT, NODE_OPTIONS: process.env.NODE_OPTIONS }
 
 beforeAll(async () => {
-  origin = makeRepo(); root = tmpDir('future-ide-devport-'); process.env.CLAUDE_BIN = FAKE_CLAUDE
-  delete process.env.PORT; delete process.env.FUTURE_IDE_PORT; delete process.env.NODE_OPTIONS // so "unset" means unset
+  origin = makeRepo(); root = tmpDir('tuska-devport-'); process.env.CLAUDE_BIN = FAKE_CLAUDE
+  delete process.env.PORT; delete process.env.TUSKA_PORT; delete process.env.NODE_OPTIONS // so "unset" means unset
   cwd = await cloneRepo(root, 't1', `file://${origin}`)
 })
 afterAll(() => {
@@ -33,15 +33,15 @@ async function report(req: { devPort?: number }, guard: string | null = GUARD) {
 }
 
 describe('giving the agent its dev-server port', () => {
-  it('sets PORT and FUTURE_IDE_PORT, loads the port guard, and explains it in the system prompt', async () => {
+  it('sets PORT and TUSKA_PORT, loads the port guard, and explains it in the system prompt', async () => {
     const text = await report({ devPort: 5412 })
-    expect(text).toContain('PORT=5412 FUTURE_IDE_PORT=5412 guard=loaded note=own dev-server port: 5412')
+    expect(text).toContain('PORT=5412 TUSKA_PORT=5412 guard=loaded note=own dev-server port: 5412')
   })
   it('gives a task without a port nothing at all: no variables, no guard, no extra instructions', async () => {
-    expect(await report({})).toContain('PORT=unset FUTURE_IDE_PORT=unset guard=absent note=absent')
+    expect(await report({})).toContain('PORT=unset TUSKA_PORT=unset guard=absent note=absent')
   })
   it('still sets the port variables if the guard file is missing, but does not load a guard that is not there', async () => {
-    expect(await report({ devPort: 5412 }, '/nonexistent/port-guard.cjs')).toContain('PORT=5412 FUTURE_IDE_PORT=5412 guard=absent note=own dev-server port: 5412')
+    expect(await report({ devPort: 5412 }, '/nonexistent/port-guard.cjs')).toContain('PORT=5412 TUSKA_PORT=5412 guard=absent note=own dev-server port: 5412')
     expect(await report({ devPort: 5412 }, null)).toContain('guard=absent')
   })
 })

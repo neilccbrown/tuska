@@ -1,5 +1,5 @@
 {
-  "name": "future-ide",
+  "name": "tuska",
   "version": "0.1.0",
   "description": "Run several Claude Code agent tasks side by side across your projects, each in its own checkout, from one desktop or browser window.",
   "keywords": [
@@ -13,6 +13,14 @@
     "vite"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neilccbrown/tuska.git"
+  },
+  "bugs": {
+    "url": "https://github.com/neilccbrown/tuska/issues"
+  },
+  "homepage": "https://github.com/neilccbrown/tuska#readme",
   "author": "Neil Brown and contributors",
   "private": true,
   "type": "module",

@@ -35,9 +35,9 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
 }
 
 const env = {
-  FUTURE_IDE_WEB_PORT: String(WEB_PORT),
-  FUTURE_IDE_SERVER_PORT: String(SERVER_PORT),
-  FUTURE_IDE_DATA: DATA_DIR,
+  TUSKA_WEB_PORT: String(WEB_PORT),
+  TUSKA_SERVER_PORT: String(SERVER_PORT),
+  TUSKA_DATA: DATA_DIR,
   CLAUDE_BIN: FAKE_CLAUDE, // the fake claude: no network, no cost, deterministic
   FAKE_CLAUDE_STATE: FAKE_ACCOUNT, // the fake's account-wide 5-hour meter (wiped with TMP each run)
   FAKE_CLAUDE_RESETS_IN_MIN: '150', // so the window is 2.5h old: an even 16%/h at the fake's 40%

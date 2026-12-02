@@ -11,7 +11,7 @@ afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true }
 /** A fresh upstream repository and an empty checkouts root for each test. */
 let origin: string, root: string, url: string
 beforeEach(() => {
-  origin = makeRepo(); root = tmpDir('future-ide-planet-'); url = `file://${origin}`
+  origin = makeRepo(); root = tmpDir('tuska-planet-'); url = `file://${origin}`
   made.push(origin, root)
 })
 
@@ -222,7 +222,7 @@ describe('safeguards for the shared history', () => {
     })
 
     it('does nothing for checkouts that do not borrow anything (older full clones)', async () => {
-      const full = path.join(tmpDir('future-ide-full-'), 'clone'); made.push(path.dirname(full))
+      const full = path.join(tmpDir('tuska-full-'), 'clone'); made.push(path.dirname(full))
       git(origin, `clone -q ${origin} ${full}`)
       expect(await repairSatellite(root, full)).toBe(false)
     })

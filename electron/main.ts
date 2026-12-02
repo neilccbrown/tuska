@@ -7,7 +7,7 @@ import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
-//   macOS: ~/Library/Application Support/future-ide/checkouts
+//   macOS: ~/Library/Application Support/tuska/checkouts
 const stateFile = () => path.join(app.getPath('userData'), 'state.json')
 const checkoutsRoot = () => path.join(app.getPath('userData'), 'checkouts')
 
@@ -41,7 +41,7 @@ function createWindow() {
   })
 
   // Developer tools (the browser-style HTML inspector). Always reachable with F12 or
-  // Cmd/Ctrl+Shift+I, even in a packaged build with no menu. Set FUTURE_IDE_DEVTOOLS=1 to open at launch.
+  // Cmd/Ctrl+Shift+I, even in a packaged build with no menu. Set TUSKA_DEVTOOLS=1 to open at launch.
   win.webContents.on('before-input-event', (event, input) => {
     const toggle = input.key === 'F12' || (input.key.toLowerCase() === 'i' && input.shift && (input.meta || input.control))
     if (input.type === 'keyDown' && toggle) {
@@ -49,7 +49,7 @@ function createWindow() {
       event.preventDefault()
     }
   })
-  if (process.env.FUTURE_IDE_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' })
+  if (process.env.TUSKA_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' })
 
   if (devServerUrl) win.loadURL(devServerUrl)
   else win.loadFile(path.join(__dirname, '../dist/index.html'))

@@ -71,7 +71,7 @@ async function ghGet(apiPath: string, query: Record<string, string>, via?: { gh:
     } catch { /* fall through to a plain request */ }
   }
   const res = await fetch(`https://api.github.com/${apiPath}?${new URLSearchParams(query)}`, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'future-ide' },
+    headers: { accept: 'application/vnd.github+json', 'user-agent': 'tuska' },
     signal: AbortSignal.timeout(20000),
   })
   const body: any = await res.json().catch(() => ({}))

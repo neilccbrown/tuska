@@ -4,8 +4,8 @@ import type { Platform } from './types'
  * Browser platform. If the local dev backend (server/dev-server.ts, via the Vite /api proxy) is
  * reachable it runs agents through it; otherwise it falls back to localStorage with agents disabled.
  */
-const STATE_KEY = 'future-ide:state'
-const HEADERS = { 'x-future-ide': '1' }
+const STATE_KEY = 'tuska:state'
+const HEADERS = { 'x-tuska': '1' }
 
 const backend: Promise<boolean> = fetch('/api/info', { headers: HEADERS })
   .then((r) => r.ok && (r.headers.get('content-type') ?? '').includes('json'))

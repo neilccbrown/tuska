@@ -89,7 +89,7 @@ describe('which scripts are recognised', () => {
 
 describe('loaded into a real Node process through NODE_OPTIONS', () => {
   // A stand-in "vite" that just reports the arguments it was started with.
-  const root = tmpDir('future-ide-guard-')
+  const root = tmpDir('tuska-guard-')
   const bin = path.join(root, 'node_modules', 'vite', 'bin'); fs.mkdirSync(bin, { recursive: true })
   const fakeVite = path.join(bin, 'vite.js'); fs.writeFileSync(fakeVite, 'console.log(JSON.stringify(process.argv.slice(2)))')
   const other = path.join(root, 'tool.js'); fs.writeFileSync(other, 'console.log(JSON.stringify(process.argv.slice(2)))')
@@ -99,29 +99,29 @@ describe('loaded into a real Node process through NODE_OPTIONS', () => {
   }
 
   it('moves the dev server to the task’s port', () => {
-    expect(run(fakeVite, ['--port', '8081'], { FUTURE_IDE_PORT: '5412' })).toEqual(['--port', '5412', '--strictPort'])
+    expect(run(fakeVite, ['--port', '8081'], { TUSKA_PORT: '5412' })).toEqual(['--port', '5412', '--strictPort'])
   })
-  it('does nothing without FUTURE_IDE_PORT', () => {
+  it('does nothing without TUSKA_PORT', () => {
     expect(run(fakeVite, ['--port', '8081'])).toEqual(['--port', '8081'])
   })
-  it.each(['abc', '0', '80', '70000', '5412.5', ''])('ignores an invalid FUTURE_IDE_PORT (%j)', (bad) => {
-    expect(run(fakeVite, ['--port', '8081'], { FUTURE_IDE_PORT: bad })).toEqual(['--port', '8081'])
+  it.each(['abc', '0', '80', '70000', '5412.5', ''])('ignores an invalid TUSKA_PORT (%j)', (bad) => {
+    expect(run(fakeVite, ['--port', '8081'], { TUSKA_PORT: bad })).toEqual(['--port', '8081'])
   })
   it('leaves other programs completely alone', () => {
-    expect(run(other, ['--port', '8081'], { FUTURE_IDE_PORT: '5412' })).toEqual(['--port', '8081'])
+    expect(run(other, ['--port', '8081'], { TUSKA_PORT: '5412' })).toEqual(['--port', '8081'])
   })
   it('works when the guard lives in a folder whose name contains a space', () => {
     const spaced = path.join(root, 'Application Support'); fs.mkdirSync(spaced)
     const copy = path.join(spaced, 'port-guard.cjs'); fs.copyFileSync(GUARD, copy)
-    expect(run(fakeVite, [], { FUTURE_IDE_PORT: '5412' }, copy)).toEqual(['--port', '5412', '--strictPort'])
+    expect(run(fakeVite, [], { TUSKA_PORT: '5412' }, copy)).toEqual(['--port', '5412', '--strictPort'])
   })
   it('works through a symlink, which is how node_modules/.bin/vite is launched', () => {
     const link = path.join(root, 'vite-link'); fs.symlinkSync(fakeVite, link)
-    expect(run(link, ['--port', '1'], { FUTURE_IDE_PORT: '5412' })).toEqual(['--port', '5412', '--strictPort'])
+    expect(run(link, ['--port', '1'], { TUSKA_PORT: '5412' })).toEqual(['--port', '5412', '--strictPort'])
   })
   it('prints a one-line notice naming the old and new port', () => {
     const { spawnSync } = require('node:child_process') as typeof import('node:child_process')
-    const r = spawnSync(process.execPath, [fakeVite, '--port', '8081'], { env: { PATH: process.env.PATH ?? '', NODE_OPTIONS: `--require "${GUARD}"`, FUTURE_IDE_PORT: '5412' }, encoding: 'utf8' })
-    expect(r.stderr.trim().split('\n')).toEqual(["[future-ide] vite will listen on port 5412 (not 8081), this task's own port"])
+    const r = spawnSync(process.execPath, [fakeVite, '--port', '8081'], { env: { PATH: process.env.PATH ?? '', NODE_OPTIONS: `--require "${GUARD}"`, TUSKA_PORT: '5412' }, encoding: 'utf8' })
+    expect(r.stderr.trim().split('\n')).toEqual(["[tuska] vite will listen on port 5412 (not 8081), this task's own port"])
   })
 })

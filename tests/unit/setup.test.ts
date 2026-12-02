@@ -13,7 +13,7 @@ afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true }
 type Files = Record<string, string>
 /** Writes a small Node project (with a local file: dependency, so installs work offline) and commits it. */
 function nodeRepo(files: Files, { lock = true, gitignore = false }: { lock?: boolean; gitignore?: boolean } = {}): string {
-  const dir = tmpDir('future-ide-setup-repo-'); made.push(dir)
+  const dir = tmpDir('tuska-setup-repo-'); made.push(dir)
   const all: Files = {
     'package.json': JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' } }),
     'local-dep/package.json': JSON.stringify({ name: 'local-dep', version: '1.0.0' }),
@@ -31,7 +31,7 @@ function nodeRepo(files: Files, { lock = true, gitignore = false }: { lock?: boo
 
 /** A real satellite checkout of `origin`, as the app makes it. */
 async function checkout(origin: string): Promise<string> {
-  const root = tmpDir('future-ide-setup-co-'); made.push(root)
+  const root = tmpDir('tuska-setup-co-'); made.push(root)
   return cloneRepo(root, 't1', `file://${origin}`)
 }
 const out = (cwd: string, cmd: string) => git(cwd, cmd).toString().trim()
@@ -39,7 +39,7 @@ const out = (cwd: string, cmd: string) => git(cwd, cmd).toString().trim()
 const withScripts: NodeJS.ProcessEnv = { ...process.env, npm_config_ignore_scripts: 'false' }
 
 describe('planInstall: which package manager and command', () => {
-  const dir = (files: Files) => { const d = tmpDir('future-ide-plan-'); made.push(d); for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(d, f), c); return d }
+  const dir = (files: Files) => { const d = tmpDir('tuska-plan-'); made.push(d); for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(d, f), c); return d }
   const pkg = (extra: object = {}) => JSON.stringify({ name: 'x', ...extra })
   const label = (files: Files, env?: NodeJS.ProcessEnv) => planInstall(dir(files), env)?.label
 
@@ -71,13 +71,13 @@ describe('planInstall: which package manager and command', () => {
     expect(planInstall(dir({ 'package.json': '{ not json' }))).toBeUndefined()
   })
   it('can be told to skip install scripts', () => {
-    expect(label({ 'package.json': pkg(), 'package-lock.json': '' }, { FUTURE_IDE_IGNORE_INSTALL_SCRIPTS: '1' })).toBe('npm ci --ignore-scripts')
+    expect(label({ 'package.json': pkg(), 'package-lock.json': '' }, { TUSKA_IGNORE_INSTALL_SCRIPTS: '1' })).toBe('npm ci --ignore-scripts')
     expect(label({ 'package.json': pkg(), 'package-lock.json': '' }, {})).toBe('npm ci')
   })
 })
 
 describe('detectWebApp', () => {
-  const app = (pkg: object) => { const d = tmpDir('future-ide-web-'); made.push(d); fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(pkg)); return detectWebApp(d) }
+  const app = (pkg: object) => { const d = tmpDir('tuska-web-'); made.push(d); fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(pkg)); return detectWebApp(d) }
   it.each([
     ['vite', 'Vite'], ['next', 'Next.js'], ['nuxt', 'Nuxt'], ['astro', 'Astro'], ['@angular/cli', 'Angular'], ['@vue/cli-service', 'Vue CLI'], ['react-scripts', 'Create React App'],
   ])('recognises %s as %s', (dep, name) => {
@@ -178,7 +178,7 @@ describe('setupCheckout (real npm, offline)', () => {
     expect(fs.existsSync(path.join(ran, 'ran-script.txt'))).toBe(true)
 
     const without = await checkout(origin)
-    const r = await setupCheckout(without, { env: { ...withScripts, FUTURE_IDE_IGNORE_INSTALL_SCRIPTS: '1' } })
+    const r = await setupCheckout(without, { env: { ...withScripts, TUSKA_IGNORE_INSTALL_SCRIPTS: '1' } })
     expect(r.install).toMatchObject({ command: 'npm ci --ignore-scripts', ok: true, skippedScripts: true })
     expect(fs.existsSync(path.join(without, 'ran-script.txt'))).toBe(false)
   })
@@ -193,7 +193,7 @@ describe('setupCheckout (real npm, offline)', () => {
   })
 
   it('does nothing for a project that is not Node', async () => {
-    const dir = tmpDir('future-ide-nonode-'); made.push(dir); fs.writeFileSync(path.join(dir, 'README.md'), 'x'); git(dir, 'init -q'); git(dir, 'add -A'); git(dir, 'commit -qm init')
+    const dir = tmpDir('tuska-nonode-'); made.push(dir); fs.writeFileSync(path.join(dir, 'README.md'), 'x'); git(dir, 'init -q'); git(dir, 'add -A'); git(dir, 'commit -qm init')
     const r = await setupCheckout(await checkout(dir))
     expect(r.install).toBeUndefined(); expect(r.webApp).toBeUndefined(); expect(r.devPort).toBeUndefined()
     expect(r.restored).toEqual([]); expect(r.hidden).toEqual([])
@@ -240,10 +240,10 @@ describe('setupCheckout (real npm, offline)', () => {
 })
 
 describe('what the agent is told and given', () => {
-  it('sets PORT and FUTURE_IDE_PORT, and loads the guard through NODE_OPTIONS', () => {
+  it('sets PORT and TUSKA_PORT, and loads the guard through NODE_OPTIONS', () => {
     const guard = path.resolve('electron/port-guard.cjs')
     const env = devServerEnv(5412, guard, {})
-    expect(env).toMatchObject({ PORT: '5412', FUTURE_IDE_PORT: '5412' })
+    expect(env).toMatchObject({ PORT: '5412', TUSKA_PORT: '5412' })
     expect(env.NODE_OPTIONS).toBe(`--require "${guard}"`)
   })
   it('keeps any NODE_OPTIONS the user already had', () => {
@@ -255,21 +255,21 @@ describe('what the agent is told and given', () => {
     expect(devServerEnv(5412, undefined, {}).NODE_OPTIONS).toBeUndefined()
   })
   it('quotes a guard path containing spaces or backslashes', () => {
-    const dir = tmpDir('future-ide-guard path-'); made.push(dir); const file = path.join(dir, 'port-guard.cjs'); fs.writeFileSync(file, '')
+    const dir = tmpDir('tuska-guard path-'); made.push(dir); const file = path.join(dir, 'port-guard.cjs'); fs.writeFileSync(file, '')
     expect(devServerEnv(5412, file, {}).NODE_OPTIONS).toBe(`--require "${file.replace(/(["\\])/g, '\\$1')}"`)
   })
   it('explains the port, the automatic move, the no-source-edits rule and the project’s scripts', () => {
-    const dir = tmpDir('future-ide-note-'); made.push(dir)
+    const dir = tmpDir('tuska-note-'); made.push(dir)
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { vite: '*' }, scripts: { 'serve:python': 'vite --port 8081', build: 'vite build' } }))
     const note = devServerNote(dir, 5412)
     expect(note).toContain('own dev-server port: 5412')
-    expect(note).toContain('PORT and FUTURE_IDE_PORT')
+    expect(note).toContain('PORT and TUSKA_PORT')
     expect(note).toContain('http://localhost:5412/')
     expect(note).toMatch(/Never edit tracked files/)
     expect(note).toContain('This looks like a Vite project. Scripts that start a dev server: serve:python.')
   })
   it('still gives the port for a project that is not a recognised web app', () => {
-    const dir = tmpDir('future-ide-note2-'); made.push(dir); fs.writeFileSync(path.join(dir, 'package.json'), '{}')
+    const dir = tmpDir('tuska-note2-'); made.push(dir); fs.writeFileSync(path.join(dir, 'package.json'), '{}')
     const note = devServerNote(dir, 5500)
     expect(note).toContain('5500'); expect(note).not.toContain('This looks like')
   })

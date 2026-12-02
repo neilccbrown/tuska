@@ -10,7 +10,7 @@ You need Node.js 22.12 or newer, git, and (to use the app for real) the Claude C
 
 ```sh
 git clone <your fork>
-cd future-ide
+cd tuska
 npm ci
 npm run dev        # the app in a browser, with its local backend
 ```
