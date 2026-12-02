@@ -1,0 +1,152 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { AgentRunner, cloneRepo, getRepoState, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { parseGitHubRepo } from '../../electron/github'
+import { loadState, saveState } from '../../electron/state'
+import { git, makeRepo, tmpDir } from './helpers'
+
+const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+let origin: string, root: string
+
+beforeAll(() => {
+  origin = makeRepo()
+  root = tmpDir('future-ide-checkouts-')
+  process.env.CLAUDE_BIN = FAKE_CLAUDE
+})
+afterAll(() => {
+  fs.rmSync(origin, { recursive: true, force: true })
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+describe('cloneRepo', () => {
+  it('clones into <root>/<repo>/<taskId> and reports git progress', async () => {
+    const lines: string[] = []
+    const dest = await cloneRepo(root, 'task1', `file://${origin}`, (l) => lines.push(l))
+    expect(dest).toBe(path.join(root, repoNameFromUrl(origin), 'task1'))
+    expect(fs.existsSync(path.join(dest, 'README.md'))).toBe(true)
+    expect(lines.some((l) => l.startsWith('Cloning into'))).toBe(true)
+  })
+  it('refuses to reuse an existing checkout', async () => {
+    await expect(cloneRepo(root, 'task1', `file://${origin}`)).rejects.toThrow(/already exists/)
+  })
+  it.each([['--upload-pack=evil'], ['-c'], ['has space']])('rejects the dangerous URL %j', async (url) => {
+    await expect(cloneRepo(root, 'x', url)).rejects.toThrow('Invalid Git URL')
+  })
+  it.each([['../escape'], ['a/b'], ['']])('rejects the task id %j', async (id) => {
+    await expect(cloneRepo(root, id, `file://${origin}`)).rejects.toThrow('Invalid task id')
+  })
+  it('reports git’s fatal message and leaves no partial checkout', async () => {
+    await expect(cloneRepo(root, 'bad', 'file:///nonexistent/repo')).rejects.toThrow(/fatal:/)
+    expect(fs.existsSync(path.join(root, 'repo', 'bad'))).toBe(false)
+  })
+})
+
+describe('getRepoState', () => {
+  it('detects uncommitted files, unpushed commits and stashes', async () => {
+    const dest = await cloneRepo(root, 'state1', `file://${origin}`)
+    expect(await getRepoState(dest)).toEqual({ uncommitted: 0, unpushed: 0, stashes: 0 })
+
+    fs.appendFileSync(path.join(dest, 'README.md'), 'x\n')
+    fs.writeFileSync(path.join(dest, 'new.txt'), 'y')
+    expect((await getRepoState(dest)).uncommitted).toBe(2) // modified + untracked
+
+    git(dest, 'add -A'); git(dest, 'commit -qm c')
+    expect(await getRepoState(dest)).toEqual({ uncommitted: 0, unpushed: 1, stashes: 0 })
+
+    git(dest, 'checkout -q -b side'); fs.writeFileSync(path.join(dest, 'z.txt'), 'z'); git(dest, 'add -A'); git(dest, 'commit -qm c2'); git(dest, 'checkout -q -')
+    expect((await getRepoState(dest)).unpushed).toBe(2) // commits on other branches count too
+
+    fs.appendFileSync(path.join(dest, 'README.md'), 'q\n'); git(dest, 'stash -q')
+    expect((await getRepoState(dest)).stashes).toBe(1)
+  })
+  it('rejects a directory that is not a repository', async () => {
+    await expect(getRepoState(tmpDir())).rejects.toThrow()
+  })
+})
+
+describe('path validation', () => {
+  it('only accepts existing directories inside the checkouts root', () => {
+    expect(validateCheckout(root, path.join(root, repoNameFromUrl(origin), 'task1'))).toContain(root)
+    for (const bad of ['/etc', root, path.join(root, '..', 'etc'), path.join(root, 'missing'), undefined])
+      expect(() => validateCheckout(root, bad), String(bad)).toThrow(/not found/)
+  })
+  it('validates send requests', () => {
+    const cwd = path.join(root, repoNameFromUrl(origin), 'task1')
+    const ok = { taskId: 'task1', cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'hi' }
+    expect(validateSend(root, ok).req).toMatchObject({ cwd, resume: false, prompt: 'hi' })
+    expect(() => validateSend(root, { ...ok, sessionId: '--evil' })).toThrow('Invalid session id')
+    expect(() => validateSend(root, { ...ok, taskId: '../x' })).toThrow('Invalid task id')
+    expect(() => validateSend(root, { ...ok, cwd: '/etc' })).toThrow(/not found/)
+  })
+})
+
+describe('AgentRunner (with the fake claude)', () => {
+  const run = (taskId: string, req: { cwd: string; sessionId: string; resume: boolean; prompt: string }) =>
+    new Promise<any[]>((resolve) => {
+      const events: any[] = []
+      const runner = new AgentRunner((_id, ev) => { events.push(ev); if ((ev as any).type === 'process_exit') resolve(events) })
+      runner.send(taskId, req)
+    })
+
+  it('starts a session, then resumes it, in the checkout directory', async () => {
+    const cwd = await cloneRepo(root, 'agent1', `file://${origin}`)
+    const sessionId = '123e4567-e89b-42d3-a456-426614174111'
+    const first = await run('agent1', { cwd, sessionId, resume: false, prompt: 'first' })
+    const second = await run('agent1', { cwd, sessionId, resume: true, prompt: 'second' })
+
+    const text = (evs: any[]) => evs.find((e) => e.type === 'assistant' && e.message.content[0].type === 'text').message.content[0].text
+    expect(text(first)).toContain('Session was new')
+    expect(text(second)).toContain('Session was resumed')
+    expect(first.find((e) => e.type === 'system').cwd).toBe(fs.realpathSync(cwd))
+    expect(first.at(-1)).toMatchObject({ type: 'process_exit', code: 0 })
+    // the fake mimics Claude's cumulative total vs. per-prompt figure
+    const cost = (evs: any[]) => evs.find((e) => e.type === 'result')
+    expect(cost(second).total_cost_usd).toBeCloseTo(0.02)
+    expect(cost(second).model_usage_since_last_result['fake-model'].costUSD).toBeCloseTo(0.01)
+  })
+
+  it('refuses a second prompt while one is running', async () => {
+    const cwd = await cloneRepo(root, 'agent2', `file://${origin}`)
+    const runner = new AgentRunner(() => {})
+    const req = { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174222', resume: false, prompt: 'slow please' }
+    runner.send('agent2', req)
+    expect(() => runner.send('agent2', req)).toThrow(/still working/)
+    runner.killAll()
+  })
+
+  it('reports a missing executable instead of hanging', async () => {
+    process.env.CLAUDE_BIN = '/nonexistent/claude'
+    const cwd = await cloneRepo(root, 'agent3', `file://${origin}`)
+    const events = await run('agent3', { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174333', resume: false, prompt: 'x' })
+    process.env.CLAUDE_BIN = FAKE_CLAUDE
+    expect(events.at(-1)).toMatchObject({ type: 'process_exit', code: -1 })
+  })
+})
+
+describe('state file', () => {
+  it('saves atomically and loads back', () => {
+    const f = path.join(tmpDir(), 'state.json')
+    expect(loadState(f)).toBeNull()
+    saveState(f, '{"a":1}')
+    expect(loadState(f)).toBe('{"a":1}')
+    expect(fs.existsSync(f + '.tmp')).toBe(false)
+  })
+  it('moves a corrupt file aside instead of deleting it', () => {
+    const dir = tmpDir(); const f = path.join(dir, 'state.json')
+    fs.writeFileSync(f, '{"trunc')
+    expect(loadState(f)).toBeNull()
+    expect(fs.readdirSync(dir).some((n) => n.includes('.corrupt-'))).toBe(true)
+  })
+})
+
+describe('GitHub URL parsing (guards what reaches the gh CLI)', () => {
+  it.each([
+    ['https://github.com/neilccbrown/Strype.git', 'neilccbrown', 'Strype'],
+    ['https://github.com/a/b/', 'a', 'b'],
+    ['git@github.com:a/b.git', 'a', 'b'],
+    ['ssh://git@github.com/a/b.git', 'a', 'b'],
+  ])('parses %s', (url, owner, repo) => expect(parseGitHubRepo(url)).toEqual({ owner, repo }))
+  it.each(['https://gitlab.com/a/b.git', 'https://github.com/a/b;rm -rf /', 'https://github.com/a/b/c', 'https://github.com/a', 'https://evil.com/github.com/a/b', 'https://github.com/a/$(id)', '', undefined])(
+    'rejects %j', (url) => expect(parseGitHubRepo(url as string | undefined)).toBeUndefined())
+})

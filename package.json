@@ -12,13 +12,18 @@
     "start": "npm run build && npm run build:electron && electron .",
     "preview": "vite preview",
     "dev:web": "vite",
-    "typecheck:server": "tsc -p tsconfig.server.json"
+    "typecheck:server": "tsc -p tsconfig.server.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:all": "vitest run && playwright test"
   },
   "dependencies": {
     "markdown-it": "^15.0.3",
     "vue": "^3.5.46"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.1.1",
@@ -28,6 +33,7 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.3.14",
     "wait-on": "^9.5.1"
   }

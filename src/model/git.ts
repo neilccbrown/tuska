@@ -1,8 +1,12 @@
 export const DEFAULT_GIT_URL = 'https://github.com/neilccbrown/Strype.git'
 
-/** Accepts https/http/ssh/git URLs and scp-style `git@host:owner/repo`. */
+/** Accepts https/http/ssh/git URLs, scp-style `git@host:owner/repo`, and local `file:///path` repositories. */
 export function isValidGitUrl(url: string): boolean {
-  return /^(https?|ssh|git):\/\/[^\s/]+\/\S+$/.test(url) || /^[\w.-]+@[\w.-]+:\S+$/.test(url)
+  return (
+    /^(https?|ssh|git):\/\/[^\s/]+\/\S+$/.test(url) ||
+    /^[\w.-]+@[\w.-]+:\S+$/.test(url) ||
+    /^file:\/\/\/\S+$/.test(url) // a local repository
+  )
 }
 
 /** True for github.com remotes; only those have status figures. Mirrors electron/github.ts. */
