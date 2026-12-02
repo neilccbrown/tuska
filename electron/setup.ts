@@ -111,8 +111,16 @@ const running = new Set<ChildProcess>()
 
 /** Stops any installs still running (on quit). */
 export function killSetups() {
-  for (const c of running) c.kill()
+  for (const c of running) killTree(c)
   running.clear()
+}
+
+/** Kills a child and, where possible, everything it started (which would otherwise keep its pipes open). */
+function killTree(child: ChildProcess) {
+  try {
+    if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL')
+    else child.kill()
+  } catch { child.kill() }
 }
 
 function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => void, timeoutMs: number, baseEnv: NodeJS.ProcessEnv): Promise<{ ok: boolean; error?: string }> {
@@ -132,10 +140,12 @@ function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => vo
         ADBLOCK: '1', DISABLE_OPENCOLLECTIVE: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
+      // Own process group (POSIX), so a timeout can stop the install scripts npm spawned too.
+      detached: process.platform !== 'win32',
     })
     running.add(child)
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; child.kill() }, timeoutMs)
+    const timer = setTimeout(() => { timedOut = true; killTree(child) }, timeoutMs)
     const pending = { out: '', err: '' }
     const feed = (key: 'out' | 'err') => (c: Buffer) => {
       pending[key] += c.toString('utf8')
