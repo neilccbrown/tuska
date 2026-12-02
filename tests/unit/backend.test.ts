@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, cloneRepo, getRepoState, permissionMode, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, cloneRepo, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { loadState, saveState } from '../../electron/state'
 import { git, makeRepo, tmpDir } from './helpers'
@@ -196,5 +196,39 @@ describe('agent permission mode', () => {
     for (const bad of ['bypassPermissions', 'yolo', '', '--dangerously-skip-permissions'])
       expect(permissionMode({ FUTURE_IDE_PERMISSION_MODE: bad })).toBe('auto')
     expect(permissionMode({})).toBe('auto')
+  })
+})
+
+describe('push detection (remote_updated)', () => {
+  const eventsFor = (prompt: string) => new Promise<any[]>((resolve) => {
+    const evs: any[] = []
+    cloneRepo(root, 'p' + Math.random().toString(36).slice(2, 8), `file://${origin}`).then((cwd) => {
+      const runner = new AgentRunner((_i, ev: any) => { evs.push(ev); if (ev.type === 'process_exit') resolve(evs) })
+      runner.send('t', { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt })
+    })
+  })
+  const kinds = (evs: any[]) => evs.map((e) => e.type)
+
+  it('reports a push before the run ends', async () => {
+    const evs = await eventsFor('please push it')
+    expect(kinds(evs)).toContain('remote_updated')
+    expect(kinds(evs).indexOf('remote_updated')).toBeLessThan(kinds(evs).indexOf('process_exit'))
+  })
+  it('does not report committing without pushing', async () => {
+    expect(kinds(await eventsFor('just commit it'))).not.toContain('remote_updated')
+  })
+  it('does not report a run that changes nothing', async () => {
+    expect(kinds(await eventsFor('look around'))).not.toContain('remote_updated')
+  })
+  it('snapshots remote-tracking refs: unchanged by a commit, changed by a push', async () => {
+    const dest = await cloneRepo(root, 'snap1', `file://${origin}`)
+    const before = await remoteRefsSnapshot(dest)
+    fs.writeFileSync(path.join(dest, 'a.txt'), 'a'); git(dest, 'add -A'); git(dest, 'commit -qm a')
+    expect(await remoteRefsSnapshot(dest)).toBe(before)
+    git(dest, 'push -q origin HEAD:refs/heads/snap-branch')
+    expect(await remoteRefsSnapshot(dest)).not.toBe(before)
+  })
+  it('gives null (unknown) rather than throwing for a non-repository', async () => {
+    expect(await remoteRefsSnapshot(tmpDir())).toBeNull()
   })
 })

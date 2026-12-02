@@ -129,6 +129,18 @@ const git = (cwd: string, args: string[]): Promise<string> =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
   )
 
+/**
+ * A fingerprint of the checkout's remote-tracking branches. A push updates these (however it was done: `git push`,
+ * `gh pr create`, a script...), while merely committing does not. null if it can't be read.
+ */
+export async function remoteRefsSnapshot(cwd: string): Promise<string | null> {
+  try {
+    return (await git(cwd, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes'])).split('\n').sort().join('\n')
+  } catch {
+    return null
+  }
+}
+
 const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
 
 /** Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. */
@@ -172,6 +184,7 @@ export class AgentRunner {
       req.resume ? '--resume' : '--session-id', req.sessionId,
     ]
     // Without a broker, anything needing approval is simply denied (the headless default).
+    const refsBefore = remoteRefsSnapshot(req.cwd)
     const approval = this.broker?.ready ? this.broker.beginRun(taskId, req.allowRules) : undefined
     if (approval) args.push(...approval.args)
     const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...approval?.env } })
@@ -196,9 +209,12 @@ export class AgentRunner {
       this.running.delete(taskId)
       this.emit(taskId, { type: 'process_exit', code: -1, stderr: e.message })
     })
-    child.on('close', (code) => {
+    child.on('close', async (code) => {
       approval?.end()
       this.running.delete(taskId)
+      // If the run changed what the remote has, say so: CI is probably about to start.
+      const [before, after] = await Promise.all([refsBefore, remoteRefsSnapshot(req.cwd)])
+      if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated' })
       this.emit(taskId, { type: 'process_exit', code, stderr })
     })
 

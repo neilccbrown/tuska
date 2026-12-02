@@ -9,10 +9,13 @@
  *   "fail"  - finishes with an error result
  *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
  *                  runs it or reports it was refused, like the real CLI does
+ *   "push"       - commits a file and pushes it to a new branch on origin (like an agent pushing for CI)
+ *   "commit"     - commits a file locally but does not push
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
  */
+import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -60,6 +63,14 @@ process.stdin.on('end', async () => {
   toolResult('tool_1', fs.readdirSync(cwd).filter((f) => f !== '.git').join('\n'))
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
+
+  if (/\b(push|commit)\b/i.test(prompt)) {
+    const sh = (cmd) => execSync(cmd, { cwd, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 'f', GIT_AUTHOR_EMAIL: 'f@f', GIT_COMMITTER_NAME: 'f', GIT_COMMITTER_EMAIL: 'f@f' } })
+    const stamp = `${Date.now()}-${process.pid}`
+    fs.writeFileSync(path.join(cwd, `change-${stamp}.txt`), 'x\n')
+    sh('git add -A'); sh('git commit -qm fake-change')
+    if (/\bpush\b/i.test(prompt)) sh(`git push -q origin HEAD:refs/heads/fake-${stamp}`)
+  }
 
   let denial
   if (/approval/i.test(prompt)) {

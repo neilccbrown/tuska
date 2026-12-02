@@ -6,6 +6,8 @@ export default defineConfig({
   base: './',
   plugins: [vue()],
   server: {
+    // Pinned to IPv4 loopback, like the dev backend: `localhost` may resolve to ::1 or 127.0.0.1 depending on the machine.
+    host: '127.0.0.1',
     port: Number(process.env.FUTURE_IDE_WEB_PORT ?? 5173),
     strictPort: true,
     // Dev backend (server/dev-server.ts) that runs agents when using a normal browser.

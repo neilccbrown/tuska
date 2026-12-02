@@ -11,6 +11,8 @@ export interface RepoStats {
   errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning', string>>
   issuesRepo?: string
   ciRepo?: string
+  /** True if the figures came via the user's own `gh` login; false if the (heavily rate-limited) anonymous API was used. */
+  authenticated?: boolean
   /** Runs GitHub still lists as queued/running but that are too old to be real (see classifyRuns). Not counted above. */
   ciStale?: StaleRun[]
 }
@@ -58,12 +60,14 @@ function run(file: string, args: string[]): Promise<string> {
 }
 
 /** GET from the GitHub API: via the `gh` CLI when available (uses the user's own login), else unauthenticated. */
-async function ghGet(apiPath: string, query: Record<string, string>): Promise<any> {
+async function ghGet(apiPath: string, query: Record<string, string>, via?: { gh: boolean }): Promise<any> {
   const gh = resolveBinary('gh')
   if (gh) {
     try {
       const args = ['api', '-X', 'GET', apiPath, ...Object.entries(query).flatMap(([k, v]) => ['-f', `${k}=${v}`])]
-      return JSON.parse(await run(gh, args))
+      const body = JSON.parse(await run(gh, args))
+      if (via) via.gh = true
+      return body
     } catch { /* fall through to a plain request */ }
   }
   const res = await fetch(`https://api.github.com/${apiPath}?${new URLSearchParams(query)}`, {
@@ -94,16 +98,17 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     ciRepo: ciRepo && `${ciRepo.owner}/${ciRepo.repo}`,
   }
   const jobs: Promise<void>[] = []
+  const via = { gh: false }
   const job = (key: keyof RepoStats['errors'], p: Promise<number>) =>
     jobs.push(p.then((n) => void (stats[key] = n), (e) => void (stats.errors[key] = String(e?.message ?? e))))
 
   if (issuesRepo) {
-    job('issues', count(ghGet('search/issues', { q: `repo:${issuesRepo.owner}/${issuesRepo.repo} is:issue is:open`, per_page: '1' })))
+    job('issues', count(ghGet('search/issues', { q: `repo:${issuesRepo.owner}/${issuesRepo.repo} is:issue is:open`, per_page: '1' }, via)))
   }
   if (ciRepo) {
     const runsPath = `repos/${ciRepo.owner}/${ciRepo.repo}/actions/runs`
     const ci = (key: 'ciQueued' | 'ciRunning', status: StaleRun['status']) =>
-      job(key, ghGet(runsPath, { status, per_page: '100' }).then((body) => {
+      job(key, ghGet(runsPath, { status, per_page: '100' }, via).then((body) => {
         if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
         const { live, stale } = classifyRuns(body.workflow_runs, status)
         if (stale.length) stats.ciStale = [...(stats.ciStale ?? []), ...stale]
@@ -113,5 +118,6 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     ci('ciRunning', 'in_progress')
   }
   await Promise.all(jobs)
+  if (jobs.length) stats.authenticated = via.gh
   return stats
 }

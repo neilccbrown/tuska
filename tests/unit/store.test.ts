@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTask } from './helpers'
 
 /** The store talks to the host only through `platform`, so stub the Electron bridge it picks up. */
@@ -10,6 +10,10 @@ let checks = 0
 let sent: any[] = []
 let answers: any[] = []
 let answerFails = false
+/** The bridge delivers agent events as { taskId, event } messages. */
+let agentCb: ((msg: { taskId: string; event: unknown }) => void) | undefined
+let visibilityHandler: (() => void) | undefined
+const doc = { visibilityState: 'visible' as 'visible' | 'hidden', addEventListener: (_: string, cb: () => void) => { visibilityHandler = cb } }
 
 /** Loads the store once (modules are cached) and returns it with its state reset. */
 let storePromise: Promise<typeof import('../../src/model/store')> | undefined
@@ -23,17 +27,18 @@ async function loadStore() {
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
         sendPrompt: async (r: any) => { sent.push(r) },
         respondApproval: async (id: string, d: any) => { answers.push([id, d]); if (answerFails) throw new Error('no longer pending') },
-        loadState: async () => null, saveState: async () => {}, onAgentEvent: () => () => {}, onCloneProgress: () => () => {},
+        loadState: async () => null, saveState: async () => {}, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: () => () => {},
       },
     })
     storePromise = import('../../src/model/store').then(async (store) => {
       // Stub `document` only after Vue has loaded: Vue switches to its browser code path if it sees one.
-      vi.stubGlobal('document', { visibilityState: 'hidden', addEventListener() {} })
+      vi.stubGlobal('document', doc)
       await store.init()
       return store
     })
   }
   const store = await storePromise
+  doc.visibilityState = 'visible'
   checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
@@ -238,5 +243,99 @@ describe('approving agent actions', () => {
     await S.requestArchive(task)
     expect(task.archived).toBeFalsy()
     expect(checks).toBe(0)
+  })
+})
+
+describe('status polling schedule', () => {
+  const GH = 'https://github.com/me/fork.git'
+  const idle = { issues: 1, ciQueued: 0, ciRunning: 0, errors: {}, authenticated: true }
+  const live = { ...idle, ciRunning: 1 }
+  const MIN = 60_000
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+  afterEach(() => vi.useRealTimers())
+
+  async function start(reply: any = idle) {
+    const S = await loadStore()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    statsReply = async () => reply
+    S.addProject(GH)
+    await advance(0)
+    expect(statsRequests).toHaveLength(1) // checked as soon as the project was added
+    return { S, id: S.projects.value[0].id, set: (r: any) => (statsReply = async () => r) }
+  }
+
+  it('checks rarely while CI is idle', async () => {
+    await start()
+    await advance(4.9 * MIN); expect(statsRequests).toHaveLength(1)
+    await advance(0.2 * MIN); expect(statsRequests).toHaveLength(2) // after 5 minutes
+    await advance(5 * MIN); expect(statsRequests).toHaveLength(3)
+  })
+
+  it('speeds up while a run is live and slows down again once it finishes', async () => {
+    const { set } = await start()
+    set(live)
+    await advance(5 * MIN); expect(statsRequests).toHaveLength(2) // the slow check that notices the run
+    await advance(30_000); expect(statsRequests).toHaveLength(3) // ...now every 30s
+    await advance(30_000); expect(statsRequests).toHaveLength(4)
+    set(idle)
+    await advance(30_000); expect(statsRequests).toHaveLength(5) // sees it finished
+    await advance(4 * MIN); expect(statsRequests).toHaveLength(5) // and is quiet again
+    await advance(MIN); expect(statsRequests).toHaveLength(6)
+  })
+
+  it('checks immediately when the agent pushes, then often for two minutes, then rarely', async () => {
+    const { S } = await start()
+    S.projects.value[0].tasks.push(ready('push-task'))
+    agentCb!({ taskId: 'push-task', event: { type: 'remote_updated' } })
+    await advance(0); expect(statsRequests).toHaveLength(2) // right away, not in 5 minutes
+    for (let i = 0; i < 8; i++) await advance(15_000) // every 15s through the burst
+    expect(statsRequests).toHaveLength(2 + 8)
+    await advance(5 * MIN) // the burst is over: back to the slow rate
+    expect(statsRequests.length).toBeLessThan(2 + 8 + 2)
+  })
+
+  it('ignores a push event for a task it does not know', async () => {
+    await start()
+    agentCb!({ taskId: 'no-such-task', event: { type: 'remote_updated' } })
+    await advance(0); expect(statsRequests).toHaveLength(1)
+  })
+
+  it('does not poll projects it cannot fetch (not GitHub)', async () => {
+    const S = await loadStore()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    S.addProject('file:///tmp/some/repo')
+    await advance(10 * MIN)
+    expect(statsRequests).toHaveLength(0)
+  })
+
+  it('never goes faster than the anonymous limit allows without a GitHub login', async () => {
+    const { set } = await start()
+    set({ ...live, authenticated: false })
+    await advance(5 * MIN); expect(statsRequests).toHaveLength(2)
+    await advance(MIN); expect(statsRequests).toHaveLength(2) // would be 30s for a logged-in user
+    await advance(2 * MIN); expect(statsRequests).toHaveLength(3) // every 3 minutes
+  })
+
+  it('does not fetch while the window is hidden, and refreshes the moment it is shown again', async () => {
+    await start()
+    doc.visibilityState = 'hidden'
+    await advance(12 * MIN); expect(statsRequests).toHaveLength(1)
+    doc.visibilityState = 'visible'
+    visibilityHandler!()
+    await advance(0); expect(statsRequests).toHaveLength(2)
+  })
+
+  it('editing a project replaces its schedule instead of adding a second one', async () => {
+    const { S, id } = await start()
+    S.updateProject(id, GH, 'https://github.com/up/stream.git')
+    await advance(0); expect(statsRequests).toHaveLength(2)
+    await advance(5 * MIN); expect(statsRequests).toHaveLength(3) // one chain, not two
+  })
+
+  it('stops polling a project that was removed', async () => {
+    const { S } = await start()
+    S.projects.value = []
+    await advance(20 * MIN)
+    expect(statsRequests).toHaveLength(1)
   })
 })

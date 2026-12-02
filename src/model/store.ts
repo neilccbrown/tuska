@@ -1,8 +1,9 @@
 import { computed, ref, watch } from 'vue'
 import { platform, type RepoState, type RepoStats } from '../platform'
-import { projectNameFromUrl } from './git'
+import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
+import { DEFAULT_POLL, nextDelay } from './polling'
 import { isBusy } from './taskState'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import type { Project, Task } from './types'
@@ -59,10 +60,23 @@ export interface ProjectStats extends RepoStats {
 }
 export const projectStats = ref<Record<string, ProjectStats>>({})
 
-/** Issues live in the upstream repo when there is one (forks usually have none); CI runs on origin. */
+/** True for projects whose status we can fetch (GitHub only). */
+const hasStatus = (p: Project) => parseGitHubUrl(p.upstreamUrl || p.gitUrl) || parseGitHubUrl(p.gitUrl)
+
+const statsTimers = new Map<string, ReturnType<typeof setTimeout>>()
+/** When each project's post-push burst of frequent checks ends. */
+const burstUntil = new Map<string, number>()
+
+/**
+ * Fetches a project's status, then schedules the next check: rarely when CI is idle, often while a run is live
+ * or right after the agent pushed (see polling.ts). Calling this again replaces any scheduled check.
+ * Issues live in the upstream repo when there is one (forks usually have none); CI runs on origin.
+ */
 export async function refreshStats(projectId: string) {
+  clearTimeout(statsTimers.get(projectId))
+  statsTimers.delete(projectId)
   const p = projects.value.find((p) => p.id === projectId)
-  if (!p) return
+  if (!p || !hasStatus(p)) return
   const prev = projectStats.value[projectId]
   projectStats.value[projectId] = { ...(prev ?? { errors: {} }), loading: true, failure: undefined }
   try {
@@ -71,13 +85,30 @@ export async function refreshStats(projectId: string) {
   } catch (e: any) {
     projectStats.value[projectId] = { ...(prev ?? { errors: {} }), loading: false, failure: String(e?.message ?? e) }
   }
+  scheduleStats(projectId)
 }
 
-const STATS_INTERVAL_MS = 2 * 60 * 1000
+function scheduleStats(projectId: string) {
+  clearTimeout(statsTimers.get(projectId))
+  const delay = nextDelay({ now: Date.now(), burstUntil: burstUntil.get(projectId) ?? 0, stats: projectStats.value[projectId] })
+  statsTimers.set(projectId, setTimeout(() => {
+    // Nobody is looking at a hidden window; check again the moment they come back (see visibilitychange below).
+    if (document.visibilityState === 'visible') void refreshStats(projectId)
+    else scheduleStats(projectId)
+  }, delay))
+}
+
+/** The agent just pushed: CI is probably about to start, so check now and keep checking briefly. */
+function noteRemoteUpdated(task: Task) {
+  const project = projects.value.find((p) => p.tasks.some((t) => t.id === task.id))
+  if (!project) return
+  burstUntil.set(project.id, Date.now() + DEFAULT_POLL.burstDurationMs)
+  void refreshStats(project.id)
+}
+
 function startStatsPolling() {
   const all = () => projects.value.forEach((p) => void refreshStats(p.id))
   all()
-  setInterval(() => { if (document.visibilityState === 'visible') all() }, STATS_INTERVAL_MS)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') all() })
 }
 
@@ -200,7 +231,9 @@ export function sendPrompt(task: Task) {
 
 function handleAgentEvent(taskId: string, ev: unknown) {
   const task = findTask(taskId)
-  if (task) applyAgentEvent(task, ev)
+  if (!task) return
+  if ((ev as { type?: string })?.type === 'remote_updated') return noteRemoteUpdated(task)
+  applyAgentEvent(task, ev)
 }
 
 // Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer
