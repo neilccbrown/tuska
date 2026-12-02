@@ -28,16 +28,31 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
 }
 
-// Keep the newest output in view.
-watch(() => props.task.messages.length, async () => {
+// Follow new output only if the reader was already at the very bottom; if they have scrolled up to read
+// something, leave them where they are. The tolerance only absorbs sub-pixel rounding of scroll positions.
+const AT_BOTTOM_TOLERANCE_PX = 2
+function atBottom(): boolean {
+  const el = transcript.value
+  return !el || el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_TOLERANCE_PX
+}
+async function scrollToBottom() {
   await nextTick()
   transcript.value?.scrollTo({ top: transcript.value.scrollHeight })
+}
+
+// This watcher runs before Vue re-renders (the default 'pre' flush), so atBottom() still describes the page as the
+// reader left it, before the new item made it taller.
+watch(() => props.task.messages.length, async () => {
+  const wasAtBottom = atBottom()
+  // Sending a prompt is the reader's own action, so jump to it even if they had scrolled up.
+  const justSent = props.task.messages[props.task.messages.length - 1]?.kind === 'user'
+  if (wasAtBottom || justSent) await scrollToBottom()
 })
 
 // Focus the prompt box (cursor after any prefilled text) when switching to this task.
 watch(() => props.task.id, async () => {
   descOpen.value = false
-  await nextTick()
+  await scrollToBottom() // a different task's transcript: start at its latest output
   box.value?.focus()
   box.value?.setSelectionRange(draft.value.length, draft.value.length)
 }, { immediate: true })
