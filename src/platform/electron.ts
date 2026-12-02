@@ -1,0 +1,32 @@
+import type { Platform, SendPromptRequest } from './types'
+
+interface ElectronAPI {
+  getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
+  cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  sendPrompt(req: SendPromptRequest): Promise<void>
+  loadState(): Promise<string | null>
+  saveState(json: string): Promise<void>
+  onCloneProgress(cb: (msg: { taskId: string; line: string }) => void): () => void
+  onAgentEvent(cb: (msg: { taskId: string; event: unknown }) => void): () => void
+}
+
+declare global {
+  interface Window {
+    electronAPI?: ElectronAPI
+  }
+}
+
+export function createElectronPlatform(api: ElectronAPI): Platform {
+  return {
+    async getAppInfo() {
+      const i = await api.getAppInfo()
+      return { runtime: 'electron', version: i.version, details: `Electron ${i.electron} on ${i.platform}` }
+    },
+    cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
+    sendPrompt: (req) => api.sendPrompt(req),
+    loadState: () => api.loadState(),
+    saveState: (json) => api.saveState(json),
+    onCloneProgress: (cb) => api.onCloneProgress((m) => cb(m.taskId, m.line)),
+    onAgentEvent: (cb) => api.onAgentEvent((m) => cb(m.taskId, m.event)),
+  }
+}

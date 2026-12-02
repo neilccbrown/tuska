@@ -1,0 +1,20 @@
+import { contextBridge, ipcRenderer } from 'electron'
+
+// Keep this surface small and explicit; src/platform/electron.ts consumes it.
+contextBridge.exposeInMainWorld('electronAPI', {
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
+  cloneRepo: (taskId: string, gitUrl: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl),
+  sendPrompt: (req: unknown) => ipcRenderer.invoke('agent:send', req),
+  loadState: () => ipcRenderer.invoke('state:load'),
+  saveState: (text: string) => ipcRenderer.invoke('state:save', text),
+  onCloneProgress: (cb: (msg: { taskId: string; line: string }) => void) => {
+    const handler = (_: unknown, msg: { taskId: string; line: string }) => cb(msg)
+    ipcRenderer.on('repo:progress', handler)
+    return () => ipcRenderer.removeListener('repo:progress', handler)
+  },
+  onAgentEvent: (cb: (msg: { taskId: string; event: unknown }) => void) => {
+    const handler = (_: unknown, msg: { taskId: string; event: unknown }) => cb(msg)
+    ipcRenderer.on('agent:event', handler)
+    return () => ipcRenderer.removeListener('agent:event', handler)
+  },
+})

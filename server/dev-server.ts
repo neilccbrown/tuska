@@ -1,0 +1,101 @@
+/**
+ * Local dev backend: lets the app run agents when opened in a normal browser (`npm run dev`).
+ * It exposes the same capabilities as the Electron main process, reusing its code.
+ *
+ * Protocol (all under /api, reached through the Vite dev proxy):
+ *   GET  /api/info    -> { version, details }
+ *   GET  /api/state   -> saved state JSON text, or 204 if none
+ *   PUT  /api/state   -> saves the request body
+ *   POST /api/clone   { taskId, gitUrl } -> { path }
+ *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
+ *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
+ *
+ * SECURITY: this can clone repos and run an agent, so it must not be reachable by other web pages.
+ * It binds to 127.0.0.1 only, rejects unexpected Host headers (DNS rebinding), rejects foreign
+ * Origins, and requires a custom header (which cross-origin pages can't send without a CORS preflight).
+ */
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { AgentRunner, cloneRepo, validateSend } from '../electron/agent'
+import { loadState, saveState } from '../electron/state'
+
+const PORT = Number(process.env.FUTURE_IDE_SERVER_PORT ?? 8787)
+const WEB_PORT = Number(process.env.FUTURE_IDE_WEB_PORT ?? 5173)
+const DATA_DIR = process.env.FUTURE_IDE_DATA ?? path.join(os.homedir(), '.future-ide-dev')
+const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
+const STATE_FILE = path.join(DATA_DIR, 'state.json')
+const MAX_BODY = 64 * 1024 * 1024
+
+const hosts = new Set(['localhost', '127.0.0.1'].flatMap((h) => [PORT, WEB_PORT].map((p) => `${h}:${p}`)))
+const origins = new Set(['localhost', '127.0.0.1'].map((h) => `http://${h}:${WEB_PORT}`))
+
+const sseClients = new Set<http.ServerResponse>()
+function broadcast(msg: object) {
+  const line = `data: ${JSON.stringify(msg)}\n\n`
+  for (const c of sseClients) c.write(line)
+}
+const runner = new AgentRunner((taskId, event) => broadcast({ kind: 'agent', taskId, event }))
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => {
+      size += c.length
+      if (size > MAX_BODY) { reject(new Error('Request too large')); req.destroy() } else chunks.push(c)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+}
+
+const json = (res: http.ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+}
+
+async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+
+  if (!req.headers.host || !hosts.has(req.headers.host)) return json(res, 403, { error: 'Bad Host header' })
+  if (req.headers.origin && !origins.has(req.headers.origin)) return json(res, 403, { error: 'Bad Origin' })
+  if (req.headers['x-future-ide'] !== '1' && url.pathname !== '/api/events') return json(res, 403, { error: 'Missing client header' })
+
+  if (req.method === 'GET' && url.pathname === '/api/events') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+    res.write(': connected\n\n')
+    sseClients.add(res)
+    const ping = setInterval(() => res.write(': ping\n\n'), 20000)
+    req.on('close', () => { clearInterval(ping); sseClients.delete(res) })
+    return
+  }
+  if (req.method === 'GET' && url.pathname === '/api/info') {
+    return json(res, 200, { version: '0.1.0', details: `dev server, data in ${DATA_DIR}` })
+  }
+  if (req.method === 'GET' && url.pathname === '/api/state') {
+    const text = loadState(STATE_FILE)
+    return text === null ? void res.writeHead(204).end() : void res.writeHead(200, { 'content-type': 'text/plain' }).end(text)
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/state') {
+    saveState(STATE_FILE, await readBody(req))
+    return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/clone') {
+    const { taskId, gitUrl } = JSON.parse(await readBody(req))
+    const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }))
+    return json(res, 200, { path: dest })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/send') {
+    const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))
+    runner.send(v.taskId, v.req)
+    return void res.writeHead(204).end()
+  }
+  json(res, 404, { error: 'Not found' })
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((e) => { if (!res.headersSent) json(res, 400, { error: String(e?.message ?? e) }) })
+})
+server.listen(PORT, '127.0.0.1', () => console.log(`[dev-server] http://127.0.0.1:${PORT}  data: ${DATA_DIR}`))
+process.on('SIGINT', () => { runner.killAll(); process.exit(0) })
+process.on('SIGTERM', () => { runner.killAll(); process.exit(0) })

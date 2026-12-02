@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { taskTypeById } from '../model/taskTypes'
+import type { Project, Task } from '../model/types'
+import { displayFor } from '../model/display'
+import TranscriptItem from './transcript/TranscriptItem.vue'
+
+const props = defineProps<{ project: Project; task: Task }>()
+const emit = defineEmits<{ send: [] }>()
+const draft = defineModel<string>('draft', { required: true })
+
+const showHidden = ref(false)
+const hiddenCount = computed(() => props.task.messages.filter((m) => displayFor(m) === 'hidden').length)
+const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task.checkout.path : undefined))
+
+const transcript = ref<HTMLElement>()
+const box = ref<HTMLTextAreaElement>()
+
+const canSend = () => props.task.checkout?.state === 'ready' && props.task.status !== 'running' && !!draft.value.trim()
+
+function submit() { if (canSend()) emit('send') }
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
+}
+
+// Keep the newest output in view.
+watch(() => props.task.messages.length, async () => {
+  await nextTick()
+  transcript.value?.scrollTo({ top: transcript.value.scrollHeight })
+})
+
+// Focus the prompt box (cursor after any prefilled text) when switching to this task.
+watch(() => props.task.id, async () => {
+  await nextTick()
+  box.value?.focus()
+  box.value?.setSelectionRange(draft.value.length, draft.value.length)
+}, { immediate: true })
+</script>
+
+<template>
+  <div class="chat">
+    <header>
+      <h2>{{ project.name }} / {{ task.name }}</h2>
+      <div class="meta">
+        {{ taskTypeById(task.type!).label }} ·
+        <template v-if="task.checkout?.state === 'ready'"><code>{{ task.checkout.path }}</code></template>
+        <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
+        <template v-else-if="task.checkout?.state === 'error'">clone failed</template>
+        <template v-else>no checkout</template>
+        <label v-if="hiddenCount" class="toggle"><input v-model="showHidden" type="checkbox" /> show {{ hiddenCount }} hidden</label>
+      </div>
+    </header>
+
+    <div ref="transcript" class="transcript">
+      <p v-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
+      <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
+        <div class="hint">Preparing a checkout — you can edit your prompt now, and Send unlocks when it's done.</div>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="task.checkout.percent"
+             :aria-label="`Estimated clone progress ${task.checkout.percent}%`">
+          <div class="fill" :style="{ width: task.checkout.percent + '%' }" />
+          <span>~{{ task.checkout.percent }}%</span>
+        </div>
+        <pre class="log">{{ task.checkout.log.join('\n') }}</pre>
+      </div>
+      <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>
+      <TranscriptItem v-for="(m, i) in task.messages" :key="i" :item="m" :show-hidden="showHidden" :root="root" />
+      <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…</div>
+    </div>
+
+    <form class="input" @submit.prevent="submit">
+      <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey"
+        :placeholder="task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
+      <button type="submit" :disabled="!canSend()">Send</button>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.chat { display: flex; flex-direction: column; height: 100%; }
+header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+h2 { margin: 0; font-size: 14px; }
+.meta { color: var(--fg-dim); font-size: 12px; margin-top: 2px; }
+code { font-size: 11px; }
+.transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.toggle { margin-left: 12px; cursor: pointer; }
+.msg.error { color: var(--c-error); }
+.clone { display: flex; flex-direction: column; gap: 8px; }
+.bar { position: relative; height: 18px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-hover); overflow: hidden; }
+.fill { height: 100%; background: var(--c-running); opacity: .35; transition: width .25s ease-out; }
+.bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-variant-numeric: tabular-nums; }
+.log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hint { color: var(--fg-dim); margin: 0; }
+.input { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
+textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
+button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: #fff; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+</style>

@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import ChatView from './components/ChatView.vue'
+import NewProjectDialog from './components/NewProjectDialog.vue'
+import SplitPane from './components/SplitPane.vue'
+import TaskList from './components/TaskList.vue'
+import TaskTypePicker from './components/TaskTypePicker.vue'
+import { addProject, addTask, chooseType, projects, selected, selectedId, sendPrompt } from './model/store'
+
+const showNewProject = ref(false)
+
+function onCreateProject(gitUrl: string) {
+  addProject(gitUrl)
+  showNewProject.value = false
+}
+</script>
+
+<template>
+  <SplitPane>
+    <template #left>
+      <div class="toolbar">
+        <button @click="showNewProject = true">+ New project</button>
+      </div>
+      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" />
+    </template>
+    <template #right>
+      <template v-if="selected">
+        <ChatView
+          v-if="selected.task.type"
+          :project="selected.project"
+          :task="selected.task"
+          v-model:draft="selected.task.draft"
+          @send="sendPrompt(selected.task)"
+        />
+        <div v-else class="detail">
+          <h2>{{ selected.project.name }} / {{ selected.task.name }}</h2>
+          <p class="empty">{{ selected.project.gitUrl }}</p>
+          <TaskTypePicker @pick="chooseType(selected.task, $event)" />
+        </div>
+      </template>
+      <div v-else class="detail"><p class="empty">Select a task</p></div>
+    </template>
+  </SplitPane>
+  <NewProjectDialog
+    :open="showNewProject"
+    :existing-urls="projects.map((p) => p.gitUrl)"
+    @create="onCreateProject"
+    @cancel="showNewProject = false"
+  />
+</template>
+
+<style>
+:root {
+  --bg: #fff; --fg: #1f2328; --fg-dim: #656d76; --border: #d0d7de;
+  --bg-hover: #f3f4f6; --bg-selected: #dbeafe;
+  --c-idle: #8c959f; --c-running: #0969da; --c-await: #bf8700; --c-error: #cf222e; --c-done: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --border: #30363d;
+    --bg-hover: #161b22; --bg-selected: #1f3a5f;
+    --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-error: #f85149; --c-done: #3fb950;
+  }
+}
+html, body, #app { height: 100%; margin: 0; }
+body { font: 13px system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
+.toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
+.toolbar button:hover { border-color: var(--c-running); }
+.detail { padding: 16px 20px; }
+.empty { color: var(--fg-dim); }
+</style>

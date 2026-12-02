@@ -1,0 +1,141 @@
+import { computed, ref, watch } from 'vue'
+import { platform } from '../platform'
+import { projectNameFromUrl } from './git'
+import { applyAgentEvent, fail } from './events'
+import { deserialize, serialize } from './persist'
+import { taskTypeById, type TaskTypeId } from './taskTypes'
+import type { Project, Task } from './types'
+
+export const projects = ref<Project[]>([])
+export const selectedId = ref<string>()
+
+export const selected = computed(() => {
+  for (const project of projects.value) {
+    const task = project.tasks.find((t) => t.id === selectedId.value)
+    if (task) return { project, task }
+  }
+})
+
+/** RFC 4122 v4 UUID (works in any context, unlike crypto.randomUUID which needs a secure one). */
+function uuid(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
+const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+
+function findTask(taskId: string): Task | undefined {
+  for (const p of projects.value) {
+    const t = p.tasks.find((t) => t.id === taskId)
+    if (t) return t
+  }
+}
+
+export function addProject(gitUrl: string) {
+  projects.value.push({ id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, tasks: [] })
+}
+
+/** Creates a task and immediately starts cloning the project into a fresh checkout. */
+export function addTask(projectId: string) {
+  const project = projects.value.find((p) => p.id === projectId)
+  if (!project) return
+  project.tasks.push({
+    id: newId('task'),
+    name: `Task ${project.tasks.length + 1}`,
+    status: 'running',
+    checkout: { state: 'cloning', log: [`Cloning ${project.gitUrl}`], percent: 0 },
+    sessionId: uuid(),
+    sessionStarted: false,
+    messages: [],
+    draft: '',
+  })
+  const task = project.tasks[project.tasks.length - 1] // reactive proxy
+  selectedId.value = task.id
+
+  platform.cloneRepo(task.id, project.gitUrl).then(
+    (path) => {
+      task.checkout = { state: 'ready', path }
+      task.status = 'idle'
+    },
+    (e) => {
+      task.checkout = { state: 'error', error: String(e?.message ?? e) }
+      task.status = 'error'
+    },
+  )
+}
+
+export function chooseType(task: Task, type: TaskTypeId) {
+  task.type = type
+  task.draft = taskTypeById(type).promptPrefix
+}
+
+export function sendPrompt(task: Task) {
+  const text = task.draft.trim()
+  if (!text || task.status === 'running' || task.checkout?.state !== 'ready') return
+  task.messages.push({ kind: 'user', text })
+  task.draft = ''
+  task.status = 'running'
+  platform
+    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text })
+    .catch((e) => fail(task, String(e?.message ?? e)))
+}
+
+function handleAgentEvent(taskId: string, ev: unknown) {
+  const task = findTask(taskId)
+  if (task) applyAgentEvent(task, ev)
+}
+
+// Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer
+// dominates. These ranges are a rough guess, so the result is only an estimate.
+const PHASE_RANGES: Record<string, [number, number]> = {
+  'Counting objects': [0, 4],
+  'Compressing objects': [4, 10],
+  'Receiving objects': [10, 70],
+  'Resolving deltas': [70, 85],
+  'Updating files': [85, 100],
+}
+const PHASE_LINE = /^(?:remote: )?(Counting objects|Compressing objects|Receiving objects|Resolving deltas|Updating files):\s+(\d+)%/
+
+function estimatePercent(line: string): number | undefined {
+  const m = PHASE_LINE.exec(line)
+  if (!m) return undefined
+  const [lo, hi] = PHASE_RANGES[m[1]]
+  return lo + ((hi - lo) * Number(m[2])) / 100
+}
+
+/** Appends a git progress line, replacing the previous one if it's the same phase (e.g. "Receiving objects"). */
+function handleCloneProgress(taskId: string, line: string) {
+  const task = findTask(taskId)
+  if (task?.checkout?.state !== 'cloning') return
+  const est = estimatePercent(line)
+  if (est !== undefined) task.checkout.percent = Math.max(task.checkout.percent, Math.round(est)) // never go backwards
+  const log = task.checkout.log
+  const phase = (l: string) => l.replace(/\s*\d+%.*$/, '') // "Receiving objects:  45% (…)" -> "Receiving objects:"
+  if (log.length > 1 && phase(log[log.length - 1]) === phase(line)) log[log.length - 1] = line
+  else log.push(line)
+}
+
+platform.onCloneProgress(handleCloneProgress)
+platform.onAgentEvent(handleAgentEvent)
+
+// ---- Persistence ----
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+function saveNow() {
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+  void platform.saveState(serialize(projects.value, selectedId.value))
+}
+
+/** Loads saved state, then starts auto-saving. Must finish before the UI mounts. */
+export async function init() {
+  const saved = deserialize(await platform.loadState().catch(() => null))
+  projects.value = saved.projects
+  selectedId.value = saved.selectedId
+  // Only start watching after loading, so an empty initial state can never overwrite the saved one.
+  watch([projects, selectedId], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
+  window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
+}

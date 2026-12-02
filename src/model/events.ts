@@ -1,0 +1,93 @@
+import type { ChatMessage, Task } from './types'
+
+const MAX_OUTPUT = 20000
+
+const clip = (s: string) => (s.length > MAX_OUTPUT ? `${s.slice(0, MAX_OUTPUT)}\n… (${s.length - MAX_OUTPUT} more characters)` : s)
+
+/** Short one-line description of a tool's input, e.g. the command or file path. */
+export function summarizeInput(input: Record<string, unknown> | undefined): string {
+  const v = input?.command ?? input?.file_path ?? input?.pattern ?? input?.path ?? input?.url ?? input?.query ?? input?.detail ?? ''
+  return String(v)
+}
+
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) return content.map((b) => (b?.type === 'text' ? b.text : '')).filter(Boolean).join('\n')
+  return ''
+}
+
+/** Flattens an Edit result's structuredPatch hunks into diff lines. */
+function flattenPatch(result: any): string[] | undefined {
+  const hunks = result?.structuredPatch
+  if (!Array.isArray(hunks) || !hunks.length) return undefined
+  const out: string[] = []
+  for (const h of hunks) {
+    out.push(`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`)
+    out.push(...(h.lines ?? []))
+  }
+  return out
+}
+
+export function fail(task: Task, text: string) {
+  task.messages.push({ kind: 'error', text })
+  task.status = 'error'
+}
+
+/**
+ * Translates one raw Claude `stream-json` event (or our synthetic `process_exit`) into typed
+ * transcript items and task status changes. Pure apart from mutating `task`.
+ */
+export function applyAgentEvent(task: Task, ev: any) {
+  if (!ev) return
+  if (ev.type !== 'process_exit') task.sessionStarted = true // the CLI has created the session
+  const parentId: string | undefined = ev.parent_tool_use_id ?? undefined
+
+  switch (ev.type) {
+    case 'system': {
+      if (ev.subtype !== 'init') break
+      // Every prompt starts a new process and re-announces the session; only note it when it changes.
+      const last = [...task.messages].reverse().find((m) => m.kind === 'session')
+      if (!last || (last.kind === 'session' && last.model !== ev.model)) {
+        task.messages.push({ kind: 'session', model: String(ev.model ?? ''), toolCount: ev.tools?.length ?? 0, cwd: String(ev.cwd ?? '') })
+      }
+      break
+    }
+    case 'assistant':
+      for (const block of ev.message?.content ?? []) {
+        if (block.type === 'text' && block.text?.trim()) task.messages.push({ kind: 'assistant', text: block.text })
+        else if (block.type === 'thinking' && block.thinking?.trim()) task.messages.push({ kind: 'thinking', text: block.thinking })
+        else if (block.type === 'tool_use') {
+          task.messages.push({ kind: 'tool', id: block.id, name: block.name, input: block.input ?? {}, status: 'running', parentId })
+        }
+      }
+      break
+    case 'user': {
+      const blocks = (Array.isArray(ev.message?.content) ? ev.message.content : []).filter((b: any) => b.type === 'tool_result')
+      for (const b of blocks) {
+        const tool = [...task.messages].reverse().find((m): m is Extract<ChatMessage, { kind: 'tool' }> => m.kind === 'tool' && m.id === b.tool_use_id)
+        if (!tool) continue
+        tool.status = b.is_error ? 'error' : 'ok'
+        tool.output = clip(resultText(b.content))
+        // The structured result belongs to a single tool call; only trust it when unambiguous.
+        if (blocks.length === 1) tool.patch = flattenPatch(ev.tool_use_result)
+      }
+      break
+    }
+    case 'result':
+      task.messages.push({
+        kind: 'summary',
+        ok: !ev.is_error,
+        durationMs: ev.duration_ms ?? 0,
+        costUsd: ev.total_cost_usd ?? 0,
+        turns: ev.num_turns ?? 0,
+        denials: (ev.permission_denials ?? []).map((d: any) => ({ tool: String(d.tool_name), detail: summarizeInput(d.tool_input) })),
+      })
+      if (ev.is_error) fail(task, String(ev.result ?? 'The agent reported an error'))
+      else task.status = 'awaiting-input' // the agent's turn is over; it's waiting for us
+      break
+    case 'process_exit':
+      // Exit without a `result` event means the run died abnormally.
+      if (task.status === 'running') fail(task, ev.stderr?.trim() || `Agent exited unexpectedly (code ${ev.code})`)
+      break
+  }
+}

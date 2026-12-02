@@ -1,0 +1,81 @@
+import type { Platform } from './types'
+
+/**
+ * Browser platform. If the local dev backend (server/dev-server.ts, via the Vite /api proxy) is
+ * reachable it runs agents through it; otherwise it falls back to localStorage with agents disabled.
+ */
+const STATE_KEY = 'future-ide:state'
+const HEADERS = { 'x-future-ide': '1' }
+
+const backend: Promise<boolean> = fetch('/api/info', { headers: HEADERS })
+  .then((r) => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
+  .catch(() => false)
+
+async function api<T = void>(method: string, path: string, body?: string): Promise<T> {
+  const res = await fetch(path, { method, headers: { ...HEADERS, 'content-type': 'application/json' }, body })
+  if (!res.ok) {
+    const msg = await res.json().then((j) => j.error, () => undefined)
+    throw new Error(msg ?? `Request failed (${res.status})`)
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+const needBackend = async () => {
+  if (!(await backend)) throw new Error('Running agents needs the desktop app (Electron) or the dev server (npm run dev).')
+}
+
+type Listener<A extends unknown[]> = (...a: A) => void
+const agentListeners = new Set<Listener<[string, unknown]>>()
+const progressListeners = new Set<Listener<[string, string]>>()
+let events: EventSource | undefined
+
+/** One shared SSE stream (auto-reconnects) fans out to all subscribers. */
+function ensureEvents() {
+  if (events) return
+  backend.then((ok) => {
+    if (!ok || events) return
+    events = new EventSource('/api/events')
+    events.onmessage = (m) => {
+      const msg = JSON.parse(m.data)
+      if (msg.kind === 'agent') agentListeners.forEach((l) => l(msg.taskId, msg.event))
+      else if (msg.kind === 'progress') progressListeners.forEach((l) => l(msg.taskId, msg.line))
+    }
+  })
+}
+
+export const webPlatform: Platform = {
+  async getAppInfo() {
+    if (await backend) {
+      const i = await api<{ version: string; details: string }>('GET', '/api/info')
+      return { runtime: 'web', version: i.version, details: i.details }
+    }
+    return { runtime: 'web', version: '0.1.0', details: navigator.userAgent }
+  },
+  async cloneRepo(taskId, gitUrl) {
+    await needBackend()
+    return (await api<{ path: string }>('POST', '/api/clone', JSON.stringify({ taskId, gitUrl }))).path
+  },
+  async sendPrompt(req) {
+    await needBackend()
+    await api('POST', '/api/send', JSON.stringify(req))
+  },
+  async loadState() {
+    if (!(await backend)) return localStorage.getItem(STATE_KEY)
+    const res = await fetch('/api/state', { headers: HEADERS })
+    return res.status === 204 ? null : res.text()
+  },
+  async saveState(json) {
+    if (!(await backend)) return localStorage.setItem(STATE_KEY, json)
+    await api('PUT', '/api/state', json)
+  },
+  onCloneProgress(cb) {
+    progressListeners.add(cb)
+    ensureEvents()
+    return () => progressListeners.delete(cb)
+  },
+  onAgentEvent(cb) {
+    agentListeners.add(cb)
+    ensureEvents()
+    return () => agentListeners.delete(cb)
+  },
+}

@@ -1,0 +1,58 @@
+import type { TaskTypeId } from './taskTypes'
+
+export type TaskStatus = 'idle' | 'running' | 'awaiting-input' | 'error' | 'done'
+
+/** One entry in a task's transcript. `kind` decides how it is rendered (see display.ts). */
+export type ChatMessage =
+  | { kind: 'user'; text: string }
+  | { kind: 'assistant'; text: string }
+  | { kind: 'thinking'; text: string }
+  | {
+      kind: 'tool'
+      /** tool_use id, used to attach the result when it arrives */
+      id: string
+      name: string
+      input: Record<string, unknown>
+      status: 'running' | 'ok' | 'error'
+      /** Text the tool returned (truncated). */
+      output?: string
+      /** Unified-diff lines, for edits. */
+      patch?: string[]
+      /** Set when issued by a sub-agent rather than the main agent. */
+      parentId?: string
+    }
+  | { kind: 'session'; model: string; toolCount: number; cwd: string }
+  | { kind: 'summary'; ok: boolean; durationMs: number; costUsd: number; turns: number; denials: { tool: string; detail: string }[] }
+  | { kind: 'error'; text: string }
+
+export type MessageKind = ChatMessage['kind']
+
+export type Checkout =
+  | { state: 'cloning'; log: string[]; /** Estimated overall progress, 0-100. */ percent: number }
+  | { state: 'ready'; path: string }
+  | { state: 'error'; error: string }
+
+export interface Task {
+  id: string
+  name: string
+  status: TaskStatus
+  /** Unset until the user picks a type for a newly created task. */
+  type?: TaskTypeId
+  /** Absent for mock tasks that have no checkout. */
+  checkout?: Checkout
+  /** Claude session id (a UUID) for this task's conversation. */
+  sessionId: string
+  /** True once the session exists on disk, so later prompts must `--resume` it. */
+  sessionStarted: boolean
+  messages: ChatMessage[]
+  /** Unsent text in the prompt box. */
+  draft: string
+}
+
+export interface Project {
+  id: string
+  name: string
+  /** Remote Git URL; tasks run in a checkout of this repository. */
+  gitUrl: string
+  tasks: Task[]
+}

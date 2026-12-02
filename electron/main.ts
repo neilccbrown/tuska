@@ -1,0 +1,87 @@
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import path from 'node:path'
+import { AgentRunner, cloneRepo, validateSend } from './agent'
+import { loadState, saveState } from './state'
+
+// Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
+//   macOS: ~/Library/Application Support/future-ide/checkouts
+const stateFile = () => path.join(app.getPath('userData'), 'state.json')
+const checkoutsRoot = () => path.join(app.getPath('userData'), 'checkouts')
+
+const runner = new AgentRunner((taskId, event) => {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('agent:event', { taskId, event })
+})
+
+const devServerUrl = process.env.VITE_DEV_SERVER_URL
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  // Links in rendered content open in the system browser; the app window never navigates away.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault()
+  })
+
+  // Developer tools (the browser-style HTML inspector). Always reachable with F12 or
+  // Cmd/Ctrl+Shift+I, even in a packaged build with no menu. Set FUTURE_IDE_DEVTOOLS=1 to open at launch.
+  win.webContents.on('before-input-event', (event, input) => {
+    const toggle = input.key === 'F12' || (input.key.toLowerCase() === 'i' && input.shift && (input.meta || input.control))
+    if (input.type === 'keyDown' && toggle) {
+      win.webContents.toggleDevTools()
+      event.preventDefault()
+    }
+  })
+  if (process.env.FUTURE_IDE_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' })
+
+  if (devServerUrl) win.loadURL(devServerUrl)
+  else win.loadFile(path.join(__dirname, '../dist/index.html'))
+}
+
+// Native capabilities are exposed to the renderer only via these handlers.
+ipcMain.handle('app:info', () => ({
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  platform: process.platform,
+  checkoutsRoot: checkoutsRoot(),
+}))
+
+ipcMain.handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
+  const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line })
+  })
+  return dest
+})
+
+ipcMain.handle('agent:send', (_e, req: Record<string, unknown>) => {
+  const v = validateSend(checkoutsRoot(), req)
+  runner.send(v.taskId, v.req)
+})
+
+ipcMain.handle('state:load', () => loadState(stateFile()))
+ipcMain.handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
+
+app.on('before-quit', () => runner.killAll())
+
+app.whenReady().then(() => {
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

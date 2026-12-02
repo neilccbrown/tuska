@@ -1,0 +1,24 @@
+<script setup lang="ts">
+import { taskTypes, type TaskTypeId } from '../model/taskTypes'
+const emit = defineEmits<{ pick: [type: TaskTypeId] }>()
+</script>
+
+<template>
+  <div class="picker">
+    <h3>What kind of task is this?</h3>
+    <div class="types">
+      <button v-for="t in taskTypes" :key="t.id" @click="emit('pick', t.id)">
+        <strong>{{ t.label }}</strong>
+        <span>{{ t.description }}</span>
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.types { display: flex; flex-wrap: wrap; gap: 10px; }
+button { font: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 200px; padding: 12px 14px; text-align: left; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
+button:hover, button:focus-visible { border-color: var(--c-running); outline: none; }
+span { color: var(--fg-dim); font-size: 12px; }
+</style>
