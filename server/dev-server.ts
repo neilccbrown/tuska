@@ -9,6 +9,7 @@
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
+ *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
@@ -18,11 +19,13 @@
  * Origins, and requires a custom header (which cross-origin pages can't send without a CORS preflight).
  */
 import http from 'node:http'
+import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { AgentRunner, cloneRepo, getRepoState, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getRepoStats } from '../electron/github'
+import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
 
 const PORT = Number(process.env.FUTURE_IDE_SERVER_PORT ?? 8787)
@@ -42,7 +45,7 @@ function broadcast(msg: object) {
 }
 const emitAgentEvent = (taskId: string, event: unknown) => broadcast({ kind: 'agent', taskId, event })
 const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
-const runner = new AgentRunner(emitAgentEvent, broker)
+const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
 await broker.start()
 
 function readBody(req: http.IncomingMessage): Promise<string> {
@@ -99,6 +102,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     runner.send(v.taskId, v.req)
     return void res.writeHead(204).end()
   }
+  if (req.method === 'POST' && url.pathname === '/api/setup') {
+    const { taskId, cwd, takenPorts } = JSON.parse(await readBody(req))
+    const dir = validateCheckout(CHECKOUTS, cwd)
+    const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
+    return json(res, 200, await setupCheckout(dir, { takenPorts: taken, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
+  }
   if (req.method === 'POST' && url.pathname === '/api/approve') {
     const { id, allow, remember, message } = JSON.parse(await readBody(req))
     const d: Decision = allow ? { allow: true, remember: !!remember } : { allow: false, message: typeof message === 'string' ? message : undefined }
@@ -120,5 +129,5 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => { if (!res.headersSent) json(res, 400, { error: String(e?.message ?? e) }) })
 })
 server.listen(PORT, '127.0.0.1', () => console.log(`[dev-server] http://127.0.0.1:${PORT}  data: ${DATA_DIR}`))
-process.on('SIGINT', () => { runner.killAll(); broker.stop(); process.exit(0) })
-process.on('SIGTERM', () => { runner.killAll(); broker.stop(); process.exit(0) })
+process.on('SIGINT', () => { runner.killAll(); killSetups(); broker.stop(); process.exit(0) })
+process.on('SIGTERM', () => { runner.killAll(); killSetups(); broker.stop(); process.exit(0) })

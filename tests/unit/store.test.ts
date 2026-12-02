@@ -10,6 +10,10 @@ let checks = 0
 let sent: any[] = []
 let answers: any[] = []
 let answerFails = false
+let cloneImpl: (taskId: string) => Promise<string>
+let setupImpl: (taskId: string, cwd: string, taken: number[]) => Promise<any>
+let setupCalls: { taskId: string; cwd: string; taken: number[] }[] = []
+let progressCb: ((msg: { taskId: string; line: string }) => void) | undefined
 /** The bridge delivers agent events as { taskId, event } messages. */
 let agentCb: ((msg: { taskId: string; event: unknown }) => void) | undefined
 let visibilityHandler: (() => void) | undefined
@@ -25,9 +29,11 @@ async function loadStore() {
       electronAPI: {
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
+        cloneRepo: (id: string) => cloneImpl(id),
+        setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
         sendPrompt: async (r: any) => { sent.push(r) },
         respondApproval: async (id: string, d: any) => { answers.push([id, d]); if (answerFails) throw new Error('no longer pending') },
-        loadState: async () => null, saveState: async () => {}, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: () => () => {},
+        loadState: async () => null, saveState: async () => {}, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: (cb: any) => { progressCb = cb; return () => {} },
       },
     })
     storePromise = import('../../src/model/store').then(async (store) => {
@@ -39,6 +45,9 @@ async function loadStore() {
   }
   const store = await storePromise
   doc.visibilityState = 'visible'
+  setupCalls = []
+  cloneImpl = async (id) => `/c/${id}`
+  setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
@@ -411,5 +420,123 @@ describe('usage meter and calibration', () => {
     const back = deserialize(serialize(S.projects.value, undefined, S.usage.value)).usage
     expect(back.fiveHour?.utilization).toBe(0.5)
     expect(back.calibration.points).toBeCloseTo(10)
+  })
+})
+
+describe('setting up a new checkout (install and dev-server port)', () => {
+  const ok = (over = {}) => ({ install: { command: 'npm ci', ok: true }, log: ['added 5 packages'], restored: [], hidden: [], ...over })
+  const web = (port: number) => ok({ webApp: { framework: 'Vite', scripts: ['dev'] }, devPort: port })
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+
+  async function withProjects(n = 1) {
+    const S = await loadStore()
+    S.projects.value = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, gitUrl: `u${i}`, tasks: [] }))
+    return S
+  }
+  const task = (S: Awaited<ReturnType<typeof loadStore>>, p = 0, i = 0) => S.projects.value[p].tasks[i]
+
+  it('goes clone, then set up, then ready, and only then lets the task be used', async () => {
+    const S = await withProjects()
+    let finish!: (r: any) => void
+    setupImpl = () => new Promise((r) => (finish = r))
+    S.addTask('p0')
+    expect(task(S).checkout?.state).toBe('cloning')
+    await flush()
+    expect(task(S).checkout).toMatchObject({ state: 'setup', path: expect.stringContaining('/c/') })
+    expect(task(S).status).toBe('running')
+    finish(ok()); await flush()
+    expect(task(S).checkout).toMatchObject({ state: 'ready' })
+    expect(task(S).status).toBe('idle')
+    expect(task(S).setup).toMatchObject({ command: 'npm ci', error: undefined, log: ['added 5 packages'] })
+  })
+
+  it('shows install output while setting up, keeping only the most recent lines', async () => {
+    const S = await withProjects()
+    setupImpl = () => new Promise(() => {}) // never finishes
+    S.addTask('p0'); await flush()
+    const id = task(S).id
+    for (let i = 1; i <= 250; i++) progressCb!({ taskId: id, line: `line ${i}` })
+    const log = (task(S).checkout as { log: string[] }).log
+    expect(log).toHaveLength(200)
+    expect(log[0]).toBe('line 51'); expect(log.at(-1)).toBe('line 250')
+  })
+
+  it('gives a web app its dev-server port and passes it with every prompt', async () => {
+    const S = await withProjects()
+    setupImpl = async () => web(5400)
+    S.addTask('p0'); await flush()
+    expect(task(S).devPort).toBe(5400)
+    expect(task(S).setup?.framework).toBe('Vite')
+    task(S).draft = 'start the server'; S.sendPrompt(task(S))
+    expect(sent.at(-1).devPort).toBe(5400)
+  })
+
+  it('sends no port for a project that is not a web app', async () => {
+    const S = await withProjects()
+    S.addTask('p0'); await flush()
+    expect(task(S).devPort).toBeUndefined()
+    task(S).draft = 'hi'; S.sendPrompt(task(S))
+    expect(sent.at(-1).devPort).toBeUndefined()
+  })
+
+  it('tells the backend every port already in use, across all projects and including archived tasks', async () => {
+    const S = await withProjects(2)
+    S.projects.value[0].tasks.push(ready('old', { devPort: 5400 }))
+    S.projects.value[0].tasks.push(ready('archived', { devPort: 5401, archived: true }))
+    S.projects.value[1].tasks.push(ready('other-project', { devPort: 5402 }))
+    setupImpl = async () => web(5403)
+    S.addTask('p1'); await flush()
+    expect(setupCalls[0].taken.sort()).toEqual([5400, 5401, 5402])
+    expect(S.projects.value[1].tasks.at(-1)!.devPort).toBe(5403)
+  })
+
+  it('keeps ports unique when several tasks are created at once', async () => {
+    const S = await withProjects(2)
+    let next = 5400
+    setupImpl = async (_id, _cwd, taken) => { await flush(); let p = next++; while (taken.includes(p)) p = next++; return web(p) }
+    S.addTask('p0'); S.addTask('p1'); S.addTask('p0'); await flush(); await flush()
+    const ports = S.projects.value.flatMap((p) => p.tasks.map((t) => t.devPort))
+    expect(new Set(ports).size).toBe(3)
+  })
+
+  it('lets the task be used even if the install failed, and says why', async () => {
+    const S = await withProjects()
+    setupImpl = async () => ok({ install: { command: 'npm ci', ok: false, error: 'npm ci failed (exit code 1)' }, log: ['npm error 404'] })
+    S.addTask('p0'); await flush()
+    expect(task(S).checkout?.state).toBe('ready')
+    expect(task(S).status).toBe('idle')
+    expect(task(S).setup).toMatchObject({ command: 'npm ci', error: 'npm ci failed (exit code 1)', log: ['npm error 404'] })
+  })
+
+  it('records when no port could be assigned', async () => {
+    const S = await withProjects()
+    setupImpl = async () => ok({ webApp: { framework: 'Vite', scripts: ['dev'] }, portError: 'No free dev-server port left' })
+    S.addTask('p0'); await flush()
+    expect(task(S).devPort).toBeUndefined()
+    expect(task(S).setup?.portError).toMatch(/No free/)
+  })
+
+  it('treats a setup call that itself fails as a failed setup, not a failed checkout', async () => {
+    const S = await withProjects()
+    setupImpl = async () => { throw new Error('backend unreachable') }
+    S.addTask('p0'); await flush()
+    expect(task(S).checkout?.state).toBe('ready')
+    expect(task(S).setup?.error).toBe('backend unreachable')
+  })
+
+  it('still reports a clone failure as a failed checkout, and never sets up', async () => {
+    const S = await withProjects()
+    cloneImpl = async () => { throw new Error('fatal: not found') }
+    S.addTask('p0'); await flush()
+    expect(task(S).checkout).toMatchObject({ state: 'error', error: 'fatal: not found' })
+    expect(setupCalls).toHaveLength(0)
+  })
+
+  it('keeps the send button locked while setting up', async () => {
+    const S = await withProjects()
+    setupImpl = () => new Promise(() => {})
+    S.addTask('p0'); await flush()
+    task(S).draft = 'too early'; S.sendPrompt(task(S))
+    expect(sent).toHaveLength(0)
   })
 })

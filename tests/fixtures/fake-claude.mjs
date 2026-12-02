@@ -12,6 +12,8 @@
  *   "push"       - commits a file and pushes it to a new branch on origin (like an agent pushing for CI)
  *   "commit"     - commits a file locally but does not push
  *   "[cost:0.5]"  - sets what the run costs (default 0.01), which also moves the account-wide 5-hour meter
+ *   "which port" - also reports the dev-server environment it was started with (PORT, whether the port guard is
+ *                  loaded, whether its system prompt mentions the port)
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
@@ -115,11 +117,14 @@ process.stdin.on('end', async () => {
 
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
 
+  const portReport = /which port/i.test(prompt)
+    ? `\n\nDev server: PORT=${process.env.PORT ?? 'unset'} FUTURE_IDE_PORT=${process.env.FUTURE_IDE_PORT ?? 'unset'} guard=${/port-guard\.cjs/.test(process.env.NODE_OPTIONS ?? '') ? 'loaded' : 'absent'} note=${/own dev-server port: \d+/.exec(flag('--append-system-prompt') ?? '')?.[0] ?? 'absent'}`
+    : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

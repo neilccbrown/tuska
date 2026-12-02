@@ -1,0 +1,63 @@
+import net from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+import { allocatePort, isPortFree, PORT_RANGE, releasePort } from '../../electron/ports'
+
+const listeners: net.Server[] = []
+const occupy = (port: number, host?: string) => new Promise<void>((resolve, reject) => {
+  const s = net.createServer(); s.once('error', reject); s.listen(port, host, () => { listeners.push(s); resolve() })
+})
+const allocated: number[] = []
+afterEach(async () => {
+  await Promise.all(listeners.splice(0).map((s) => new Promise((r) => s.close(r))))
+  allocated.splice(0).forEach(releasePort)
+})
+const alloc = async (taken: number[] = [], range?: [number, number]) => { const p = await allocatePort(taken, range); allocated.push(p); return p }
+
+describe('allocatePort', () => {
+  // A small private range keeps these tests away from ports other software on the machine might be using.
+  const R: [number, number] = [47300, 47320]
+
+  it('gives the lowest free port in the range', async () => {
+    expect(await alloc([], R)).toBe(R[0])
+  })
+  it('skips ports that tasks already have, including archived ones', async () => {
+    expect(await alloc([R[0], R[0] + 1], R)).toBe(R[0] + 2)
+  })
+  it('skips a port something on this machine is really using, whichever address it listens on', async () => {
+    await occupy(R[0], '127.0.0.1')   // where Vite listens
+    await occupy(R[0] + 1, '::1')     // where `localhost` can resolve
+    await occupy(R[0] + 2)            // every interface
+    expect(await alloc([], R)).toBe(R[0] + 3)
+  })
+  it('never gives the same port twice, even for simultaneous requests that have not saved yet', async () => {
+    const ports = await Promise.all(Array.from({ length: 8 }, () => alloc([], R)))
+    expect(new Set(ports).size).toBe(8)
+    expect(ports.sort()).toEqual(Array.from({ length: 8 }, (_, i) => R[0] + i))
+  })
+  it('stays collision-free across successive calls even if the caller forgets to pass earlier ports', async () => {
+    const a = await alloc([], R), b = await alloc([], R)
+    expect(b).not.toBe(a)
+  })
+  it('reuses a port once it is released', async () => {
+    const a = await alloc([], R); releasePort(a)
+    expect(await alloc([], R)).toBe(a)
+  })
+  it('fails clearly when the range is used up', async () => {
+    await expect(allocatePort([R[0], R[0] + 1], [R[0], R[0] + 1])).rejects.toThrow(/No free dev-server port left/)
+  })
+  it('recovers after a failed allocation (the queue does not jam)', async () => {
+    await expect(allocatePort([1, 2], [1, 2])).rejects.toThrow()
+    expect(await alloc([], R)).toBe(R[0])
+  })
+  it('keeps to a range away from the common defaults', () => {
+    for (const common of [3000, 4200, 5173, 8000, 8080, 8081]) expect(common < PORT_RANGE[0] || common > PORT_RANGE[1]).toBe(true)
+  })
+})
+
+describe('isPortFree', () => {
+  it('says yes for an unused port and no for a used one', async () => {
+    expect(await isPortFree(47330)).toBe(true)
+    await occupy(47330)
+    expect(await isPortFree(47330)).toBe(false)
+  })
+})

@@ -55,6 +55,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ path: string }>('POST', '/api/clone', JSON.stringify({ taskId, gitUrl }))).path
   },
+  async setupCheckout(taskId, cwd, takenPorts) {
+    await needBackend()
+    return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts }))
+  },
   async getRepoState(cwd) {
     await needBackend()
     return api('POST', '/api/repo-state', JSON.stringify({ cwd }))

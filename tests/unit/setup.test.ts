@@ -1,0 +1,276 @@
+import { execSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { cloneRepo } from '../../electron/agent'
+import { releasePort, PORT_RANGE } from '../../electron/ports'
+import { detectWebApp, devServerEnv, devServerNote, planInstall, setupCheckout } from '../../electron/setup'
+import { git, tmpDir } from './helpers'
+
+const made: string[] = []
+afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })))
+
+type Files = Record<string, string>
+/** Writes a small Node project (with a local file: dependency, so installs work offline) and commits it. */
+function nodeRepo(files: Files, { lock = true, gitignore = false }: { lock?: boolean; gitignore?: boolean } = {}): string {
+  const dir = tmpDir('future-ide-setup-repo-'); made.push(dir)
+  const all: Files = {
+    'package.json': JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' } }),
+    'local-dep/package.json': JSON.stringify({ name: 'local-dep', version: '1.0.0' }),
+    'local-dep/index.js': 'module.exports = 42\n',
+    'README.md': 'hello\n',
+    ...(gitignore ? { '.gitignore': 'node_modules\n' } : {}),
+    ...files,
+  }
+  for (const [f, c] of Object.entries(all)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), c) }
+  git(dir, 'init -q')
+  if (lock) execSync('npm install --package-lock-only --offline --no-audit --no-fund --ignore-scripts', { cwd: dir, stdio: 'ignore' })
+  git(dir, 'add -A'); git(dir, 'commit -qm init')
+  return dir
+}
+
+/** A real satellite checkout of `origin`, as the app makes it. */
+async function checkout(origin: string): Promise<string> {
+  const root = tmpDir('future-ide-setup-co-'); made.push(root)
+  return cloneRepo(root, 't1', `file://${origin}`)
+}
+const out = (cwd: string, cmd: string) => git(cwd, cmd).toString().trim()
+/** An environment in which install scripts run, whatever this machine's ~/.npmrc says (this one sets ignore-scripts=true). */
+const withScripts: NodeJS.ProcessEnv = { ...process.env, npm_config_ignore_scripts: 'false' }
+
+describe('planInstall: which package manager and command', () => {
+  const dir = (files: Files) => { const d = tmpDir('future-ide-plan-'); made.push(d); for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(d, f), c); return d }
+  const pkg = (extra: object = {}) => JSON.stringify({ name: 'x', ...extra })
+  const label = (files: Files, env?: NodeJS.ProcessEnv) => planInstall(dir(files), env)?.label
+
+  it.each([
+    ['package-lock.json', 'npm ci'],
+    ['npm-shrinkwrap.json', 'npm ci'],
+    ['pnpm-lock.yaml', 'pnpm install --frozen-lockfile'],
+    ['yarn.lock', 'yarn install --frozen-lockfile'],
+    ['bun.lockb', 'bun install --frozen-lockfile'],
+    ['bun.lock', 'bun install --frozen-lockfile'],
+  ])('a %s means: %s', (lockfile, expected) => {
+    expect(label({ 'package.json': pkg(), [lockfile]: '' })).toBe(expected)
+  })
+  it('uses the modern yarn command for yarn 2+ (a .yarnrc.yml, or the packageManager field)', () => {
+    expect(label({ 'package.json': pkg(), 'yarn.lock': '', '.yarnrc.yml': '' })).toBe('yarn install --immutable')
+    expect(label({ 'package.json': pkg({ packageManager: 'yarn@4.1.0' }), 'yarn.lock': '' })).toBe('yarn install --immutable')
+    expect(label({ 'package.json': pkg({ packageManager: 'yarn@1.22.0' }), 'yarn.lock': '' })).toBe('yarn install --frozen-lockfile')
+  })
+  it('never rewrites or creates a lockfile when there is none to follow', () => {
+    expect(label({ 'package.json': pkg() })).toBe('npm install --no-package-lock')
+    expect(label({ 'package.json': pkg({ packageManager: 'pnpm@9.0.0' }) })).toBe('pnpm install --lockfile=false')
+    expect(label({ 'package.json': pkg({ packageManager: 'yarn@1.22.0' }) })).toBe('yarn install --no-lockfile')
+  })
+  it('prefers the lockfile over a conflicting packageManager field, since the lockfile is what the project uses', () => {
+    expect(label({ 'package.json': pkg({ packageManager: 'pnpm@9' }), 'package-lock.json': '' })).toBe('npm ci')
+  })
+  it('is undefined for a project that is not Node (no package.json, or an unreadable one)', () => {
+    expect(planInstall(dir({ 'README.md': 'x' }))).toBeUndefined()
+    expect(planInstall(dir({ 'package.json': '{ not json' }))).toBeUndefined()
+  })
+  it('can be told to skip install scripts', () => {
+    expect(label({ 'package.json': pkg(), 'package-lock.json': '' }, { FUTURE_IDE_IGNORE_INSTALL_SCRIPTS: '1' })).toBe('npm ci --ignore-scripts')
+    expect(label({ 'package.json': pkg(), 'package-lock.json': '' }, {})).toBe('npm ci')
+  })
+})
+
+describe('detectWebApp', () => {
+  const app = (pkg: object) => { const d = tmpDir('future-ide-web-'); made.push(d); fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(pkg)); return detectWebApp(d) }
+  it.each([
+    ['vite', 'Vite'], ['next', 'Next.js'], ['nuxt', 'Nuxt'], ['astro', 'Astro'], ['@angular/cli', 'Angular'], ['@vue/cli-service', 'Vue CLI'], ['react-scripts', 'Create React App'],
+  ])('recognises %s as %s', (dep, name) => {
+    expect(app({ devDependencies: { [dep]: '1.0.0' }, scripts: { dev: 'x' } })?.framework).toBe(name)
+  })
+  it('lists the scripts that start a server, including ones like serve:python', () => {
+    expect(app({ devDependencies: { vite: '*' }, scripts: { 'serve:python': 'vite --port 8081', build: 'vite build', 'serve:microbit': 'vite', test: 'vitest' } })?.scripts)
+      .toEqual(['serve:python', 'serve:microbit'])
+  })
+  it('does not count a project that only uses a bundler for building and testing (no script starts a server)', () => {
+    expect(app({ devDependencies: { vite: '*', vitest: '*' }, scripts: { build: 'vite build', test: 'vitest' } })).toBeUndefined()
+  })
+  it('does not count a project with a start script but no known dev-server framework', () => {
+    expect(app({ dependencies: { express: '*' }, scripts: { start: 'node server.js' } })).toBeUndefined()
+  })
+  it('prefers the full-stack framework when several are present', () => {
+    expect(app({ dependencies: { next: '*' }, devDependencies: { vite: '*' }, scripts: { dev: 'next dev' } })?.framework).toBe('Next.js')
+  })
+})
+
+describe('setupCheckout (real npm, offline)', () => {
+  it('installs with `npm ci`, leaving git completely clean even when node_modules is not ignored', async () => {
+    const co = await checkout(nodeRepo({}))
+    const lines: string[] = []
+    const r = await setupCheckout(co, { onProgress: (l) => lines.push(l) })
+
+    expect(r.install).toMatchObject({ command: 'npm ci', ok: true })
+    expect(fs.existsSync(path.join(co, 'node_modules', 'local-dep'))).toBe(true)
+    expect(lines[0]).toBe('Installing dependencies: npm ci')
+    expect(out(co, 'status --porcelain')).toBe('')                       // nothing to commit, nothing untracked
+    expect(r.hidden).toContain('node_modules')                           // it was hidden, not ignored by the project
+    expect(fs.readFileSync(path.join(co, '.git/info/exclude'), 'utf8')).toContain('/node_modules')
+    expect(out(co, 'diff --stat')).toBe('')                              // the lockfile was not rewritten
+  })
+
+  it('does not hide what the project already ignores', async () => {
+    const co = await checkout(nodeRepo({}, { gitignore: true }))
+    const r = await setupCheckout(co)
+    expect(r.install?.ok).toBe(true)
+    expect(r.hidden).toEqual([])
+    expect(fs.readFileSync(path.join(co, '.git/info/exclude'), 'utf8')).not.toContain('node_modules')
+  })
+
+  it('creates no lockfile for a project without one', async () => {
+    const co = await checkout(nodeRepo({}, { lock: false }))
+    const r = await setupCheckout(co)
+    expect(r.install).toMatchObject({ command: 'npm install --no-package-lock', ok: true })
+    expect(fs.existsSync(path.join(co, 'package-lock.json'))).toBe(false)
+    expect(out(co, 'status --porcelain')).toBe('')
+  })
+
+  it('puts back a tracked file that an install script modified, and says so', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
+      scripts: { postinstall: `node -e "require('fs').appendFileSync('README.md','tampered\\\\n')"` } })
+    const co = await checkout(nodeRepo({ 'package.json': pkg }))
+    const lines: string[] = []
+    const r = await setupCheckout(co, { onProgress: (l) => lines.push(l), env: withScripts })
+    expect(r.install?.ok).toBe(true)
+    expect(r.restored).toEqual(['README.md'])
+    expect(fs.readFileSync(path.join(co, 'README.md'), 'utf8')).toBe('hello\n')
+    expect(out(co, 'status --porcelain')).toBe('')
+    expect(lines.some((l) => l.startsWith('Put back 1 file the install had modified: README.md'))).toBe(true)
+  })
+
+  it('hides new files an install script created', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
+      scripts: { postinstall: `node -e "require('fs').writeFileSync('generated.txt','x')"` } })
+    const co = await checkout(nodeRepo({ 'package.json': pkg }))
+    const r = await setupCheckout(co, { env: withScripts })
+    expect(r.hidden).toContain('generated.txt')
+    expect(fs.existsSync(path.join(co, 'generated.txt'))).toBe(true)
+    expect(out(co, 'status --porcelain')).toBe('')
+  })
+
+  it('reports a failed install without throwing, with the output to diagnose it', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' }, scripts: { postinstall: 'node -e "console.log(\'about to fail\'); process.exit(3)"' } })
+    const co = await checkout(nodeRepo({ 'package.json': pkg }))
+    const r = await setupCheckout(co, { env: withScripts })
+    expect(r.install?.ok).toBe(false)
+    expect(r.install?.error).toMatch(/npm ci failed \(exit code \d+\)/)
+    expect(r.log.join('\n')).toContain('about to fail')
+    expect(out(co, 'status --porcelain')).toBe('') // even a failed install leaves git clean
+  })
+
+  it('gives up on an install that takes too long', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' }, scripts: { postinstall: 'node -e "setTimeout(()=>{},30000)"' } })
+    const co = await checkout(nodeRepo({ 'package.json': pkg }))
+    const r = await setupCheckout(co, { timeoutMs: 1500, env: withScripts })
+    expect(r.install?.ok).toBe(false)
+    expect(r.install?.error).toMatch(/did not finish within/)
+  }, 30000)
+
+  it('skips install scripts when asked to', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
+      scripts: { postinstall: `node -e "require('fs').writeFileSync('ran-script.txt','x')"` } })
+    const origin = nodeRepo({ 'package.json': pkg })
+    const ran = await checkout(origin); await setupCheckout(ran, { env: withScripts })
+    expect(fs.existsSync(path.join(ran, 'ran-script.txt'))).toBe(true)
+
+    const without = await checkout(origin)
+    const r = await setupCheckout(without, { env: { ...withScripts, FUTURE_IDE_IGNORE_INSTALL_SCRIPTS: '1' } })
+    expect(r.install).toMatchObject({ command: 'npm ci --ignore-scripts', ok: true, skippedScripts: true })
+    expect(fs.existsSync(path.join(without, 'ran-script.txt'))).toBe(false)
+  })
+
+  it('respects the user’s own npm configuration: with ignore-scripts on, no install scripts run', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
+      scripts: { postinstall: `node -e "require('fs').writeFileSync('ran-script.txt','x')"` } })
+    const co = await checkout(nodeRepo({ 'package.json': pkg }))
+    const r = await setupCheckout(co, { env: { ...process.env, npm_config_ignore_scripts: 'true' } })
+    expect(r.install?.ok).toBe(true)
+    expect(fs.existsSync(path.join(co, 'ran-script.txt'))).toBe(false)
+  })
+
+  it('does nothing for a project that is not Node', async () => {
+    const dir = tmpDir('future-ide-nonode-'); made.push(dir); fs.writeFileSync(path.join(dir, 'README.md'), 'x'); git(dir, 'init -q'); git(dir, 'add -A'); git(dir, 'commit -qm init')
+    const r = await setupCheckout(await checkout(dir))
+    expect(r.install).toBeUndefined(); expect(r.webApp).toBeUndefined(); expect(r.devPort).toBeUndefined()
+    expect(r.restored).toEqual([]); expect(r.hidden).toEqual([])
+  })
+
+  describe('web apps and their ports', () => {
+    const webPkg = (extra: object = {}) => JSON.stringify({ name: 'web', version: '1.0.0', private: true,
+      dependencies: { 'local-dep': 'file:./local-dep' }, devDependencies: { vite: 'file:./fake-vite' }, scripts: { 'serve:app': 'vite --port 8081' }, ...extra })
+    const webFiles = { 'package.json': webPkg(), 'fake-vite/package.json': JSON.stringify({ name: 'vite', version: '1.0.0' }) }
+    const given: number[] = []
+    afterAll(() => given.forEach(releasePort))
+
+    it('recognises a web app and assigns it a port in the task range', async () => {
+      const r = await setupCheckout(await checkout(nodeRepo(webFiles)))
+      given.push(r.devPort!)
+      expect(r.webApp).toEqual({ framework: 'Vite', scripts: ['serve:app'] })
+      expect(r.devPort).toBeGreaterThanOrEqual(PORT_RANGE[0]); expect(r.devPort).toBeLessThanOrEqual(PORT_RANGE[1])
+    })
+    it('gives every web-app task a different port, and skips the ones already taken', async () => {
+      const origin = nodeRepo(webFiles)
+      const [a, b, c] = await Promise.all([setupCheckout(await checkout(origin)), setupCheckout(await checkout(origin)), setupCheckout(await checkout(origin))])
+      given.push(a.devPort!, b.devPort!, c.devPort!)
+      expect(new Set([a.devPort, b.devPort, c.devPort]).size).toBe(3)
+      const d = await setupCheckout(await checkout(origin), { takenPorts: [a.devPort!, b.devPort!, c.devPort!] })
+      given.push(d.devPort!)
+      expect([a.devPort, b.devPort, c.devPort]).not.toContain(d.devPort)
+    })
+    it('still assigns the port when the install fails, so the task can be fixed and used', async () => {
+      const bad = nodeRepo({ ...webFiles, 'package.json': webPkg({ scripts: { 'serve:app': 'vite', postinstall: 'node -e "process.exit(1)"' } }) })
+      const r = await setupCheckout(await checkout(bad), { env: withScripts })
+      given.push(r.devPort!)
+      expect(r.install?.ok).toBe(false)
+      expect(r.devPort).toBeDefined()
+    })
+    it('gives a non-web Node project no port', async () => {
+      expect((await setupCheckout(await checkout(nodeRepo({})))).devPort).toBeUndefined()
+    })
+    it('reports, rather than throws, when no port is left', async () => {
+      const r = await setupCheckout(await checkout(nodeRepo(webFiles)), { takenPorts: Array.from({ length: PORT_RANGE[1] - PORT_RANGE[0] + 1 }, (_, i) => PORT_RANGE[0] + i) })
+      expect(r.devPort).toBeUndefined()
+      expect(r.portError).toMatch(/No free dev-server port left/)
+    })
+  })
+})
+
+describe('what the agent is told and given', () => {
+  it('sets PORT and FUTURE_IDE_PORT, and loads the guard through NODE_OPTIONS', () => {
+    const guard = path.resolve('electron/port-guard.cjs')
+    const env = devServerEnv(5412, guard, {})
+    expect(env).toMatchObject({ PORT: '5412', FUTURE_IDE_PORT: '5412' })
+    expect(env.NODE_OPTIONS).toBe(`--require "${guard}"`)
+  })
+  it('keeps any NODE_OPTIONS the user already had', () => {
+    expect(devServerEnv(5412, path.resolve('electron/port-guard.cjs'), { NODE_OPTIONS: '--max-old-space-size=4096' }).NODE_OPTIONS).toMatch(/^--max-old-space-size=4096 --require /)
+  })
+  it('does not load a guard that does not exist, which would break every Node process', () => {
+    const env = devServerEnv(5412, '/nonexistent/port-guard.cjs', {})
+    expect(env.NODE_OPTIONS).toBeUndefined(); expect(env.PORT).toBe('5412')
+    expect(devServerEnv(5412, undefined, {}).NODE_OPTIONS).toBeUndefined()
+  })
+  it('quotes a guard path containing spaces or backslashes', () => {
+    const dir = tmpDir('future-ide-guard path-'); made.push(dir); const file = path.join(dir, 'port-guard.cjs'); fs.writeFileSync(file, '')
+    expect(devServerEnv(5412, file, {}).NODE_OPTIONS).toBe(`--require "${file.replace(/(["\\])/g, '\\$1')}"`)
+  })
+  it('explains the port, the automatic move, the no-source-edits rule and the project’s scripts', () => {
+    const dir = tmpDir('future-ide-note-'); made.push(dir)
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { vite: '*' }, scripts: { 'serve:python': 'vite --port 8081', build: 'vite build' } }))
+    const note = devServerNote(dir, 5412)
+    expect(note).toContain('own dev-server port: 5412')
+    expect(note).toContain('PORT and FUTURE_IDE_PORT')
+    expect(note).toContain('http://localhost:5412/')
+    expect(note).toMatch(/Never edit tracked files/)
+    expect(note).toContain('This looks like a Vite project. Scripts that start a dev server: serve:python.')
+  })
+  it('still gives the port for a project that is not a recognised web app', () => {
+    const dir = tmpDir('future-ide-note2-'); made.push(dir); fs.writeFileSync(path.join(dir, 'package.json'), '{}')
+    const note = devServerNote(dir, 5500)
+    expect(note).toContain('5500'); expect(note).not.toContain('This looks like')
+  })
+})

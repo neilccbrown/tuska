@@ -61,11 +61,29 @@ export type MessageKind = ChatMessage['kind']
 
 export type Checkout =
   | { state: 'cloning'; log: string[]; /** Estimated overall progress, 0-100. */ percent: number }
+  /** Cloned; now installing dependencies and (for a web app) assigning a dev-server port. */
+  | { state: 'setup'; path: string; log: string[] }
   | { state: 'ready'; path: string }
   | { state: 'error'; error: string }
 
 /** What the agent says about the task after a reply (from its <task-meta> block). */
 export type AgentState = 'resolved' | 'needs-input' | 'incomplete'
+
+/** What happened when a new checkout was prepared (see electron/setup.ts). */
+export interface TaskSetup {
+  /** The install command that was run, e.g. "npm ci"; absent if there was nothing to install. */
+  command?: string
+  /** Set if the install failed. The task is still usable. */
+  error?: string
+  /** Why no dev-server port could be assigned. */
+  portError?: string
+  /** The last lines of the install output. */
+  log?: string[]
+  /** Set for a recognised web app, e.g. "Vite". */
+  framework?: string
+  /** Tracked files an install had modified, which were put back. */
+  restored?: string[]
+}
 
 export interface Task {
   id: string
@@ -81,6 +99,10 @@ export interface Task {
   reportedState?: AgentState
   /** Unset until the user picks a type for a newly created task. */
   type?: TaskTypeId
+  /** How the checkout was prepared (dependencies installed, ...). */
+  setup?: TaskSetup
+  /** This task's own dev-server port, unique across all projects and tasks. Web apps only. */
+  devPort?: number
   /** Absent for mock tasks that have no checkout. */
   checkout?: Checkout
   /** Claude session id (a UUID) for this task's conversation. */

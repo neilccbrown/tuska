@@ -1,0 +1,59 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { AgentRunner, cloneRepo, validateSend } from '../../electron/agent'
+import { makeRepo, tmpDir } from './helpers'
+
+const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+const GUARD = path.resolve('electron/port-guard.cjs')
+let origin: string, root: string, cwd: string
+const savedPort = { PORT: process.env.PORT, FUTURE_IDE_PORT: process.env.FUTURE_IDE_PORT, NODE_OPTIONS: process.env.NODE_OPTIONS }
+
+beforeAll(async () => {
+  origin = makeRepo(); root = tmpDir('future-ide-devport-'); process.env.CLAUDE_BIN = FAKE_CLAUDE
+  delete process.env.PORT; delete process.env.FUTURE_IDE_PORT; delete process.env.NODE_OPTIONS // so "unset" means unset
+  cwd = await cloneRepo(root, 't1', `file://${origin}`)
+})
+afterAll(() => {
+  for (const [k, v] of Object.entries(savedPort)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  fs.rmSync(origin, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true })
+})
+
+const SESSION = '123e4567-e89b-42d3-a456-426614174000'
+/** `guard`: the port guard's path, or null for an agent runner configured without one. */
+async function report(req: { devPort?: number }, guard: string | null = GUARD) {
+  return new Promise<string>((resolve) => {
+    let text = ''
+    const runner = new AgentRunner((_id, ev: any) => {
+      if (ev.type === 'assistant') for (const b of ev.message.content) if (b.type === 'text') text += b.text
+      if (ev.type === 'process_exit') resolve(text)
+    }, undefined, { portGuardPath: guard ?? undefined })
+    runner.send('t', { cwd, sessionId: SESSION, resume: false, prompt: 'which port are we on', ...req })
+  })
+}
+
+describe('giving the agent its dev-server port', () => {
+  it('sets PORT and FUTURE_IDE_PORT, loads the port guard, and explains it in the system prompt', async () => {
+    const text = await report({ devPort: 5412 })
+    expect(text).toContain('PORT=5412 FUTURE_IDE_PORT=5412 guard=loaded note=own dev-server port: 5412')
+  })
+  it('gives a task without a port nothing at all: no variables, no guard, no extra instructions', async () => {
+    expect(await report({})).toContain('PORT=unset FUTURE_IDE_PORT=unset guard=absent note=absent')
+  })
+  it('still sets the port variables if the guard file is missing, but does not load a guard that is not there', async () => {
+    expect(await report({ devPort: 5412 }, '/nonexistent/port-guard.cjs')).toContain('PORT=5412 FUTURE_IDE_PORT=5412 guard=absent note=own dev-server port: 5412')
+    expect(await report({ devPort: 5412 }, null)).toContain('guard=absent')
+  })
+})
+
+describe('validating the port from the renderer', () => {
+  const base = () => ({ taskId: 'a', cwd, sessionId: SESSION, prompt: 'x' })
+  it('accepts a normal port, or none', () => {
+    expect(validateSend(root, { ...base(), devPort: 5412 }).req.devPort).toBe(5412)
+    expect(validateSend(root, base()).req.devPort).toBeUndefined()
+    expect(validateSend(root, { ...base(), devPort: null }).req.devPort).toBeUndefined()
+  })
+  it.each([[80], [1023], [65536], [5412.5], ['5412'], [NaN], [-1], [{}]])('rejects %j', (bad) => {
+    expect(() => validateSend(root, { ...base(), devPort: bad })).toThrow('Invalid dev port')
+  })
+})

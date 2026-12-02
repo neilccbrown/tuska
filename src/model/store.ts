@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { platform, type RepoState, type RepoStats } from '../platform'
+import { platform, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
@@ -131,15 +131,33 @@ export function addTask(projectId: string) {
   selectedId.value = task.id
 
   platform.cloneRepo(task.id, project.gitUrl).then(
-    (path) => {
-      task.checkout = { state: 'ready', path }
-      task.status = 'idle'
-    },
+    (path) => beginSetup(task, path),
     (e) => {
       task.checkout = { state: 'error', error: String(e?.message ?? e) }
       task.status = 'error'
     },
   )
+}
+
+/** Every dev-server port already given to a task (archived ones too, as they may be restored). */
+const assignedPorts = () => projects.value.flatMap((p) => p.tasks.flatMap((t) => (t.devPort ? [t.devPort] : [])))
+
+/** After cloning: install dependencies and, for a web app, get a port. The task stays usable if this fails. */
+function beginSetup(task: Task, path: string) {
+  task.checkout = { state: 'setup', path, log: [] }
+  platform.setupCheckout(task.id, path, assignedPorts()).then(
+    (r) => finishSetup(task, path, r),
+    (e) => finishSetup(task, path, undefined, String(e?.message ?? e)),
+  )
+}
+
+function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string) {
+  task.setup = r
+    ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, restored: r.restored.length ? r.restored : undefined }
+    : { error: failure }
+  if (r?.devPort) task.devPort = r.devPort
+  task.checkout = { state: 'ready', path }
+  task.status = 'idle'
 }
 
 export function chooseType(task: Task, type: TaskTypeId) {
@@ -227,7 +245,7 @@ export function sendPrompt(task: Task) {
   task.status = 'running'
   beginRun(task.id)
   platform
-    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions })
+    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort })
     .catch((e) => fail(task, String(e?.message ?? e)))
 }
 
@@ -291,6 +309,13 @@ function estimatePercent(line: string): number | undefined {
 /** Appends a git progress line, replacing the previous one if it's the same phase (e.g. "Receiving objects"). */
 function handleCloneProgress(taskId: string, line: string) {
   const task = findTask(taskId)
+  if (task?.checkout?.state === 'setup') {
+    // Install output: keep the most recent lines.
+    const log = task.checkout.log
+    log.push(line)
+    if (log.length > 200) log.splice(0, log.length - 200)
+    return
+  }
   if (task?.checkout?.state !== 'cloning') return
   const est = estimatePercent(line)
   if (est !== undefined) task.checkout.percent = Math.max(task.checkout.percent, Math.round(est)) // never go backwards

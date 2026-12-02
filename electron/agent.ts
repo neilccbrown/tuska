@@ -1,10 +1,11 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import type { ApprovalBroker } from './approvals'
+import { resolveBinary } from './bin'
 import { createSatellite, ensurePlanet, isInsidePlanets, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
+import { devServerEnv, devServerNote } from './setup'
 
 export type Emit = (taskId: string, event: unknown) => void
 
@@ -39,19 +40,7 @@ export async function cloneRepo(
   }
 }
 
-/** Finds an executable. A GUI-launched Electron app often lacks the shell's PATH, so also try common install dirs. */
-export function resolveBinary(name: string): string | undefined {
-  const dirs = [
-    ...(process.env.PATH ?? '').split(path.delimiter),
-    path.join(os.homedir(), '.local/bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-  ]
-  for (const d of dirs) {
-    const p = path.join(d, name)
-    if (d && fs.existsSync(p)) return p
-  }
-}
+export { resolveBinary } from './bin'
 
 function resolveClaude(): string {
   return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
@@ -78,6 +67,8 @@ export interface SendRequest {
   prompt: string
   /** Actions the user has already allowed for this task (see approvals.ts). */
   allowRules?: string[]
+  /** This task's own dev-server port (web apps only); see setup.ts. */
+  devPort?: number
 }
 
 /** Resolves `cwd` and checks it is an existing directory inside our checkouts folder. */
@@ -137,14 +128,19 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
   if (!UUID.test(String(req.sessionId))) throw new Error('Invalid session id')
   const rules = Array.isArray(req.allowRules) ? req.allowRules : []
   if (rules.length > 500 || rules.some((r) => typeof r !== 'string' || r.length > 10000)) throw new Error('Invalid allow rules')
-  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[] } }
+  let devPort: number | undefined
+  if (req.devPort !== undefined && req.devPort !== null) {
+    if (!Number.isInteger(req.devPort) || (req.devPort as number) < 1024 || (req.devPort as number) > 65535) throw new Error('Invalid dev port')
+    devPort = req.devPort as number
+  }
+  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort } }
 }
 
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
 export class AgentRunner {
   private running = new Map<string, ChildProcess>()
   /** `broker` enables interactive approval of actions the agent isn't automatically allowed to take. */
-  constructor(private emit: Emit, private broker?: ApprovalBroker) {}
+  constructor(private emit: Emit, private broker?: ApprovalBroker, private opts: { portGuardPath?: string } = {}) {}
 
   send(taskId: string, req: SendRequest): void {
     if (this.running.has(taskId)) throw new Error('The agent is still working on the previous prompt')
@@ -154,14 +150,14 @@ export class AgentRunner {
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-mode', permissionMode(),
-      '--append-system-prompt', APPENDED_SYSTEM_PROMPT,
+      '--append-system-prompt', [APPENDED_SYSTEM_PROMPT, req.devPort ? devServerNote(req.cwd, req.devPort) : ''].filter(Boolean).join('\n\n'),
       req.resume ? '--resume' : '--session-id', req.sessionId,
     ]
     // Without a broker, anything needing approval is simply denied (the headless default).
     const refsBefore = remoteRefsSnapshot(req.cwd)
     const approval = this.broker?.ready ? this.broker.beginRun(taskId, req.allowRules) : undefined
     if (approval) args.push(...approval.args)
-    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...approval?.env } })
+    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...approval?.env, ...(req.devPort ? devServerEnv(req.devPort, this.opts.portGuardPath) : {}) } })
     this.running.set(taskId, child)
 
     let buf = ''

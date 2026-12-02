@@ -82,3 +82,19 @@ describe('persisted usage', () => {
     expect(u.fiveHour).toEqual(win); expect(u.sevenDay).toBeUndefined(); expect(u.calibration).toEqual({ costUsd: 1, points: 5 })
   })
 })
+
+describe('persisted setup', () => {
+  it('keeps the dev-server port and setup details', () => {
+    const t = makeTask({ id: 'a', status: 'idle', devPort: 5412, setup: { command: 'npm ci', framework: 'Vite', log: ['ok'] }, checkout: { state: 'ready', path: '/c' } })
+    const back = deserialize(serialize([{ id: 'p', name: 'P', gitUrl: 'u', tasks: [t] }], undefined)).projects[0].tasks[0]
+    expect(back).toMatchObject({ devPort: 5412, setup: { command: 'npm ci', framework: 'Vite', log: ['ok'] } })
+  })
+  it('turns a setup interrupted by quitting into a usable checkout with a warning', () => {
+    const t = makeTask({ id: 'a', status: 'running', checkout: { state: 'setup', path: '/c/a', log: ['installing…'] } })
+    const back = deserialize(serialize([{ id: 'p', name: 'P', gitUrl: 'u', tasks: [t] }], undefined)).projects[0].tasks[0]
+    expect(back.checkout).toEqual({ state: 'ready', path: '/c/a' })
+    expect(back.status).toBe('idle')
+    expect(back.setup?.error).toMatch(/interrupted/)
+  })
+})
+

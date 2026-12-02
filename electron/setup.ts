@@ -1,0 +1,256 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathWith, resolveBinary } from './bin'
+import { git } from './planet'
+import { allocatePort } from './ports'
+
+/**
+ * Getting a new checkout ready to work in: install its dependencies, and, for a web app, give it its own dev-server port.
+ *
+ * Nothing here may leave a change that could get committed. Installs are "frozen" (they never rewrite a lockfile),
+ * anything an install modifies in a tracked file is put back, and anything new it creates is hidden from git through
+ * the checkout's private .git/info/exclude (which is never committed).
+ */
+
+export type PackageManager = 'npm' | 'yarn' | 'pnpm' | 'bun'
+
+export interface InstallPlan {
+  manager: PackageManager
+  args: string[]
+  /** Human-readable, e.g. "npm ci". */
+  label: string
+  /** True if a lockfile exists, so the install is exactly reproducible and cannot rewrite it. */
+  frozen: boolean
+}
+
+const readJson = (file: string): any => {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return undefined }
+}
+
+/** Chooses the package manager and the command, from the lockfile (or the `packageManager` field). Undefined if not a Node project. */
+export function planInstall(cwd: string, env: NodeJS.ProcessEnv = process.env): InstallPlan | undefined {
+  const has = (f: string) => fs.existsSync(path.join(cwd, f))
+  const pkg = readJson(path.join(cwd, 'package.json'))
+  if (!pkg) return undefined
+
+  const declared: string | undefined = typeof pkg.packageManager === 'string' ? pkg.packageManager : undefined
+  const fromField = declared?.split('@')[0]
+  let manager: PackageManager
+  let frozen = true
+  if (has('bun.lock') || has('bun.lockb')) manager = 'bun'
+  else if (has('pnpm-lock.yaml')) manager = 'pnpm'
+  else if (has('yarn.lock')) manager = 'yarn'
+  else if (has('package-lock.json') || has('npm-shrinkwrap.json')) manager = 'npm'
+  else {
+    frozen = false
+    manager = fromField === 'pnpm' || fromField === 'yarn' || fromField === 'bun' ? fromField : 'npm'
+  }
+  const berry = manager === 'yarn' && (has('.yarnrc.yml') || (!!declared && /^yarn@([2-9]|\d{2,})/.test(declared)))
+
+  let args: string[]
+  switch (manager) {
+    case 'npm': args = frozen ? ['ci'] : ['install', '--no-package-lock']; break
+    case 'pnpm': args = frozen ? ['install', '--frozen-lockfile'] : ['install', '--lockfile=false']; break
+    case 'bun': args = frozen ? ['install', '--frozen-lockfile'] : ['install', '--no-save']; break
+    case 'yarn': args = berry ? (frozen ? ['install', '--immutable'] : ['install']) : (frozen ? ['install', '--frozen-lockfile'] : ['install', '--no-lockfile']); break
+  }
+  // Optional safety valve: skip every package's install scripts (they can be needed, e.g. to fetch native binaries).
+  if (env.FUTURE_IDE_IGNORE_INSTALL_SCRIPTS === '1' && !berry) args = [...args, '--ignore-scripts']
+  return { manager, args, label: `${manager} ${args.join(' ')}`, frozen }
+}
+
+export interface WebApp {
+  framework: string
+  /** package.json scripts that start a dev server (e.g. "dev", "serve:python"). */
+  scripts: string[]
+}
+
+/** In priority order: the first whose package is a dependency names the framework. */
+const FRAMEWORKS: [string, string][] = [
+  ['next', 'Next.js'],
+  ['nuxt', 'Nuxt'],
+  ['@sveltejs/kit', 'SvelteKit'],
+  ['astro', 'Astro'],
+  ['@angular/cli', 'Angular'],
+  ['@vue/cli-service', 'Vue CLI'],
+  ['react-scripts', 'Create React App'],
+  ['vite', 'Vite'],
+  ['webpack-dev-server', 'webpack'],
+  ['parcel', 'Parcel'],
+]
+
+/** Recognises a web app: a known dev-server framework plus at least one script that starts it. */
+export function detectWebApp(cwd: string): WebApp | undefined {
+  const pkg = readJson(path.join(cwd, 'package.json'))
+  if (!pkg) return undefined
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies }
+  const found = FRAMEWORKS.find(([dep]) => dep in deps)
+  const scripts = Object.keys(pkg.scripts ?? {}).filter((k) => /^(dev|serve|start)(:|$)/.test(k))
+  return found && scripts.length ? { framework: found[1], scripts } : undefined
+}
+
+export interface SetupResult {
+  /** Present when there was something to install. */
+  install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean }
+  /** The last lines of the install output, kept so a failure can be diagnosed. */
+  log: string[]
+  webApp?: WebApp
+  /** This task's own dev-server port; only for web apps. */
+  devPort?: number
+  /** Why no port could be assigned. */
+  portError?: string
+  /** Tracked files an install had modified, which were put back. */
+  restored: string[]
+  /** New files and folders an install created, now hidden from git. */
+  hidden: string[]
+}
+
+const LOG_LINES = 200
+const running = new Set<ChildProcess>()
+
+/** Stops any installs still running (on quit). */
+export function killSetups() {
+  for (const c of running) c.kill()
+  running.clear()
+}
+
+function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => void, timeoutMs: number, baseEnv: NodeJS.ProcessEnv): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    const bin = resolveBinary(plan.manager)
+    if (!bin) return resolve({ ok: false, error: `${plan.manager} was not found. Install it (or enable corepack) and run \`${plan.label}\` in the checkout.` })
+    const child = spawn(bin, plan.args, {
+      cwd,
+      // Windows' .cmd shims can only be started through a shell; the arguments are fixed, never user input.
+      shell: process.platform === 'win32',
+      // The user's own npm configuration (registry, auth, ignore-scripts...) is inherited and respected.
+      env: {
+        ...baseEnv,
+        PATH: pathWith(bin, baseEnv),
+        CI: '1', NO_COLOR: '1', FORCE_COLOR: '0',
+        npm_config_fund: 'false', npm_config_audit: 'false', npm_config_update_notifier: 'false',
+        ADBLOCK: '1', DISABLE_OPENCOLLECTIVE: '1',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    running.add(child)
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; child.kill() }, timeoutMs)
+    const pending = { out: '', err: '' }
+    const feed = (key: 'out' | 'err') => (c: Buffer) => {
+      pending[key] += c.toString('utf8')
+      const parts = pending[key].split(/\r?\n|\r/)
+      pending[key] = parts.pop() ?? ''
+      for (const l of parts) if (l.trim()) onLine(l.trimEnd())
+    }
+    child.stdout!.on('data', feed('out'))
+    child.stderr!.on('data', feed('err'))
+    child.on('error', (e) => { clearTimeout(timer); running.delete(child); resolve({ ok: false, error: e.message }) })
+    child.on('close', (code, signal) => {
+      clearTimeout(timer); running.delete(child)
+      for (const k of ['out', 'err'] as const) if (pending[k].trim()) onLine(pending[k].trimEnd())
+      if (code === 0) resolve({ ok: true })
+      else resolve({ ok: false, error: timedOut ? `${plan.label} did not finish within ${Math.round(timeoutMs / 60000)} minutes` : signal ? `${plan.label} was stopped (${signal})` : `${plan.label} failed (exit code ${code})` })
+    })
+  })
+}
+
+/** Appends to the checkout's private ignore file (.git/info/exclude), which is never committed. */
+function hide(cwd: string, entries: string[]) {
+  if (!entries.length) return
+  const file = path.join(cwd, '.git', 'info', 'exclude')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const lines = new Set(existing.split('\n'))
+  const add = entries.map((e) => `/${e}`).filter((e) => !lines.has(e))
+  if (add.length) fs.appendFileSync(file, `${existing && !existing.endsWith('\n') ? '\n' : ''}# added by future-ide: created by the dependency install\n${add.join('\n')}\n`)
+}
+
+/** Puts back tracked files an install modified, and hides new files it created. Returns what it did. */
+export async function tidyAfterInstall(cwd: string): Promise<{ restored: string[]; hidden: string[] }> {
+  // `-z` gives exact, unquoted paths. Entries look like "XY path" (renames add a second path, which we skip).
+  const entries = (await git(cwd, ['status', '--porcelain', '-z', '--untracked-files=normal'])).split('\0').filter(Boolean)
+  const restored: string[] = []
+  const hidden: string[] = []
+  for (let i = 0; i < entries.length; i++) {
+    const code = entries[i].slice(0, 2)
+    const file = entries[i].slice(3)
+    if (code[0] === 'R' || code[0] === 'C') { i++; continue }
+    if (code === '??') hidden.push(file.replace(/\/$/, ''))
+    else if (code[1] === 'M' || code[1] === 'D') restored.push(file)
+  }
+  // The checkout is brand new and nothing else has touched it, so these changes can only have come from the install.
+  if (restored.length) await git(cwd, ['checkout', '--', ...restored])
+  hide(cwd, hidden)
+  return { restored, hidden }
+}
+
+export interface SetupOptions {
+  /** Dev-server ports already assigned to any task, so a new one is unique. */
+  takenPorts?: number[]
+  onProgress?: (line: string) => void
+  timeoutMs?: number
+  /** Environment for the install (default: this process's). */
+  env?: NodeJS.ProcessEnv
+}
+
+/** Installs dependencies and, for a web app, assigns a dev-server port. Never rejects because an install failed: that is in the result. */
+export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promise<SetupResult> {
+  const onProgress = opts.onProgress ?? (() => {})
+  const result: SetupResult = { log: [], restored: [], hidden: [] }
+  const note = (line: string) => { result.log.push(line); if (result.log.length > LOG_LINES) result.log.shift(); onProgress(line) }
+
+  const plan = planInstall(cwd, opts.env)
+  result.webApp = detectWebApp(cwd)
+
+  if (plan) {
+    onProgress(`Installing dependencies: ${plan.label}`)
+    const r = await runInstall(plan, cwd, note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
+    result.install = { command: plan.label, ok: r.ok, error: r.error, skippedScripts: plan.args.includes('--ignore-scripts') || undefined }
+    try {
+      const tidy = await tidyAfterInstall(cwd)
+      result.restored = tidy.restored
+      result.hidden = tidy.hidden
+      if (tidy.restored.length) onProgress(`Put back ${tidy.restored.length} file${tidy.restored.length === 1 ? '' : 's'} the install had modified: ${tidy.restored.join(', ')}`)
+    } catch (e) {
+      onProgress(`Could not tidy up after the install: ${(e as Error).message.split('\n')[0]}`)
+    }
+  }
+
+  if (result.webApp) {
+    try {
+      result.devPort = await allocatePort(opts.takenPorts ?? [])
+      onProgress(`Dev server port for this task: ${result.devPort}`)
+    } catch (e) {
+      result.portError = (e as Error).message
+    }
+  }
+  return result
+}
+
+// ---- Telling the agent about its port ----
+
+/** The environment that gives an agent run its port and loads the guard that moves dev servers onto it. */
+export function devServerEnv(port: number, guardPath: string | undefined, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const env: Record<string, string> = { PORT: String(port), FUTURE_IDE_PORT: String(port) }
+  // Only if the guard really exists: a missing --require target would stop every Node process the agent starts.
+  if (guardPath && fs.existsSync(guardPath)) {
+    const quoted = `--require "${guardPath.replace(/(["\\])/g, '\\$1')}"`
+    env.NODE_OPTIONS = [base.NODE_OPTIONS, quoted].filter(Boolean).join(' ')
+  }
+  return env
+}
+
+/** A paragraph for the agent's system prompt: which port is its own and how dev servers get onto it. */
+export function devServerNote(cwd: string, port: number): string {
+  const web = detectWebApp(cwd)
+  const lines = [
+    `This task has its own dev-server port: ${port}. It is reserved for this task and unique across every project and task in this IDE, so several tasks can run dev servers at the same time.`,
+    `- The environment variables PORT and FUTURE_IDE_PORT are already set to ${port}.`,
+    `- Dev servers you start here (Vite, Next.js, webpack, Vue CLI, Angular, Astro, Nuxt, Parcel, serve) are automatically moved to port ${port}, even when a package.json script hard-codes another (for example "--port 8081"). After starting one, use http://localhost:${port}/ and not the port written in the script.`,
+    '- Never edit tracked files (package.json, vite/webpack config, .env files, test configs...) just to change a port. Nothing port-related may end up in a commit.',
+    '- A test setup that waits for a hard-coded port will not find the server there. Start the server yourself and give the tests the real URL or port (for example BASE_URL), or tell the user.',
+  ]
+  if (web) lines.push(`This looks like a ${web.framework} project. Scripts that start a dev server: ${web.scripts.slice(0, 8).join(', ')}.`)
+  return lines.join('\n')
+}

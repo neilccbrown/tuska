@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB_PORT } from './tests/e2e/env'
+import { BROKEN_REPO, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
 
 // Build a clean fixture repo and data dir once, in the main process (workers re-load this file).
 if (!process.env.PW_TEST_WORKER_INDEX) {
@@ -13,6 +13,25 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
   fs.writeFileSync(`${FIXTURE_REPO}/README.md`, 'hello\n')
   run('git add -A')
   run('git commit -qm init')
+
+  // Node projects for the setup tests. They use a local package called "vite" so they count as web apps, and local file:
+  // dependencies so `npm ci` works offline. node_modules is deliberately NOT in .gitignore: the app must hide it itself.
+  const nodeProject = (dir: string, name: string, extraPkg: object = {}, breakLock = false) => {
+    const write = (f: string, c: string) => { fs.mkdirSync(`${dir}/${f.split('/').slice(0, -1).join('/')}`, { recursive: true }); fs.writeFileSync(`${dir}/${f}`, c) }
+    fs.mkdirSync(dir, { recursive: true })
+    write('package.json', JSON.stringify({ name, version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' }, devDependencies: { vite: 'file:./fake-vite' }, scripts: { 'serve:app': 'vite --port 8081' }, ...extraPkg }, null, 2))
+    write('local-dep/package.json', JSON.stringify({ name: 'local-dep', version: '1.0.0' }))
+    write('fake-vite/package.json', JSON.stringify({ name: 'vite', version: '1.0.0' }))
+    write('README.md', `${name}\n`)
+    const sh = (cmd: string) => execSync(cmd, { cwd: dir, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+    sh('git init -q')
+    sh('npm install --package-lock-only --offline --no-audit --no-fund --ignore-scripts')
+    if (breakLock) write('package.json', JSON.stringify({ name, version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep', 'not-in-lock': 'file:./local-dep' }, devDependencies: { vite: 'file:./fake-vite' }, scripts: { 'serve:app': 'vite --port 8081' } }, null, 2))
+    sh('git add -A'); sh('git commit -qm init')
+  }
+  nodeProject(WEB_REPO, 'webapp')
+  nodeProject(WEB2_REPO, 'webapp-two')
+  nodeProject(BROKEN_REPO, 'broken-install', {}, true)
 }
 
 const env = {

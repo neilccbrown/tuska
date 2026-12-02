@@ -9,6 +9,19 @@ export interface SendPromptRequest {
   prompt: string
   /** Actions the user already allowed for this task. */
   allowRules?: string[]
+  /** The task's own dev-server port; the agent is given it and its dev servers are moved onto it. */
+  devPort?: number
+}
+
+/** The outcome of preparing a new checkout: dependencies installed, and a dev-server port for web apps. */
+export interface SetupResult {
+  install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean }
+  log: string[]
+  webApp?: { framework: string; scripts: string[] }
+  devPort?: number
+  portError?: string
+  restored: string[]
+  hidden: string[]
 }
 
 /** Work that exists only in a task's checkout (not on any remote). */
@@ -45,6 +58,8 @@ export interface Platform {
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   /** Streams git's progress lines while a clone runs. Returns an unsubscribe. */
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
+  /** Installs dependencies and assigns a dev-server port. `takenPorts` are the ports of all existing tasks. Progress arrives through onCloneProgress. */
+  setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
   getRepoState(cwd: string): Promise<RepoState>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */

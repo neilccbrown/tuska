@@ -54,7 +54,12 @@ function repairTask(t: Task, orphanedApprovals: string[]): Task {
     }
     prevTotal = m.totalCostUsd
   }
-  if (task.checkout?.state === 'cloning') {
+  if (task.checkout?.state === 'setup') {
+    // Cloned, but the app closed while installing: usable, but its dependencies may be incomplete.
+    task.checkout = { state: 'ready', path: task.checkout.path }
+    task.setup = { error: 'Setting up was interrupted when the app closed, so dependencies may be incomplete.' }
+    task.status = 'idle'
+  } else if (task.checkout?.state === 'cloning') {
     // The clone process died with the app; the partial checkout is not usable.
     task.checkout = { state: 'error', error: 'The clone was interrupted when the app closed.' }
     task.status = 'error'

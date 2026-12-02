@@ -25,3 +25,12 @@ file) and the store's archive and project-status flows with a stubbed platform.
 * **Browser.** Uses your installed Google Chrome (`channel: 'chrome'`). To use Playwright's own Chromium
   instead (e.g. on CI): `npx playwright install chromium` then `PW_CHANNEL= npm run test:e2e`.
 * Tests share one backend, so they run serially (`workers: 1`); each starts from a wiped state file.
+
+## Setup and dev-server port tests
+`tests/unit/setup.test.ts` runs **real `npm`** against small fixture repositories whose dependencies are local `file:`
+packages, so installs work offline. The e2e fixtures (`webapp`, `webapp-two`, `broken-install`, built by
+`playwright.config.ts`) use a local package named `vite` so they count as web apps. Note that this machine's
+`~/.npmrc` sets `ignore-scripts=true`; tests that need install scripts to run set `npm_config_ignore_scripts=false`
+explicitly. `tests/unit/port-guard.test.ts` launches real Node processes with the guard loaded through `NODE_OPTIONS`.
+The fake claude reports the dev-server environment it was started with when a prompt contains "which port".
+

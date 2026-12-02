@@ -65,12 +65,25 @@ watch(() => props.task.id, async () => {
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
         {{ taskTypeById(task.type!).label }}<template v-if="task.archived"> (archived)</template> ·
-        <template v-if="task.checkout?.state === 'ready'"><code>{{ task.checkout.path }}</code></template>
+        <template v-if="task.checkout?.state === 'ready'">
+          <code>{{ task.checkout.path }}</code>
+          <template v-if="task.devPort"> · dev server <code class="port" title="This task's own dev-server port, unique across all projects and tasks">:{{ task.devPort }}</code></template>
+        </template>
         <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
+        <template v-else-if="task.checkout?.state === 'setup'">installing dependencies…</template>
         <template v-else-if="task.checkout?.state === 'error'">clone failed</template>
         <template v-else>no checkout</template>
         <label v-if="hiddenCount" class="toggle"><input v-model="showHidden" type="checkbox" /> show {{ hiddenCount }} hidden</label>
       </div>
+      <div v-if="task.setup?.error || task.setup?.portError" class="setup-warning" role="alert">
+        <template v-if="task.setup.error">⚠ {{ task.setup.command ? 'Installing dependencies failed' : 'Setting up failed' }}: {{ task.setup.error }}</template>
+        <template v-if="task.setup.portError"> ⚠ No dev-server port assigned: {{ task.setup.portError }}</template>
+        <span class="dim"> The task still works; the agent can retry the install.</span>
+      </div>
+      <details v-if="task.setup?.log?.length" class="setup-log">
+        <summary>Setup output<template v-if="task.setup.command"> ({{ task.setup.command }})</template></summary>
+        <pre>{{ task.setup.log.join('\n') }}</pre>
+      </details>
     </header>
 
     <div ref="transcript" class="transcript">
@@ -83,6 +96,10 @@ watch(() => props.task.id, async () => {
           <span>~{{ task.checkout.percent }}%</span>
         </div>
         <pre class="log">{{ task.checkout.log.join('\n') }}</pre>
+      </div>
+      <div v-else-if="task.checkout?.state === 'setup'" class="clone">
+        <div class="hint">Installing the project's dependencies — you can edit your prompt now, and Send unlocks when it's done.</div>
+        <pre class="log">{{ task.checkout.log.slice(-40).join('\n') || 'Starting…' }}</pre>
       </div>
       <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>
       <template v-for="g in groups" :key="g.key">
@@ -112,6 +129,12 @@ h2 { margin: 0; font-size: 14px; }
 code { font-size: 11px; }
 .transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.port { color: var(--c-running); }
+.setup-warning { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--c-await); border-radius: 6px; background: color-mix(in srgb, var(--c-await) 12%, transparent); font-size: 12px; overflow-wrap: anywhere; }
+.setup-warning .dim { color: var(--fg-dim); }
+.setup-log { margin-top: 6px; font-size: 12px; color: var(--fg-dim); }
+.setup-log summary { cursor: pointer; }
+.setup-log pre { margin: 4px 0 0; padding: 6px 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px ui-monospace, monospace; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); }
 .toggle { margin-left: 12px; cursor: pointer; }
 .msg.error { color: var(--c-error); }
 .clone { display: flex; flex-direction: column; gap: 8px; }
