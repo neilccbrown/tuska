@@ -24,6 +24,8 @@ export interface RepoStats {
   errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning', string>>
   issuesRepo?: string
   ciRepo?: string
+  /** Runs GitHub lists as queued/running for over a day: stuck, so not included in the counts. */
+  ciStale?: { name: string; status: 'queued' | 'in_progress'; createdAt: string; url: string }[]
 }
 
 export interface AppInfo {

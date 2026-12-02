@@ -91,3 +91,16 @@ test('the divider resizes the panes', async ({ page }) => {
   await page.mouse.up()
   expect((await left.boundingBox())!.width).toBeGreaterThan(before + 100)
 })
+
+test('a stuck CI run is not counted as queued, but is mentioned in the tooltip', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) =>
+    route.fulfill({ json: {
+      issues: 0, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'me/fork', ciRepo: 'me/fork',
+      ciStale: [{ name: 'Deploy to GitHub Pages', status: 'queued', createdAt: '2026-08-06T21:25:34Z', url: 'https://github.com/me/fork/actions/runs/1' }],
+    } }))
+  await addProject(page, 'https://github.com/me/fork.git')
+  const status = page.locator('.status')
+  await expect(status).toContainText('CI idle')
+  await expect(status).not.toContainText('queued')
+  await expect(status).toHaveAttribute('title', /"Deploy to GitHub Pages" has been queued since 2026-08-06 \(stuck\?\)/)
+})

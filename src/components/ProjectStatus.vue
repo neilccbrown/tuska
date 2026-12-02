@@ -20,7 +20,8 @@ const title = computed(() => {
   const lines = []
   if (s.issuesRepo) lines.push(`Issues: ${s.issuesRepo}`)
   if (s.ciRepo) lines.push(`CI: ${s.ciRepo}`)
-  return [...lines, ...problems.value, s.failure].filter(Boolean).join('\n')
+  const stuck = (s.ciStale ?? []).map((r) => `Ignored: "${r.name}" has been ${r.status === 'queued' ? 'queued' : 'running'} since ${r.createdAt.slice(0, 10)} (stuck?)`)
+  return [...lines, ...stuck, ...problems.value, s.failure].filter(Boolean).join('\n')
 })
 </script>
 

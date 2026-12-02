@@ -11,6 +11,31 @@ export interface RepoStats {
   errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning', string>>
   issuesRepo?: string
   ciRepo?: string
+  /** Runs GitHub still lists as queued/running but that are too old to be real (see classifyRuns). Not counted above. */
+  ciStale?: StaleRun[]
+}
+
+export interface StaleRun {
+  name: string
+  status: 'queued' | 'in_progress'
+  createdAt: string
+  url: string
+}
+
+/** GitHub fails a job that has waited for a runner for 24h, so a run listed as queued/running for longer is stuck, not live. */
+export const STALE_AFTER_MS = 24 * 60 * 60 * 1000
+
+/** Splits workflow runs into live ones (counted) and stuck ones (reported separately). */
+export function classifyRuns(runs: any[], status: StaleRun['status'], now = Date.now()): { live: number; stale: StaleRun[] } {
+  let live = 0
+  const stale: StaleRun[] = []
+  for (const r of runs) {
+    const created = Date.parse(r.created_at)
+    if (Number.isFinite(created) && now - created > STALE_AFTER_MS) {
+      stale.push({ name: String(r.name ?? r.display_title ?? 'workflow'), status, createdAt: String(r.created_at), url: String(r.html_url ?? '') })
+    } else live++
+  }
+  return { live, stale }
 }
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/
@@ -76,9 +101,16 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     job('issues', count(ghGet('search/issues', { q: `repo:${issuesRepo.owner}/${issuesRepo.repo} is:issue is:open`, per_page: '1' })))
   }
   if (ciRepo) {
-    const runs = `repos/${ciRepo.owner}/${ciRepo.repo}/actions/runs`
-    job('ciQueued', count(ghGet(runs, { status: 'queued', per_page: '1' })))
-    job('ciRunning', count(ghGet(runs, { status: 'in_progress', per_page: '1' })))
+    const runsPath = `repos/${ciRepo.owner}/${ciRepo.repo}/actions/runs`
+    const ci = (key: 'ciQueued' | 'ciRunning', status: StaleRun['status']) =>
+      job(key, ghGet(runsPath, { status, per_page: '100' }).then((body) => {
+        if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
+        const { live, stale } = classifyRuns(body.workflow_runs, status)
+        if (stale.length) stats.ciStale = [...(stats.ciStale ?? []), ...stale]
+        return live
+      }))
+    ci('ciQueued', 'queued')
+    ci('ciRunning', 'in_progress')
   }
   await Promise.all(jobs)
   return stats
