@@ -65,6 +65,8 @@ export type Checkout =
   | { state: 'setup'; path: string; log: string[] }
   | { state: 'ready'; path: string }
   | { state: 'error'; error: string }
+  /** Deleted when the task was archived; the transcript remains but the agent can't continue. */
+  | { state: 'removed' }
 
 /** What the agent says about the task after a reply (from its <task-meta> block). */
 export type AgentState = 'resolved' | 'needs-input' | 'incomplete'
@@ -110,7 +112,7 @@ export interface Task {
   /** True once the session exists on disk, so later prompts must `--resume` it. */
   sessionStarted: boolean
   messages: ChatMessage[]
-  /** Archived tasks are tucked into their project's "Archived" section; nothing is deleted. */
+  /** Archived tasks are tucked into their project's "Archived" section; their working copy is normally deleted. */
   archived?: boolean
   /** Unsent text in the prompt box. */
   draft: string

@@ -74,7 +74,7 @@ Then in the app:
    live in a different repository (for example, you work on a fork).
 2. Hover the project and click **+** to start a **task**. Choose a type, edit the pre-filled prompt, and press
    Enter.
-3. Right-click a task to **archive** it. Right-click a project to edit its URLs.
+3. Right-click a task to **archive** it (its working copy is deleted unless there is unsaved work, in which case you are asked). Right-click a project to edit its URLs.
 
 ## Configuration
 

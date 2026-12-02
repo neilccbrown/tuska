@@ -57,7 +57,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
     :task-name="archiveRequestTask ? taskLabel(archiveRequestTask) : ''"
     :state="archiveRequest?.state"
     :error="archiveRequest?.error"
-    @confirm="confirmArchive"
+    @confirm="confirmArchive($event)"
     @cancel="cancelArchive"
   />
   <ProjectDialog

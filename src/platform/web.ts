@@ -63,6 +63,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/repo-state', JSON.stringify({ cwd }))
   },
+  async removeCheckout(cwd) {
+    await needBackend()
+    await api('POST', '/api/remove-checkout', JSON.stringify({ cwd }))
+  },
   async getRepoStats(req) {
     await needBackend()
     return api('POST', '/api/repo-stats', JSON.stringify(req))

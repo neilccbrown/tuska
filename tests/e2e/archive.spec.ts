@@ -42,7 +42,7 @@ test('warns about uncommitted work, and only archives after confirmation', async
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Archive make it dirty?') // titled after the first prompt (the fake agent's 3-word title)
   await expect(dialog).toContainText('1 file with uncommitted changes')
-  await expect(dialog).toContainText("doesn't delete anything")
+  await expect(dialog.getByLabel(/Also delete the working copy/)).not.toBeChecked()
 
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()

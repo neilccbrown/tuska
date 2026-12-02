@@ -7,6 +7,8 @@ let repoStateError: string | undefined
 let statsRequests: any[] = []
 let statsReply: () => Promise<any>
 let checks = 0
+let removed: string[] = []
+let removeFails = false
 let sent: any[] = []
 let answers: any[] = []
 let answerFails = false
@@ -28,6 +30,7 @@ async function loadStore() {
       addEventListener() {},
       electronAPI: {
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
+        removeCheckout: async (cwd: string) => { removed.push(cwd); if (removeFails) throw new Error('busy') },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
         cloneRepo: (id: string) => cloneImpl(id),
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
@@ -48,6 +51,7 @@ async function loadStore() {
   setupCalls = []
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
+  removed = []; removeFails = false
   checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
@@ -107,6 +111,30 @@ describe('archiving', () => {
     repoState = { uncommitted: 1, unpushed: 0, stashes: 0 }
     await Promise.all([S.requestArchive(task('dirty')), S.requestArchive(task('dirty'))])
     expect(checks).toBe(1)
+  })
+  it('deletes the working copy of a clean task automatically', async () => {
+    await S.requestArchive(task('clean'))
+    expect(removed).toEqual(['/c/clean'])
+    expect(task('clean').checkout).toEqual({ state: 'removed' })
+  })
+  it('keeps the working copy after a warning unless the user opts to delete it', async () => {
+    repoState = { uncommitted: 1, unpushed: 0, stashes: 0 }
+    await S.requestArchive(task('dirty'))
+    await S.confirmArchive(false)
+    expect(removed).toEqual([])
+    expect(task('dirty').checkout?.state).toBe('ready')
+    repoState = { uncommitted: 1, unpushed: 0, stashes: 0 }
+    S.unarchive(task('dirty'))
+    await S.requestArchive(task('dirty'))
+    await S.confirmArchive(true)
+    expect(removed).toEqual(['/c/dirty'])
+    expect(task('dirty').checkout?.state).toBe('removed')
+  })
+  it('still archives, keeping the working copy, if deletion fails', async () => {
+    removeFails = true
+    await S.requestArchive(task('clean'))
+    expect(task('clean').archived).toBe(true)
+    expect(task('clean').checkout?.state).toBe('ready')
   })
   it('restores an archived task', async () => {
     await S.requestArchive(task('clean'))

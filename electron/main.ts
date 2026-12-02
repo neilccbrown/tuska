@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, cloneRepo, getRepoState, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getRepoStats } from './github'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
@@ -91,6 +91,8 @@ ipcMain.handle('agent:approve', (_e, id: string, decision: { allow?: boolean; re
 })
 
 ipcMain.handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd)))
+
+ipcMain.handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
 
 ipcMain.handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) => getRepoStats(req?.issuesUrl, req?.ciUrl))
 

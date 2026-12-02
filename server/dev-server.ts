@@ -8,6 +8,7 @@
  *   PUT  /api/state   -> saves the request body
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
+ *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
@@ -23,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, cloneRepo, getRepoState, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getRepoStats } from '../electron/github'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
@@ -117,6 +118,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/repo-state') {
     const { cwd } = JSON.parse(await readBody(req))
     return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd)))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/remove-checkout') {
+    const { cwd } = JSON.parse(await readBody(req))
+    removeCheckout(CHECKOUTS, cwd)
+    return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
     const { issuesUrl, ciUrl } = JSON.parse(await readBody(req))

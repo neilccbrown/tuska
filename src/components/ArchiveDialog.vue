@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import type { RepoState } from '../platform'
 
 const props = defineProps<{ open: boolean; taskName: string; state?: RepoState; error?: string }>()
-const emit = defineEmits<{ confirm: []; cancel: [] }>()
+const emit = defineEmits<{ confirm: [deleteCopy: boolean]; cancel: [] }>()
+const deleteCopy = ref(false)
 const dialog = ref<HTMLDialogElement>()
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
@@ -18,7 +19,7 @@ const problems = computed(() => {
 })
 
 watch(() => props.open, (open) => {
-  if (open) dialog.value?.showModal()
+  if (open) { deleteCopy.value = false; dialog.value?.showModal() }
   else if (dialog.value?.open) dialog.value.close()
 })
 </script>
@@ -35,10 +36,11 @@ watch(() => props.open, (open) => {
         <p class="warn">This task has work that exists only in its local checkout:</p>
         <ul><li v-for="p in problems" :key="p">{{ p }}</li></ul>
       </template>
-      <p class="dim">Archiving doesn't delete anything: the checkout and transcript stay on disk and the task can be restored. But it moves out of sight, so make sure you don't lose this work.</p>
+      <label class="opt"><input v-model="deleteCopy" type="checkbox" /> Also delete the working copy (this work will be lost for good)</label>
+      <p class="dim">Archiving keeps the transcript, and by default the working copy stays on disk. Tasks with nothing unsaved have their working copy deleted automatically.</p>
       <div class="buttons">
         <button autofocus @click="emit('cancel')">Cancel</button>
-        <button class="danger" @click="emit('confirm')">Archive anyway</button>
+        <button class="danger" @click="emit('confirm', deleteCopy)">Archive anyway</button>
       </div>
     </div>
   </dialog>
@@ -51,6 +53,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
 h2 { margin: 0; font-size: 15px; }
 p { margin: 0; }
 .warn { color: var(--c-await); font-weight: 600; }
+.opt { display: flex; gap: 6px; align-items: flex-start; }
 .dim { color: var(--fg-dim); font-size: 12px; }
 ul { margin: 0; padding-left: 20px; }
 pre { margin: 0; white-space: pre-wrap; font-size: 12px; color: var(--c-error); }

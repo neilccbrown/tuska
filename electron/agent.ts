@@ -118,6 +118,11 @@ export async function getRepoState(cwd: string): Promise<RepoState> {
   return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash) }
 }
 
+/** Deletes a task's working copy. The shared planet it borrows from is left alone. */
+export function removeCheckout(checkoutsRoot: string, cwd: unknown): void {
+  fs.rmSync(validateCheckout(checkoutsRoot, cwd), { recursive: true, force: true })
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Validates an untrusted send request: the agent may only run inside a checkout we created. */

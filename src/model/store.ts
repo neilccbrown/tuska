@@ -181,12 +181,12 @@ let archiveCheckInFlight = false
 /** Archives a task, first checking its checkout for work that exists nowhere else. */
 export async function requestArchive(task: Task) {
   if (archiveCheckInFlight || task.archived || isBusy(task)) return
-  if (task.checkout?.state !== 'ready') return archive(task) // nothing on disk to lose
+  if (task.checkout?.state !== 'ready') return archive(task, false) // nothing on disk to lose
   archiveCheckInFlight = true
   try {
     const state = await platform.getRepoState(task.checkout.path)
     if (state.uncommitted || state.unpushed || state.stashes) archiveRequest.value = { taskId: task.id, state }
-    else archive(task)
+    else await archive(task, true) // nothing unsaved, so the working copy goes too
   } catch (e: any) {
     // If we can't tell, ask rather than silently assuming it's safe.
     archiveRequest.value = { taskId: task.id, error: String(e?.message ?? e) }
@@ -195,10 +195,11 @@ export async function requestArchive(task: Task) {
   }
 }
 
-export function confirmArchive() {
+/** Archives after the warning; `deleteCopy` is the user's choice about the working copy. */
+export async function confirmArchive(deleteCopy = false) {
   const task = archiveRequestTask.value
   archiveRequest.value = null
-  if (task) archive(task)
+  if (task) await archive(task, deleteCopy)
 }
 
 export function cancelArchive() {
@@ -209,7 +210,15 @@ export function unarchive(task: Task) {
   task.archived = false
 }
 
-function archive(task: Task) {
+async function archive(task: Task, deleteCopy: boolean) {
+  if (deleteCopy && task.checkout?.state === 'ready') {
+    try {
+      await platform.removeCheckout(task.checkout.path)
+      task.checkout = { state: 'removed' }
+    } catch (e) {
+      console.error('Could not delete the working copy; keeping it', e) // archive anyway: nothing is lost
+    }
+  }
   task.archived = true
   if (selectedId.value === task.id) selectedId.value = undefined
 }

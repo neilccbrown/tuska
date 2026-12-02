@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setupCheckout: (taskId: string, cwd: string, takenPorts: number[]) => ipcRenderer.invoke('repo:setup', taskId, cwd, takenPorts),
   respondApproval: (id: string, decision: unknown) => ipcRenderer.invoke('agent:approve', id, decision),
   getRepoState: (cwd: string) => ipcRenderer.invoke('repo:state', cwd),
+  removeCheckout: (cwd: string) => ipcRenderer.invoke('repo:remove', cwd),
   getRepoStats: (req: unknown) => ipcRenderer.invoke('repo:stats', req),
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),

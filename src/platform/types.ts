@@ -62,6 +62,8 @@ export interface Platform {
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
   getRepoState(cwd: string): Promise<RepoState>
+  /** Deletes a task's working copy from disk. */
+  removeCheckout(cwd: string): Promise<void>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */

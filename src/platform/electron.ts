@@ -6,6 +6,7 @@ interface ElectronAPI {
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
   getRepoState(cwd: string): Promise<RepoState>
+  removeCheckout(cwd: string): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
@@ -30,6 +31,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     respondApproval: (id, decision) => api.respondApproval(id, decision),
     setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
     getRepoState: (cwd) => api.getRepoState(cwd),
+    removeCheckout: (cwd) => api.removeCheckout(cwd),
     getRepoStats: (req) => api.getRepoStats(req),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),

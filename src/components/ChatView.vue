@@ -81,6 +81,7 @@ watch(() => props.task.id, async () => {
         <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
         <template v-else-if="task.checkout?.state === 'setup'">installing dependencies…</template>
         <template v-else-if="task.checkout?.state === 'error'">clone failed</template>
+        <template v-else-if="task.checkout?.state === 'removed'">working copy deleted</template>
         <template v-else>no checkout</template>
       </div>
       <div v-if="task.setup?.error || task.setup?.portError" class="setup-warning" role="alert">
