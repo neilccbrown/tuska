@@ -13,6 +13,7 @@ const ci = computed(() => {
   if (!s.ciQueued && !s.ciRunning) return 'CI idle'
   return `CI: ${s.ciRunning} running, ${s.ciQueued} queued`
 })
+const ciUrl = computed(() => (props.stats?.ciRepo ? `https://github.com/${props.stats.ciRepo}/actions` : undefined))
 const problems = computed(() => Object.values(props.stats?.errors ?? {}).filter(Boolean))
 const title = computed(() => {
   const s = props.stats
@@ -31,7 +32,8 @@ const title = computed(() => {
     <template v-else>
       <span v-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
-      <span v-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }">{{ ci }}</span>
+      <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" target="_blank" rel="noopener noreferrer">{{ ci }}</a>
+      <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }">{{ ci }}</span>
       <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? ' (some figures unavailable)' : 'status unavailable' }}</span>
     </template>
   </div>
@@ -40,6 +42,8 @@ const title = computed(() => {
 <style scoped>
 .status { padding: 0 10px 4px 30px; font-size: 11px; color: var(--fg-dim); display: flex; gap: 5px; flex-wrap: wrap; }
 .stale { opacity: .7; }
+.ci-link { color: inherit; text-decoration: none; }
+.ci-link:hover { text-decoration: underline; }
 .busy { color: var(--c-running); }
 .warn { color: var(--c-await); }
 </style>
