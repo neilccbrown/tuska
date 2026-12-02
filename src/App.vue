@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
-import NewProjectDialog from './components/NewProjectDialog.vue'
+import ProjectDialog from './components/ProjectDialog.vue'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import TaskTypePicker from './components/TaskTypePicker.vue'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
-  projects, requestArchive, selected, selectedId, sendPrompt, unarchive,
+  projects, requestArchive, selected, selectedId, sendPrompt, unarchive, updateProject,
 } from './model/store'
 
-const showNewProject = ref(false)
+/** null = closed; 'new' = adding; otherwise the id of the project being edited. */
+const projectDialog = ref<'new' | string | null>(null)
+const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
-function onCreateProject(gitUrl: string) {
-  addProject(gitUrl)
-  showNewProject.value = false
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
+  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl)
+  else addProject(gitUrl, upstreamUrl)
+  projectDialog.value = null
 }
 </script>
 
@@ -23,9 +26,9 @@ function onCreateProject(gitUrl: string) {
   <SplitPane>
     <template #left>
       <div class="toolbar">
-        <button @click="showNewProject = true">+ New project</button>
+        <button @click="projectDialog = 'new'">+ New project</button>
       </div>
-      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" />
     </template>
     <template #right>
       <template v-if="selected">
@@ -53,11 +56,12 @@ function onCreateProject(gitUrl: string) {
     @confirm="confirmArchive"
     @cancel="cancelArchive"
   />
-  <NewProjectDialog
-    :open="showNewProject"
-    :existing-urls="projects.map((p) => p.gitUrl)"
-    @create="onCreateProject"
-    @cancel="showNewProject = false"
+  <ProjectDialog
+    :open="projectDialog !== null"
+    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl }"
+    :existing-urls="projects.filter((p) => p.id !== editedProject?.id).map((p) => p.gitUrl)"
+    @save="onSaveProject"
+    @cancel="projectDialog = null"
   />
 </template>
 

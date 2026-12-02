@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { platform, type RepoState } from '../platform'
+import { platform, type RepoState, type RepoStats } from '../platform'
 import { projectNameFromUrl } from './git'
 import { applyAgentEvent, fail } from './events'
 import { deserialize, serialize } from './persist'
@@ -34,8 +34,50 @@ function findTask(taskId: string): Task | undefined {
   }
 }
 
-export function addProject(gitUrl: string) {
-  projects.value.push({ id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, tasks: [] })
+export function addProject(gitUrl: string, upstreamUrl?: string) {
+  const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, tasks: [] }
+  projects.value.push(project)
+  void refreshStats(project.id)
+}
+
+/** Changes a project's remotes. Existing checkouts are unaffected; new tasks clone from the new origin. */
+export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string) {
+  const p = projects.value.find((p) => p.id === projectId)
+  if (!p) return
+  p.gitUrl = gitUrl
+  p.upstreamUrl = upstreamUrl || undefined
+  void refreshStats(p.id)
+}
+
+// ---- Project status (open issues, CI queue) ----
+
+export interface ProjectStats extends RepoStats {
+  loading: boolean
+  /** Set when the backend itself couldn't be reached. */
+  failure?: string
+}
+export const projectStats = ref<Record<string, ProjectStats>>({})
+
+/** Issues live in the upstream repo when there is one (forks usually have none); CI runs on origin. */
+export async function refreshStats(projectId: string) {
+  const p = projects.value.find((p) => p.id === projectId)
+  if (!p) return
+  const prev = projectStats.value[projectId]
+  projectStats.value[projectId] = { ...(prev ?? { errors: {} }), loading: true, failure: undefined }
+  try {
+    const s = await platform.getRepoStats({ issuesUrl: p.upstreamUrl || p.gitUrl, ciUrl: p.gitUrl })
+    projectStats.value[projectId] = { ...s, loading: false }
+  } catch (e: any) {
+    projectStats.value[projectId] = { ...(prev ?? { errors: {} }), loading: false, failure: String(e?.message ?? e) }
+  }
+}
+
+const STATS_INTERVAL_MS = 2 * 60 * 1000
+function startStatsPolling() {
+  const all = () => projects.value.forEach((p) => void refreshStats(p.id))
+  all()
+  setInterval(() => { if (document.visibilityState === 'visible') all() }, STATS_INTERVAL_MS)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') all() })
 }
 
 /** Creates a task and immediately starts cloning the project into a fresh checkout. */
@@ -187,4 +229,5 @@ export async function init() {
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
   watch([projects, selectedId], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
+  startStatsPolling()
 }

@@ -16,6 +16,16 @@ export interface RepoState {
   stashes: number
 }
 
+/** Open-issue and CI-queue counts for a project (GitHub only). A figure is absent if it couldn't be fetched. */
+export interface RepoStats {
+  issues?: number
+  ciQueued?: number
+  ciRunning?: number
+  errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning', string>>
+  issuesRepo?: string
+  ciRepo?: string
+}
+
 export interface AppInfo {
   runtime: 'electron' | 'web'
   version: string
@@ -31,6 +41,8 @@ export interface Platform {
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
   getRepoState(cwd: string): Promise<RepoState>
+  /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */
+  getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** App state as JSON text, or null on first run. */

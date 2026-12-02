@@ -59,6 +59,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/repo-state', JSON.stringify({ cwd }))
   },
+  async getRepoStats(req) {
+    await needBackend()
+    return api('POST', '/api/repo-stats', JSON.stringify(req))
+  },
   async sendPrompt(req) {
     await needBackend()
     await api('POST', '/api/send', JSON.stringify(req))

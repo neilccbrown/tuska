@@ -2,6 +2,9 @@
 import { ref } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
+import { parseGitHubUrl } from '../model/git'
+import { projectStats } from '../model/store'
+import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
 
 defineProps<{ projects: Project[]; selectedId?: string }>()
@@ -10,6 +13,7 @@ const emit = defineEmits<{
   'add-task': [projectId: string]
   archive: [task: Task]
   unarchive: [task: Task]
+  'edit-project': [projectId: string]
 }>()
 
 const collapsed = ref(new Set<string>())
@@ -38,18 +42,22 @@ function openMenu(e: MouseEvent, task: Task) {
       }]
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
+function openProjectMenu(e: MouseEvent, p: Project) {
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: 'Edit project…', onSelect: () => emit('edit-project', p.id) }] }
+}
 </script>
 
 <template>
   <nav class="task-list">
     <section v-for="p in projects" :key="p.id">
-      <div class="project-row">
+      <div class="project-row" @contextmenu.prevent="openProjectMenu($event, p)">
         <button class="project" :title="p.gitUrl" @click="toggleProject(p.id)" :aria-expanded="!collapsed.has(p.id)">
           <span class="chevron" :class="{ closed: collapsed.has(p.id) }">▾</span>
           {{ p.name }}
         </button>
         <button class="add-task" title="New task" aria-label="New task" @click="emit('add-task', p.id)">+</button>
       </div>
+      <ProjectStatus :stats="projectStats[p.id]" :supported="!!parseGitHubUrl(p.upstreamUrl || p.gitUrl) || !!parseGitHubUrl(p.gitUrl)" />
       <ul v-show="!collapsed.has(p.id)">
         <li v-for="t in active(p)" :key="t.id" @contextmenu.prevent="openMenu($event, t)">
           <TaskRow :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />

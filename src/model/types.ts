@@ -74,7 +74,9 @@ export interface Task {
 export interface Project {
   id: string
   name: string
-  /** Remote Git URL; tasks run in a checkout of this repository. */
+  /** Origin: the remote Git URL tasks are cloned from; CI status is read from here. */
   gitUrl: string
+  /** Upstream repository, when different from origin (e.g. you work on a fork). Issues are counted here. */
+  upstreamUrl?: string
   tasks: Task[]
 }

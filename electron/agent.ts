@@ -65,9 +65,8 @@ export function cloneRepo(
   })
 }
 
-function resolveClaude(): string {
-  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN
-  // A GUI-launched Electron app often lacks the shell's PATH, so also try common install dirs.
+/** Finds an executable. A GUI-launched Electron app often lacks the shell's PATH, so also try common install dirs. */
+export function resolveBinary(name: string): string | undefined {
   const dirs = [
     ...(process.env.PATH ?? '').split(path.delimiter),
     path.join(os.homedir(), '.local/bin'),
@@ -75,10 +74,13 @@ function resolveClaude(): string {
     '/usr/local/bin',
   ]
   for (const d of dirs) {
-    const p = path.join(d, 'claude')
+    const p = path.join(d, name)
     if (d && fs.existsSync(p)) return p
   }
-  return 'claude'
+}
+
+function resolveClaude(): string {
+  return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
 }
 
 export interface SendRequest {

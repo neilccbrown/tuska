@@ -8,6 +8,7 @@
  *   PUT  /api/state   -> saves the request body
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
+ *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
  *
@@ -19,6 +20,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { AgentRunner, cloneRepo, getRepoState, validateCheckout, validateSend } from '../electron/agent'
+import { getRepoStats } from '../electron/github'
 import { loadState, saveState } from '../electron/state'
 
 const PORT = Number(process.env.FUTURE_IDE_SERVER_PORT ?? 8787)
@@ -94,6 +96,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/repo-state') {
     const { cwd } = JSON.parse(await readBody(req))
     return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd)))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
+    const { issuesUrl, ciUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, await getRepoStats(issuesUrl, ciUrl))
   }
   json(res, 404, { error: 'Not found' })
 }

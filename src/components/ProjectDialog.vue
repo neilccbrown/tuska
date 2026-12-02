@@ -1,0 +1,87 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { DEFAULT_GIT_URL, isValidGitUrl } from '../model/git'
+
+const props = defineProps<{
+  open: boolean
+  /** Present when editing an existing project. */
+  editing?: { gitUrl: string; upstreamUrl?: string }
+  /** Origin URLs already used by other projects. */
+  existingUrls: string[]
+}>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined]; cancel: [] }>()
+
+const dialog = ref<HTMLDialogElement>()
+const originInput = ref<HTMLInputElement>()
+const origin = ref(DEFAULT_GIT_URL)
+const upstream = ref('')
+
+const o = computed(() => origin.value.trim())
+const u = computed(() => upstream.value.trim())
+const originError = computed(() => {
+  if (!o.value) return ''
+  if (!isValidGitUrl(o.value)) return 'Enter a Git URL, e.g. https://github.com/owner/repo.git'
+  if (props.existingUrls.includes(o.value)) return 'This project has already been added'
+  return ''
+})
+const upstreamError = computed(() => (u.value && !isValidGitUrl(u.value) ? 'Enter a Git URL, or leave blank' : ''))
+const canSubmit = computed(() => !!o.value && !originError.value && !upstreamError.value)
+
+watch(() => props.open, async (open) => {
+  if (open) {
+    origin.value = props.editing?.gitUrl ?? DEFAULT_GIT_URL
+    upstream.value = props.editing?.upstreamUrl ?? ''
+    dialog.value?.showModal()
+    await nextTick()
+    originInput.value?.select()
+  } else if (dialog.value?.open) {
+    dialog.value.close()
+  }
+})
+
+function submit() {
+  if (canSubmit.value) emit('save', o.value, u.value || undefined)
+}
+</script>
+
+<template>
+  <dialog ref="dialog" @cancel.prevent="emit('cancel')" @click.self="emit('cancel')">
+    <form @submit.prevent="submit">
+      <h2>{{ editing ? 'Edit project' : 'New project' }}</h2>
+      <label>
+        Origin repository URL
+        <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" />
+        <span class="help">Tasks are cloned from here, and CI status is read from here.</span>
+      </label>
+      <p class="error">{{ originError }}</p>
+      <label>
+        Upstream repository URL <span class="opt">(optional)</span>
+        <input v-model="upstream" type="text" spellcheck="false" autocomplete="off" placeholder="Same as origin" />
+        <span class="help">Open issues are counted here. Set this if you work on a fork and issues live in the original repository.</span>
+      </label>
+      <p class="error">{{ upstreamError }}</p>
+      <p v-if="editing" class="help">Existing task checkouts are not changed; new tasks use these URLs.</p>
+      <div class="buttons">
+        <button type="button" @click="emit('cancel')">Cancel</button>
+        <button type="submit" class="primary" :disabled="!canSubmit">{{ editing ? 'Save' : 'Add project' }}</button>
+      </div>
+    </form>
+  </dialog>
+</template>
+
+<style scoped>
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 500px; max-width: 90vw; }
+dialog::backdrop { background: rgba(0, 0, 0, .4); }
+form { padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }
+h2 { margin: 0 0 4px; font-size: 15px; }
+label { display: flex; flex-direction: column; gap: 6px; color: var(--fg); }
+.opt, .help { color: var(--fg-dim); font-size: 12px; }
+p.help { margin: 0; }
+input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+input:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
+.error { margin: 0; min-height: 1.2em; color: var(--c-error); font-size: 12px; }
+.buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
+button.primary { background: var(--c-running); border-color: var(--c-running); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+</style>
