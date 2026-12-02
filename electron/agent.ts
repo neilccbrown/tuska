@@ -3,67 +3,40 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { ApprovalBroker } from './approvals'
+import { createSatellite, ensurePlanet, isInsidePlanets, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
 
 export type Emit = (taskId: string, event: unknown) => void
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
 
-export function repoNameFromUrl(url: string): string {
-  const last = url.replace(/\/+$/, '').split(/[/:]/).pop() ?? 'repo'
-  return last.replace(/\.git$/, '').replace(/[^A-Za-z0-9._-]/g, '_') || 'repo'
-}
+export { detachFromPlanet, repairSatellite, repoNameFromUrl } from './planet'
 
 /**
- * Clones gitUrl into <root>/<repo>/<taskId> and returns that path.
+ * Creates a task's checkout (a "satellite") at <root>/<repo>/<taskId> and returns its path. It borrows its history from
+ * the project's shared "planet" (created on first use, refreshed on later ones); see planet.ts.
  * onProgress receives each progress line git prints (e.g. "Receiving objects:  45% (450/1000)").
  */
-export function cloneRepo(
+export async function cloneRepo(
   root: string,
   taskId: string,
   gitUrl: string,
   onProgress: (line: string) => void = () => {},
 ): Promise<string> {
-  if (!SAFE_ID.test(taskId)) return Promise.reject(new Error('Invalid task id'))
-  if (!gitUrl || gitUrl.startsWith('-') || /\s/.test(gitUrl)) return Promise.reject(new Error('Invalid Git URL'))
+  if (!SAFE_ID.test(taskId)) throw new Error('Invalid task id')
+  if (!gitUrl || gitUrl.startsWith('-') || /\s/.test(gitUrl)) throw new Error('Invalid Git URL')
 
   const dest = path.join(root, repoNameFromUrl(gitUrl), taskId)
-  if (fs.existsSync(dest)) return Promise.reject(new Error(`Checkout already exists: ${dest}`))
+  if (fs.existsSync(dest)) throw new Error(`Checkout already exists: ${dest}`)
   fs.mkdirSync(path.dirname(dest), { recursive: true })
-
-  return new Promise((resolve, reject) => {
-    // --progress forces progress output even though stderr isn't a terminal.
-    const child = spawn(
-      'git',
-      ['-c', 'protocol.ext.allow=never', 'clone', '--progress', '--', gitUrl, dest],
-      { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'ignore', 'pipe'] },
-    )
-    let pending = ''
-    const tail: string[] = []
-    const flush = (final: boolean) => {
-      // git redraws progress with \r, so both \r and \n end a line.
-      const parts = pending.split(/[\r\n]+/)
-      pending = final ? '' : (parts.pop() ?? '')
-      for (const part of parts) {
-        const line = part.trim()
-        if (line) { tail.push(line); if (tail.length > 6) tail.shift(); onProgress(line) }
-      }
-    }
-    child.stderr.on('data', (c: Buffer) => { pending += c.toString('utf8'); flush(false) })
-    child.on('error', (e) => {
-      fs.rmSync(dest, { recursive: true, force: true })
-      reject(new Error(e.message))
-    })
-    child.on('close', (code) => {
-      flush(true)
-      if (code === 0) resolve(dest)
-      else {
-        fs.rmSync(dest, { recursive: true, force: true })
-        const fatal = tail.findIndex((l) => l.startsWith('fatal:') || l.startsWith('error:'))
-        reject(new Error(fatal >= 0 ? tail.slice(fatal).join('\n') : `git clone failed (exit ${code})`))
-      }
-    })
-  })
+  try {
+    const planet = await ensurePlanet(root, gitUrl, onProgress)
+    await createSatellite(planet, dest, gitUrl, onProgress)
+    return dest
+  } catch (e) {
+    fs.rmSync(dest, { recursive: true, force: true })
+    throw e
+  }
 }
 
 /** Finds an executable. A GUI-launched Electron app often lacks the shell's PATH, so also try common install dirs. */
@@ -111,7 +84,8 @@ export interface SendRequest {
 export function validateCheckout(checkoutsRoot: string, cwd: unknown): string {
   const root = path.resolve(checkoutsRoot) + path.sep
   const resolved = path.resolve(String(cwd))
-  if (!resolved.startsWith(root) || !fs.existsSync(resolved)) throw new Error('Checkout not found')
+  // The planets (shared history) are an implementation detail: never a place an agent may run or the UI may inspect.
+  if (!resolved.startsWith(root) || isInsidePlanets(checkoutsRoot, resolved) || !fs.existsSync(resolved)) throw new Error('Checkout not found')
   return resolved
 }
 

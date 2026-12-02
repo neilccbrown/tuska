@@ -173,12 +173,12 @@ describe('AgentRunner with approvals (fake claude)', () => {
     })
     expect(toolResult(evs, 'tool_3')).toMatchObject({ is_error: true, content: 'This command requires approval' })
   })
-  it('validates allow rules from the renderer', () => {
-    const base = { taskId: 'a', cwd: path.join(root), sessionId: '123e4567-e89b-42d3-a456-426614174000', prompt: 'x' }
-    const cwd = fs.readdirSync(root).length ? path.join(root, fs.readdirSync(root)[0], fs.readdirSync(path.join(root, fs.readdirSync(root)[0]))[0]) : root
-    expect(() => validateSend(root, { ...base, cwd, allowRules: [1] })).toThrow('Invalid allow rules')
-    expect(() => validateSend(root, { ...base, cwd, allowRules: Array(501).fill('x') })).toThrow('Invalid allow rules')
-    expect(validateSend(root, { ...base, cwd, allowRules: ['a\nb'] }).req.allowRules).toEqual(['a\nb'])
-    expect(validateSend(root, { ...base, cwd }).req.allowRules).toEqual([])
+  it('validates allow rules from the renderer', async () => {
+    const cwd = await cloneRepo(root, 'rules1', `file://${origin}`)
+    const base = { taskId: 'a', cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', prompt: 'x' }
+    expect(() => validateSend(root, { ...base, allowRules: [1] })).toThrow('Invalid allow rules')
+    expect(() => validateSend(root, { ...base, allowRules: Array(501).fill('x') })).toThrow('Invalid allow rules')
+    expect(validateSend(root, { ...base, allowRules: ['a\nb'] }).req.allowRules).toEqual(['a\nb'])
+    expect(validateSend(root, base).req.allowRules).toEqual([])
   })
 })

@@ -1,0 +1,267 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { cloneRepo, detachFromPlanet, getRepoState, repairSatellite, validateCheckout } from '../../electron/agent'
+import { ensurePlanet, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
+import { git, makeRepo, tmpDir } from './helpers'
+
+const made: string[] = []
+afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })))
+
+/** A fresh upstream repository and an empty checkouts root for each test. */
+let origin: string, root: string, url: string
+beforeEach(() => {
+  origin = makeRepo(); root = tmpDir('future-ide-planet-'); url = `file://${origin}`
+  made.push(origin, root)
+})
+
+const out = (cwd: string, cmd: string) => git(cwd, cmd).toString().trim()
+const branch = (cwd: string) => out(cwd, 'branch --show-current')
+const commitUpstream = (name: string) => { fs.writeFileSync(path.join(origin, name), name); git(origin, 'add -A'); git(origin, `commit -qm ${name}`) }
+const planetDirs = () => fs.readdirSync(path.join(root, PLANETS_DIR))
+
+describe('creating checkouts from a shared planet', () => {
+  it('builds a hidden bare planet on first use, and a satellite that borrows its history', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const planet = planetPath(root, url)
+
+    expect(planetDirs()).toHaveLength(1)
+    expect(out(planet, 'rev-parse --is-bare-repository')).toBe('true') // no working files, so nothing to edit by accident
+    expect(fs.existsSync(path.join(sat, 'README.md'))).toBe(true)
+    expect(out(sat, 'rev-list --count HEAD')).toBe(out(origin, 'rev-list --count HEAD'))
+    // The satellite's history is the planet's, reached through a path in a text file:
+    expect(fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').trim()).toBe(path.join(planet, 'objects'))
+    expect(out(sat, 'count-objects -v')).toMatch(/^count: 0$/m) // nothing stored locally yet
+  })
+
+  it('sends pulls and pushes to the real remote, never to the planet', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const planet = planetPath(root, url)
+    expect(out(sat, 'remote get-url origin')).toBe(url)
+
+    // Push: a branch made in the satellite lands in the real remote and not the planet.
+    git(sat, 'checkout -q -b pushed-branch'); fs.writeFileSync(path.join(sat, 'p.txt'), 'p'); git(sat, 'add -A'); git(sat, 'commit -qm p')
+    git(sat, 'push -q origin pushed-branch')
+    expect(out(origin, 'branch --list pushed-branch')).toContain('pushed-branch')
+    expect(out(planet, 'branch --list pushed-branch')).toBe('')
+
+    // Pull: a new upstream commit is fetched straight from the remote into the satellite; the planet is untouched.
+    commitUpstream('upstream-news.txt')
+    const planetTip = out(planet, `rev-parse ${branch(origin)}`)
+    git(sat, 'fetch -q origin')
+    expect(out(sat, `rev-parse origin/${branch(origin)}`)).toBe(out(origin, 'rev-parse HEAD'))
+    expect(out(planet, `rev-parse ${branch(origin)}`)).toBe(planetTip) // the planet only moves when we refresh it
+  })
+
+  it('refreshes the planet for the next task, which therefore starts up to date', async () => {
+    const first = await cloneRepo(root, 't1', url)
+    commitUpstream('new-upstream-file.txt')
+    const second = await cloneRepo(root, 't2', url)
+
+    expect(planetDirs()).toHaveLength(1) // reused, not rebuilt
+    expect(fs.existsSync(path.join(second, 'new-upstream-file.txt'))).toBe(true)
+    expect(fs.existsSync(path.join(first, 'new-upstream-file.txt'))).toBe(false) // the first checkout is left exactly as it was
+  })
+
+  it('keeps satellites independent: one task’s commits and stash do not show up in another', async () => {
+    const a = await cloneRepo(root, 'ta', url)
+    const b = await cloneRepo(root, 'tb', url)
+    fs.writeFileSync(path.join(a, 'work.txt'), 'w'); git(a, 'add -A'); git(a, 'commit -qm work')
+    fs.appendFileSync(path.join(a, 'README.md'), 'edit\n'); git(a, 'stash -q')
+
+    expect(await getRepoState(a)).toEqual({ uncommitted: 0, unpushed: 1, stashes: 1 })
+    expect(await getRepoState(b)).toEqual({ uncommitted: 0, unpushed: 0, stashes: 0 })
+    expect(out(b, 'branch --list')).not.toContain('work')
+  })
+
+  it('stores what an agent commits in the satellite itself, not in the planet', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    fs.writeFileSync(path.join(sat, 'mine.txt'), 'mine'); git(sat, 'add -A'); git(sat, 'commit -qm mine')
+    const sha = out(sat, 'rev-parse HEAD')
+    expect(() => git(planetPath(root, url), `cat-file -e ${sha}`)).toThrow()
+  })
+
+  it('survives several tasks being created at the same moment', async () => {
+    const dirs = await Promise.all(['c1', 'c2', 'c3', 'c4'].map((id) => cloneRepo(root, id, url)))
+    expect(dirs.every((d) => fs.existsSync(path.join(d, 'README.md')))).toBe(true)
+    expect(planetDirs()).toHaveLength(1)
+    expect(await planetHealthy(planetPath(root, url))).toBe(true)
+  })
+
+  it('reports progress, including a plain-language line for the one-time setup', async () => {
+    const lines: string[] = []
+    await cloneRepo(root, 't1', url, (l) => lines.push(l))
+    expect(lines.some((l) => /Setting up shared history/.test(l))).toBe(true)
+    expect(lines).toContain('Creating checkout')
+    const again: string[] = []
+    await cloneRepo(root, 't2', url, (l) => again.push(l))
+    expect(again.some((l) => /Setting up shared history/.test(l))).toBe(false)
+    expect(again).toContain('Updating shared history')
+  })
+
+  it('keeps projects with the same repository name apart', () => {
+    const a = planetPath(root, 'https://github.com/alice/app.git'), b = planetPath(root, 'https://github.com/bob/app.git')
+    expect(a).not.toBe(b)
+    expect(planetPath(root, 'https://github.com/alice/app')).toBe(a)   // spelling variants share one planet
+    expect(planetPath(root, 'https://github.com/alice/app.git/')).toBe(a)
+  })
+})
+
+describe('failures leave nothing half-built', () => {
+  it('a failed first clone leaves no planet and no checkout', async () => {
+    await expect(cloneRepo(root, 'bad', 'file:///nonexistent/repo')).rejects.toThrow(/fatal:/)
+    expect(fs.existsSync(path.join(root, PLANETS_DIR)) ? planetDirs() : []).toEqual([])
+    expect(fs.existsSync(path.join(root, 'repo', 'bad'))).toBe(false)
+  })
+
+  it('starts a task from the last known state when the remote cannot be reached', async () => {
+    await cloneRepo(root, 't1', url)
+    fs.renameSync(origin, `${origin}.away`); made.push(`${origin}.away`)
+    const lines: string[] = []
+    const sat = await cloneRepo(root, 't2', url, (l) => lines.push(l))
+    expect(fs.existsSync(path.join(sat, 'README.md'))).toBe(true)
+    expect(lines.some((l) => /Could not update shared history/.test(l))).toBe(true)
+  })
+})
+
+describe('safeguards for the shared history', () => {
+  it('configures the planet never to discard anything', async () => {
+    await cloneRepo(root, 't1', url)
+    const planet = planetPath(root, url)
+    const cfg = (k: string) => out(planet, `config --get ${k}`)
+    expect(cfg('core.logAllRefUpdates')).toBe('always')
+    expect(cfg('gc.auto')).toBe('0')
+    expect(cfg('gc.pruneExpire')).toBe('never')
+    expect(cfg('gc.reflogExpire')).toBe('never')
+    expect(cfg('gc.reflogExpireUnreachable')).toBe('never')
+    expect(cfg('maintenance.auto')).toBe('false')
+  })
+
+  it('re-applies the protection to a planet that lost it', async () => {
+    await cloneRepo(root, 't1', url)
+    const planet = planetPath(root, url)
+    git(planet, 'config gc.pruneExpire now'); git(planet, 'config --unset core.logAllRefUpdates')
+    await ensurePlanet(root, url)
+    expect(out(planet, 'config --get gc.pruneExpire')).toBe('never')
+    expect(out(planet, 'config --get core.logAllRefUpdates')).toBe('always')
+  })
+
+  describe('when upstream rewrites or deletes a branch that a task is still using', () => {
+    async function scenario() {
+      git(origin, 'checkout -q -b feature'); commitUpstream('feature.txt'); git(origin, 'checkout -q -')
+      const sat = await cloneRepo(root, 't1', url)
+      git(sat, 'checkout -q -b mine origin/feature')
+      const tip = out(sat, 'rev-parse mine')
+      // Upstream force-pushes over the branch (the old tip is now on no branch), and the planet follows.
+      git(origin, 'checkout -q feature'); git(origin, 'commit -q --amend -m rewritten'); git(origin, 'checkout -q -')
+      await ensurePlanet(root, url)
+      return { sat, tip, planet: planetPath(root, url) }
+    }
+    const readable = (sat: string, tip: string) => { try { return out(sat, `cat-file -t ${tip}`) === 'commit' && out(sat, 'log --oneline -1 mine').length > 0 } catch { return false } }
+
+    it.each([
+      ['git gc', 'gc -q'],
+      ['git gc --prune=now', 'gc -q --prune=now'],
+      ['git prune (unconditional)', 'prune'],
+    ])('the task keeps working after %s is run on the planet', async (_label, cmd) => {
+      const { sat, tip, planet } = await scenario()
+      git(planet, cmd)
+      expect(readable(sat, tip)).toBe(true)
+    })
+
+    it('shows what the safeguards protect against: without them the same history is lost', async () => {
+      const { sat, tip, planet } = await scenario()
+      git(planet, 'config gc.pruneExpire now'); git(planet, 'config core.logAllRefUpdates false')
+      git(planet, 'reflog expire --expire=now --all'); git(planet, 'gc -q --prune=now')
+      expect(readable(sat, tip)).toBe(false)
+    })
+
+    it('does not delete a planet branch when upstream deletes it (no pruning on refresh)', async () => {
+      git(origin, 'branch gone'); await cloneRepo(root, 't1', url)
+      git(origin, 'branch -D gone -q'); await ensurePlanet(root, url)
+      expect(out(planetPath(root, url), 'branch --list gone')).toContain('gone')
+    })
+
+    it('but new checkouts do not show branches that no longer exist upstream', async () => {
+      git(origin, 'branch gone'); await cloneRepo(root, 't1', url)
+      git(origin, 'branch -D gone -q')
+      const sat = await cloneRepo(root, 't2', url)
+      expect(out(sat, 'branch -r')).not.toContain('origin/gone')
+    })
+  })
+
+  it('moves a damaged planet aside, rather than deleting it, and rebuilds it', async () => {
+    await cloneRepo(root, 't1', url)
+    const planet = planetPath(root, url)
+    fs.rmSync(path.join(planet, 'HEAD')); fs.rmSync(path.join(planet, 'objects'), { recursive: true })
+    expect(await planetHealthy(planet)).toBe(false)
+    const sat = await cloneRepo(root, 't2', url)
+    expect(fs.existsSync(path.join(sat, 'README.md'))).toBe(true)
+    expect(await planetHealthy(planet)).toBe(true)
+    expect(planetDirs().some((d) => d.includes('.corrupt-'))).toBe(true)
+  })
+
+  it('follows the remote when its default branch changes, so new tasks start on the new default', async () => {
+    git(origin, 'branch develop'); await cloneRepo(root, 't1', url)
+    const old = branch(origin)
+    git(origin, 'checkout -q develop'); git(origin, `branch -D ${old} -q`)
+    const sat = await cloneRepo(root, 't2', url)
+    expect(branch(sat)).toBe('develop')
+  })
+
+  describe('if the planet is deleted by hand', () => {
+    it('rebuilds it before the next prompt, which heals every task that used it', async () => {
+      const a = await cloneRepo(root, 'ta', url), b = await cloneRepo(root, 'tb', url)
+      fs.rmSync(planetPath(root, url), { recursive: true })
+      expect(() => out(a, 'log --oneline -1')).toThrow() // the borrowed history is gone
+
+      expect(await repairSatellite(root, a)).toBe(true)
+      expect(out(a, 'log --oneline -1')).toBeTruthy()
+      expect(out(b, 'log --oneline -1')).toBeTruthy() // healed too: same path, same content
+      expect(await repairSatellite(root, a)).toBe(false) // healthy now: nothing to do
+    })
+
+    it('does nothing for checkouts that do not borrow anything (older full clones)', async () => {
+      const full = path.join(tmpDir('future-ide-full-'), 'clone'); made.push(path.dirname(full))
+      git(origin, `clone -q ${origin} ${full}`)
+      expect(await repairSatellite(root, full)).toBe(false)
+    })
+
+    it('refuses to guess when the planet cannot be matched to the checkout’s remote', async () => {
+      const sat = await cloneRepo(root, 't1', url)
+      fs.rmSync(planetPath(root, url), { recursive: true })
+      git(sat, 'remote set-url origin https://example.com/someone/else.git')
+      await expect(repairSatellite(root, sat)).rejects.toThrow(/cannot be restored automatically/)
+    })
+  })
+
+  describe('making a checkout independent (before deleting a planet)', () => {
+    it('copies the borrowed history in, so the planet can then be deleted safely', async () => {
+      const sat = await cloneRepo(root, 't1', url)
+      fs.writeFileSync(path.join(sat, 'mine.txt'), 'mine'); git(sat, 'add -A'); git(sat, 'commit -qm mine')
+      expect(await detachFromPlanet(sat)).toBe(true)
+      expect(fs.existsSync(path.join(sat, '.git/objects/info/alternates'))).toBe(false)
+
+      fs.rmSync(path.join(root, PLANETS_DIR), { recursive: true })
+      expect(out(sat, 'rev-list --count HEAD')).toBe(String(Number(out(origin, 'rev-list --count HEAD')) + 1))
+      expect(() => git(sat, 'fsck --connectivity-only')).not.toThrow()
+      expect(fs.readFileSync(path.join(sat, 'README.md'), 'utf8')).toBe('hello\n')
+    })
+    it('says so when a checkout was already independent', async () => {
+      const sat = await cloneRepo(root, 't1', url)
+      await detachFromPlanet(sat)
+      expect(await detachFromPlanet(sat)).toBe(false)
+    })
+  })
+
+  it('keeps the planet out of reach: it is never a valid place to run an agent or inspect', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const planet = planetPath(root, url)
+    expect(isInsidePlanets(root, planet)).toBe(true)
+    expect(isInsidePlanets(root, sat)).toBe(false)
+    expect(() => validateCheckout(root, planet)).toThrow('Checkout not found')
+    expect(() => validateCheckout(root, path.join(planet, 'objects'))).toThrow('Checkout not found')
+    expect(() => validateCheckout(root, path.join(root, PLANETS_DIR))).toThrow('Checkout not found')
+    expect(validateCheckout(root, sat)).toContain('t1')
+  })
+})

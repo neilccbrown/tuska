@@ -1,0 +1,214 @@
+import { execFile, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+
+/**
+ * Shared project history: one "planet" per project, one "satellite" per task.
+ *
+ * The planet is a bare repository, hidden under <checkouts>/_planets, holding a project's full history. Each
+ * satellite (a task's working folder) is an ordinary independent repository that borrows the planet's history
+ * through git "alternates" (`objects/info/alternates`, just a path), so it costs only its working files. Branches,
+ * stashes, config and remotes are all per-satellite. Fetches and pushes from a satellite go straight to the real
+ * remote; the planet is only refreshed from the remote, by us, before each new satellite is made.
+ *
+ * SAFETY: a satellite depends on the planet keeping every object it ever fetched. So the planet is configured never
+ * to expire reflogs or prune, never auto-gc, and is fetched WITHOUT --prune (deleting a ref deletes its reflog, which
+ * is what keeps rewritten/deleted upstream commits alive). If the planet is lost, recreating it at the same path
+ * heals satellites, because objects are content-addressed (see repairSatellite). detachFromPlanet makes a satellite
+ * fully independent, e.g. before the planet is deleted.
+ */
+export const PLANETS_DIR = '_planets'
+
+export function repoNameFromUrl(url: string): string {
+  const last = url.replace(/\/+$/, '').split(/[/:]/).pop() ?? 'repo'
+  return last.replace(/\.git$/, '').replace(/[^A-Za-z0-9._-]/g, '_') || 'repo'
+}
+
+/** Where a project's planet lives. Keyed by URL (not just name), so two repos called "app" never collide. */
+export function planetPath(root: string, gitUrl: string): string {
+  const normalized = gitUrl.trim().replace(/\/+$/, '').replace(/\.git$/i, '')
+  const hash = createHash('sha1').update(normalized).digest('hex').slice(0, 10)
+  return path.join(root, PLANETS_DIR, `${repoNameFromUrl(gitUrl)}-${hash}.git`)
+}
+
+/** True for anything inside the hidden planets folder. */
+export function isInsidePlanets(root: string, p: string): boolean {
+  const planets = path.join(path.resolve(root), PLANETS_DIR)
+  const resolved = path.resolve(p)
+  return resolved === planets || resolved.startsWith(planets + path.sep)
+}
+
+const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+
+/** Runs git and returns stdout; rejects with git's message. */
+export function git(cwd: string, args: string[], timeout = 30000): Promise<string> {
+  return new Promise((resolve, reject) =>
+    execFile('git', args, { cwd, timeout, env: ENV, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) =>
+      err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
+  )
+}
+
+/** Runs a long git command (clone/fetch), reporting each progress line git prints. Rejects with git's fatal message. */
+function gitStreaming(args: string[], cwd: string | undefined, onProgress: (line: string) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', ['-c', 'protocol.ext.allow=never', ...args], { cwd, env: ENV, stdio: ['ignore', 'ignore', 'pipe'] })
+    let pending = ''
+    const tail: string[] = []
+    const flush = (final: boolean) => {
+      // git redraws progress with \r, so both \r and \n end a line.
+      const parts = pending.split(/[\r\n]+/)
+      pending = final ? '' : (parts.pop() ?? '')
+      for (const part of parts) {
+        const line = part.trim()
+        if (line) { tail.push(line); if (tail.length > 6) tail.shift(); onProgress(line) }
+      }
+    }
+    child.stderr.on('data', (c: Buffer) => { pending += c.toString('utf8'); flush(false) })
+    child.on('error', (e) => reject(new Error(e.message)))
+    child.on('close', (code) => {
+      flush(true)
+      if (code === 0) return resolve()
+      const fatal = tail.findIndex((l) => l.startsWith('fatal:') || l.startsWith('error:'))
+      reject(new Error(fatal >= 0 ? tail.slice(fatal).join('\n') : `git ${args[0]} failed (exit ${code})`))
+    })
+  })
+}
+
+/** Serialises work on one planet: two git processes must not update the same repository at once. */
+const locks = new Map<string, Promise<unknown>>()
+function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (locks.get(key) ?? Promise.resolve()).catch(() => {}).then(fn)
+  locks.set(key, run)
+  void run.finally(() => { if (locks.get(key) === run) locks.delete(key) }).catch(() => {})
+  return run
+}
+
+/** The settings that stop git from ever discarding history the satellites may still need. */
+const PROTECTION: [string, string][] = [
+  ['core.logAllRefUpdates', 'always'], // bare repos don't keep reflogs by default; the reflog is what keeps replaced tips alive
+  ['gc.auto', '0'],
+  ['gc.pruneExpire', 'never'],
+  ['gc.reflogExpire', 'never'],
+  ['gc.reflogExpireUnreachable', 'never'],
+  ['maintenance.auto', 'false'],
+  ['receive.autogc', 'false'],
+]
+
+async function configurePlanet(dir: string) {
+  for (const [k, v] of PROTECTION) await git(dir, ['config', k, v])
+  // Mirror the remote's branches and tags into the planet's own refs (a bare clone does not set this up).
+  await git(dir, ['config', '--replace-all', 'remote.origin.fetch', '+refs/heads/*:refs/heads/*'])
+  await git(dir, ['config', '--add', 'remote.origin.fetch', '+refs/tags/*:refs/tags/*'])
+}
+
+export async function planetHealthy(dir: string): Promise<boolean> {
+  if (!fs.existsSync(dir)) return false
+  try {
+    return (await git(dir, ['rev-parse', '--is-bare-repository'], 10000)).trim() === 'true'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Points the planet's HEAD at the remote's current default branch, so new checkouts start on it. (The planet never
+ * prunes, so after the remote changes its default the old branch still exists and HEAD would silently stay on it.)
+ * Skipped when the remote cannot be reached.
+ */
+async function followRemoteHead(dir: string) {
+  try {
+    const m = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(await git(dir, ['ls-remote', '--symref', 'origin', 'HEAD']))
+    if (!m) return
+    await git(dir, ['rev-parse', '--verify', '-q', `refs/heads/${m[1]}`], 10000) // only if we actually have that branch
+    await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${m[1]}`])
+  } catch { /* offline, empty remote, or unknown branch: leave HEAD as it is */ }
+}
+
+/**
+ * Makes sure the planet exists and is up to date, creating it on first use. Returns its path.
+ * A failed refresh is not fatal when a planet already exists (e.g. offline): we carry on with what we have.
+ */
+export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}): Promise<string> {
+  const dir = planetPath(root, gitUrl)
+  return withLock(dir, async () => {
+    if (fs.existsSync(dir) && !(await planetHealthy(dir))) {
+      // Never delete something that may hold the only copy of history; move it aside and rebuild.
+      fs.renameSync(dir, `${dir}.corrupt-${Date.now()}`)
+    }
+    if (!fs.existsSync(dir)) {
+      onProgress(`Setting up shared history for ${repoNameFromUrl(gitUrl)} (one time per project)`)
+      fs.mkdirSync(path.dirname(dir), { recursive: true })
+      try {
+        await gitStreaming(['clone', '--bare', '--progress', '--', gitUrl, dir], undefined, onProgress)
+        await configurePlanet(dir)
+        await followRemoteHead(dir)
+      } catch (e) {
+        fs.rmSync(dir, { recursive: true, force: true })
+        throw e
+      }
+      return dir
+    }
+    await configurePlanet(dir) // (re)applies the protection, in case it was edited or an old planet lacks it
+    onProgress('Updating shared history')
+    try {
+      // No --prune: deleting a ref would also delete its reflog, and with it the protection for rewritten history.
+      await gitStreaming(['fetch', '--progress', 'origin'], dir, onProgress)
+      await followRemoteHead(dir)
+    } catch (e) {
+      onProgress(`Could not update shared history (${(e as Error).message.split('\n')[0]}); using what is already here`)
+    }
+    return dir
+  })
+}
+
+/** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
+export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}) {
+  onProgress('Creating checkout')
+  await gitStreaming(['clone', '--shared', '--progress', '--', planetDir, dest], undefined, onProgress)
+  await git(dest, ['remote', 'set-url', 'origin', gitUrl])
+  try {
+    // Sync with the real remote and drop remote-tracking branches deleted upstream. Quick: nearly all objects are already shared.
+    await gitStreaming(['fetch', '--prune', '--progress', 'origin'], dest, onProgress)
+  } catch (e) {
+    onProgress(`Could not reach the remote (${(e as Error).message.split('\n')[0]}); the checkout is as of the last update`)
+  }
+}
+
+/** Reads the planet a satellite borrows from, if any (older full-clone checkouts and detached satellites have none). */
+function planetOf(cwd: string): string | undefined {
+  try {
+    const first = fs.readFileSync(path.join(cwd, '.git', 'objects', 'info', 'alternates'), 'utf8').split('\n').map((s) => s.trim()).find(Boolean)
+    return first ? path.dirname(first) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Safeguard: if a satellite's planet has gone missing (e.g. deleted by hand), recreate it at the same path.
+ * Because objects are content-addressed this heals every satellite that pointed at it. Returns true if it rebuilt.
+ */
+export async function repairSatellite(root: string, cwd: string, onProgress: (line: string) => void = () => {}): Promise<boolean> {
+  const planetDir = planetOf(cwd)
+  if (!planetDir || (await planetHealthy(planetDir))) return false
+  const url = (await git(cwd, ['config', '--get', 'remote.origin.url'])).trim()
+  if (path.resolve(planetPath(root, url)) !== path.resolve(planetDir)) {
+    throw new Error('The shared history for this checkout is missing and cannot be restored automatically')
+  }
+  await ensurePlanet(root, url, onProgress)
+  return true
+}
+
+/**
+ * Makes a satellite fully self-contained: copies what it borrows into itself, then drops the link. Do this before
+ * deleting a planet. Returns false if the satellite was already independent.
+ */
+export async function detachFromPlanet(cwd: string): Promise<boolean> {
+  const alt = path.join(cwd, '.git', 'objects', 'info', 'alternates')
+  if (!fs.existsSync(alt)) return false
+  await git(cwd, ['repack', '-a', '-d', '-q'], 15 * 60_000)
+  fs.rmSync(alt)
+  await git(cwd, ['fsck', '--connectivity-only'], 15 * 60_000) // refuse to report success if anything is missing
+  return true
+}

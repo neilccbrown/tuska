@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, cloneRepo, getRepoState, validateCheckout, validateSend } from './agent'
+import { AgentRunner, cloneRepo, getRepoState, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getRepoStats } from './github'
 import { loadState, saveState } from './state'
 
@@ -69,8 +69,9 @@ ipcMain.handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   return dest
 })
 
-ipcMain.handle('agent:send', (_e, req: Record<string, unknown>) => {
+ipcMain.handle('agent:send', async (_e, req: Record<string, unknown>) => {
   const v = validateSend(checkoutsRoot(), req)
+  await repairSatellite(checkoutsRoot(), v.req.cwd) // rebuilds the shared history if it was deleted by hand
   runner.send(v.taskId, v.req)
 })
 

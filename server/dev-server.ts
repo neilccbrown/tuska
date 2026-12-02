@@ -21,7 +21,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, cloneRepo, getRepoState, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, cloneRepo, getRepoState, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getRepoStats } from '../electron/github'
 import { loadState, saveState } from '../electron/state'
 
@@ -95,6 +95,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/send') {
     const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))
+    await repairSatellite(CHECKOUTS, v.req.cwd) // rebuilds the shared history if it was deleted by hand
     runner.send(v.taskId, v.req)
     return void res.writeHead(204).end()
   }
