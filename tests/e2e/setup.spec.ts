@@ -137,3 +137,23 @@ test('the install output can be reviewed after a successful setup', async ({ pag
   await checkoutPath(page)
   await expect(page.locator('.setup-log summary')).toContainText('npm ci')
 })
+
+test('the dev-server port is a link that opens that server in a new tab', async ({ page, context }) => {
+  await addProject(page, WEB_URL)
+  await newTaskIn(page, 'webapp')
+  const port = await devPort(page)
+  const link = page.locator('.meta a.port')
+  await expect(link).toHaveAttribute('href', `http://localhost:${port}/`)
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /noopener/)
+  await expect(link).toHaveAttribute('title', /Open http:\/\/localhost:\d+\/ in a new tab/)
+
+  // Clicking opens a new tab at that URL (answered by a stub: nothing really listens there) and leaves this one alone.
+  await context.route(`http://localhost:${port}/**`, (route) => route.fulfill({ contentType: 'text/html', body: 'stub dev server' }))
+  const opened = context.waitForEvent('page')
+  await link.click()
+  const tab = await opened
+  await expect(tab.getByText('stub dev server')).toBeVisible()
+  expect(tab.url()).toBe(`http://localhost:${port}/`)
+  await expect(page.locator('.meta .port')).toBeVisible()
+})

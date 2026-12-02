@@ -156,3 +156,16 @@ test('collapsing a project hides its tasks', async ({ page }) => {
   await project(page, 'origin').click()
   await expect(taskRow(page, 'Task 1')).toBeVisible()
 })
+
+test('the Working indicator shows how long the run has taken, and drops it when the run ends', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'glacial one', false)
+  const hint = page.locator('.hint', { hasText: 'Working' })
+  await expect(hint).toHaveText(/^Working…\s*0s$/)
+  await expect(hint).toHaveText(/^Working…\s*[1-9]s$/) // it ticks
+  await expect(page.getByText('You said: glacial one')).toBeVisible({ timeout: 15000 })
+  await expect(hint).toHaveCount(0)
+
+  await ask(page, 'glacial two', false) // each run starts again from zero
+  await expect(page.locator('.hint', { hasText: 'Working' })).toHaveText(/^Working…\s*[0-1]s$/)
+})

@@ -104,3 +104,22 @@ test('a stuck CI run is not counted as queued, but is mentioned in the tooltip',
   await expect(status).not.toContainText('queued')
   await expect(status).toHaveAttribute('title', /"Deploy to GitHub Pages" has been queued since 2026-08-06 \(stuck\?\)/)
 })
+
+test('the CI status links to the repository’s GitHub Actions page in a new tab', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) =>
+    route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork' } }))
+  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+  const link = page.locator('.status a', { hasText: 'CI: 1 running' })
+  await expect(link).toHaveAttribute('href', 'https://github.com/me/fork/actions') // the CI repo (origin), not the issues repo
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /noopener/)
+  await expect(page.locator('.status a')).toHaveCount(1) // the issue count is plain text
+})
+
+test('without a CI repository the CI text is not a link', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) =>
+    route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'up/stream' } }))
+  await addProject(page, 'https://github.com/me/fork.git')
+  await expect(page.locator('.status')).toContainText('3 open issues')
+  await expect(page.locator('.status a')).toHaveCount(0)
+})

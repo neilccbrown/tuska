@@ -41,7 +41,9 @@ behaviour the fake needs to imitate, extend the fake (its header lists the magic
 ## What makes a good change
 
 - **Small and focused**, with a clear description of what changed and why.
-- **Tested.** New behaviour comes with a test, and a bug fix comes with a test that fails without the fix. If you can,
+- **Tested, including an end-to-end test by default.** Every new user-visible feature gets a Playwright test in
+  `tests/e2e/` (in the same commit), in addition to any unit tests; only skip it when a browser test genuinely cannot
+  cover the behaviour, and say so in the commit message. New behaviour comes with a test, and a bug fix comes with a test that fails without the fix. If you can,
   check that your test really fails when the fix is removed.
 - **Keep the seams.** The interface (`src/`) must not import Electron or Node; everything that touches the machine goes
   through `src/platform/`. Pure logic belongs in `src/model/`, where it is cheap to test.

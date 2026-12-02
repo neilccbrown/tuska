@@ -76,7 +76,7 @@ watch(() => props.task.id, async () => {
         {{ taskTypeById(task.type!).label }}<template v-if="task.archived"> (archived)</template> ·
         <template v-if="task.checkout?.state === 'ready'">
           <code>{{ task.checkout.path }}</code>
-          <template v-if="task.devPort"> · dev server <code class="port" title="This task's own dev-server port, unique across all projects and tasks">:{{ task.devPort }}</code></template>
+          <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a></template>
         </template>
         <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
         <template v-else-if="task.checkout?.state === 'setup'">installing dependencies…</template>
@@ -138,7 +138,8 @@ h2 { margin: 0; font-size: 14px; }
 code { font-size: 11px; }
 .transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
-.port { color: var(--c-running); }
+.port { color: var(--c-running); text-decoration: none; }
+.port:hover { text-decoration: underline; }
 .setup-warning { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--c-await); border-radius: 6px; background: color-mix(in srgb, var(--c-await) 12%, transparent); font-size: 12px; overflow-wrap: anywhere; }
 .setup-warning .dim { color: var(--fg-dim); }
 .setup-log { margin-top: 6px; font-size: 12px; color: var(--fg-dim); }

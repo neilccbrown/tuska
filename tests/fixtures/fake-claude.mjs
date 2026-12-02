@@ -6,6 +6,7 @@
  * Magic words in the prompt:
  *   "dirty" - also writes an uncommitted file into the working directory
  *   "slow"  - takes ~1.5s before finishing
+ *   "glacial" - takes ~4s before finishing (long enough to watch the elapsed time tick)
  *   "fail"  - finishes with an error result
  *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
  *                  runs it or reports it was refused, like the real CLI does
@@ -116,6 +117,7 @@ process.stdin.on('end', async () => {
   }
 
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
+  if (/glacial/i.test(prompt)) await new Promise((r) => setTimeout(r, 4000))
 
   const portReport = /which port/i.test(prompt)
     ? `\n\nDev server: PORT=${process.env.PORT ?? 'unset'} TUSKA_PORT=${process.env.TUSKA_PORT ?? 'unset'} guard=${/port-guard\.cjs/.test(process.env.NODE_OPTIONS ?? '') ? 'loaded' : 'absent'} note=${/own dev-server port: \d+/.exec(flag('--append-system-prompt') ?? '')?.[0] ?? 'absent'}`
