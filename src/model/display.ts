@@ -3,7 +3,7 @@ import type { ChatMessage, MessageKind } from './types'
 /**
  * How a transcript item appears:
  *  - shown:     visible, and (for items with a header) expanded
- *  - collapsed: only a one-line header, click to expand
+ *  - collapsed: folded away (tool calls become small ▶ chips that share a line), click to expand
  *  - hidden:    not displayed unless "show hidden" is switched on
  *
  * This file is the one place to tune the transcript's look. Change a value and the GUI follows.
@@ -36,9 +36,6 @@ export const toolDisplay: Record<string, DisplayMode> = {
 }
 
 export function displayFor(m: ChatMessage): DisplayMode {
-  if (m.kind === 'tool') {
-    if (m.status === 'error') return 'shown' // failures are never tucked away
-    return toolDisplay[m.name] ?? kindDisplay.tool
-  }
+  if (m.kind === 'tool') return toolDisplay[m.name] ?? kindDisplay.tool
   return kindDisplay[m.kind]
 }

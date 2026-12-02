@@ -38,19 +38,25 @@ const headline = computed(() => {
   }
 })
 const toolStatus = computed(() => (props.item.kind === 'tool' ? ({ running: 'running', ok: 'done', error: 'error' } as const)[props.item.status] : undefined))
+/** Folded tool calls render as a compact chip; opening one turns it into a full-width box. */
+const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 </script>
 
 <template>
-  <div v-if="visible" class="item" :class="[item.kind, { hidden: mode === 'hidden', boxed: !isText }]">
-    <button v-if="hasHeader" class="head" :aria-expanded="open" @click="open = !open">
+  <div v-if="visible" class="item" :class="[item.kind, { hidden: mode === 'hidden', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
+    <button v-if="isChip && item.kind === 'tool'" class="chip" :class="{ running: item.status === 'running' }" :title="headline" @click="open = true">
+      <span class="play">▶</span>{{ item.name }}
+    </button>
+
+    <button v-else-if="hasHeader" class="head" :aria-expanded="open" @click="open = !open">
       <span class="chev" :class="{ closed: !open }">▾</span>
       <StatusIcon v-if="toolStatus" :status="toolStatus" />
       <span class="title">{{ headline }}</span>
       <span v-if="mode === 'hidden'" class="badge">hidden</span>
     </button>
 
-    <div v-if="!hasHeader || open" class="content">
+    <div v-if="!isChip && (!hasHeader || open)" class="content">
       <div v-if="item.kind === 'user'" class="plain user-bubble">{{ item.text }}</div>
       <div v-else-if="item.kind === 'error'" class="plain error">{{ item.text }}</div>
       <Markdown v-else-if="item.kind === 'assistant'" :source="item.text" />
@@ -70,6 +76,14 @@ const visible = computed(() => mode.value !== 'hidden' || props.showHidden)
 /* The transcript is a scrolling flex column. Without this, items with overflow:hidden (the boxed ones)
    are allowed to shrink to zero height when the content is taller than the pane. */
 .item { flex: none; }
+/* An opened tool call takes its own line even inside the wrapping row of chips. */
+.item.wide { width: 100%; min-width: 0; }
+.chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border: 1px solid var(--border); border-radius: 999px; font: 12px ui-monospace, monospace; color: var(--fg-dim); cursor: pointer; }
+.chip:hover, .chip:focus-visible { background: var(--bg-hover); color: var(--fg); border-color: var(--c-running); }
+.play { font-size: 8px; color: var(--c-running); }
+.item.hidden .chip { opacity: .6; border-style: dashed; }
+.chip.running .play { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .2; } }
 .item.user { align-self: flex-end; max-width: 80%; }
 .user-bubble { background: var(--bg-selected); padding: 8px 12px; border-radius: 10px; }
 .plain { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }

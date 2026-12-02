@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { taskTypeById } from '../model/taskTypes'
 import type { Project, Task } from '../model/types'
 import { displayFor } from '../model/display'
+import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
@@ -10,6 +11,7 @@ const emit = defineEmits<{ send: [] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const showHidden = ref(false)
+const groups = computed(() => groupTranscript(props.task.messages))
 const hiddenCount = computed(() => props.task.messages.filter((m) => displayFor(m) === 'hidden').length)
 const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task.checkout.path : undefined))
 
@@ -63,7 +65,12 @@ watch(() => props.task.id, async () => {
         <pre class="log">{{ task.checkout.log.join('\n') }}</pre>
       </div>
       <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>
-      <TranscriptItem v-for="(m, i) in task.messages" :key="i" :item="m" :show-hidden="showHidden" :root="root" />
+      <template v-for="g in groups" :key="g.key">
+        <div v-if="g.kind === 'tools'" class="tools">
+          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :show-hidden="showHidden" :root="root" />
+        </div>
+        <TranscriptItem v-else :item="g.entry.item" :show-hidden="showHidden" :root="root" />
+      </template>
       <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…</div>
     </div>
 
@@ -82,6 +89,7 @@ h2 { margin: 0; font-size: 14px; }
 .meta { color: var(--fg-dim); font-size: 12px; margin-top: 2px; }
 code { font-size: 11px; }
 .transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
 .toggle { margin-left: 12px; cursor: pointer; }
 .msg.error { color: var(--c-error); }
 .clone { display: flex; flex-direction: column; gap: 8px; }
