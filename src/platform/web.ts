@@ -27,20 +27,36 @@ const needBackend = async () => {
 type Listener<A extends unknown[]> = (...a: A) => void
 const agentListeners = new Set<Listener<[string, unknown]>>()
 const progressListeners = new Set<Listener<[string, string]>>()
+const syncListeners = new Set<Listener<[string[]]>>()
 let events: EventSource | undefined
+let retry = 0
 
-/** One shared SSE stream (auto-reconnects) fans out to all subscribers. */
+/**
+ * One shared SSE stream fans out to all subscribers. The browser only reconnects by itself after a dropped
+ * connection, not after an error response (which is what the dev proxy returns while the backend restarts), so
+ * reconnect by hand with a back-off. Each connection starts with a "hello" listing the agents that are really running.
+ */
+function connectEvents() {
+  const es = new EventSource('/api/events')
+  events = es
+  es.onopen = () => { retry = 0 }
+  es.onmessage = (m) => {
+    const msg = JSON.parse(m.data)
+    if (msg.kind === 'agent') agentListeners.forEach((l) => l(msg.taskId, msg.event))
+    else if (msg.kind === 'progress') progressListeners.forEach((l) => l(msg.taskId, msg.line))
+    else if (msg.kind === 'hello') syncListeners.forEach((l) => l(msg.running))
+  }
+  es.onerror = () => {
+    if (es.readyState !== EventSource.CLOSED) return // still retrying by itself
+    es.close()
+    events = undefined
+    setTimeout(ensureEvents, Math.min(10_000, 500 * 2 ** retry++))
+  }
+}
+
 function ensureEvents() {
   if (events) return
-  backend.then((ok) => {
-    if (!ok || events) return
-    events = new EventSource('/api/events')
-    events.onmessage = (m) => {
-      const msg = JSON.parse(m.data)
-      if (msg.kind === 'agent') agentListeners.forEach((l) => l(msg.taskId, msg.event))
-      else if (msg.kind === 'progress') progressListeners.forEach((l) => l(msg.taskId, msg.line))
-    }
-  })
+  backend.then((ok) => { if (ok && !events) connectEvents() })
 }
 
 export const webPlatform: Platform = {
@@ -92,6 +108,11 @@ export const webPlatform: Platform = {
     progressListeners.add(cb)
     ensureEvents()
     return () => progressListeners.delete(cb)
+  },
+  onAgentsSync(cb) {
+    syncListeners.add(cb)
+    ensureEvents()
+    return () => syncListeners.delete(cb)
   },
   onAgentEvent(cb) {
     agentListeners.add(cb)

@@ -56,6 +56,11 @@ export interface Platform {
   getAppInfo(): Promise<AppInfo>
   /** Clones a repository into a fresh per-task checkout; resolves to its path. */
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  /**
+   * Called when the connection to the agents is (re)established, with the ids of the tasks whose agent is really running.
+   * Only the browser needs this: its event stream can drop (for example when the dev server restarts) and events are lost.
+   */
+  onAgentsSync?(cb: (runningTaskIds: string[]) => void): () => void
   /** Streams git's progress lines while a clone runs. Returns an unsubscribe. */
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
   /** Installs dependencies and assigns a dev-server port. `takenPorts` are the ports of all existing tasks. Progress arrives through onCloneProgress. */

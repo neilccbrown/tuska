@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, cloneRepo, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, cloneRepo, sessionExists, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { loadState, saveState } from '../../electron/state'
 import { git, makeRepo, tmpDir } from './helpers'
@@ -230,5 +230,16 @@ describe('push detection (remote_updated)', () => {
   })
   it('gives null (unknown) rather than throwing for a non-repository', async () => {
     expect(await remoteRefsSnapshot(tmpDir())).toBeNull()
+  })
+})
+
+describe('sessionExists', () => {
+  it('finds a saved Claude session under any project folder of the config directory', () => {
+    const cfg = tmpDir('tuska-claude-cfg-')
+    fs.mkdirSync(path.join(cfg, 'projects', '-some-checkout'), { recursive: true })
+    fs.writeFileSync(path.join(cfg, 'projects', '-some-checkout', 'abc-123.jsonl'), '{}\n')
+    expect(sessionExists('abc-123', { CLAUDE_CONFIG_DIR: cfg })).toBe(true)
+    expect(sessionExists('other', { CLAUDE_CONFIG_DIR: cfg })).toBe(false)
+    expect(sessionExists('abc-123', { CLAUDE_CONFIG_DIR: path.join(cfg, 'missing') })).toBe(false)
   })
 })

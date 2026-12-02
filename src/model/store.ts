@@ -253,10 +253,12 @@ export function sendPrompt(task: Task) {
   task.draft = ''
   task.status = 'running'
   task.runStartedAt = Date.now()
+  sending.add(task.id)
   beginRun(task.id)
   platform
     .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort })
     .catch((e) => fail(task, String(e?.message ?? e)))
+    .finally(() => sending.delete(task.id))
 }
 
 // ---- Usage (5-hour / 7-day allowance) ----
@@ -337,6 +339,28 @@ function handleCloneProgress(taskId: string, line: string) {
 
 platform.onCloneProgress(handleCloneProgress)
 platform.onAgentEvent(handleAgentEvent)
+
+/**
+ * The browser's event stream can drop (the dev server restarting is enough), and anything sent meanwhile is gone.
+ * When it comes back, a task that still looks busy but has no agent running will never hear from it again.
+ */
+/** Tasks whose prompt is on its way to the host: the agent may not be listed as running until that call returns. */
+const sending = new Set<string>()
+
+export function syncAgents(running: string[]) {
+  for (const p of projects.value) {
+    for (const task of p.tasks) {
+      // Only a prompt in flight counts: a task that is still cloning or setting up is 'running' too, but has no agent yet.
+      if (task.status !== 'running' || task.checkout?.state !== 'ready' || running.includes(task.id)) continue
+      if (sending.has(task.id)) continue
+      task.sessionStarted = true // it had been running, so Claude has the session
+      for (const m of task.messages) if (m.kind === 'tool' && m.status === 'running') m.status = 'error'
+      activeRuns.delete(task.id)
+      applyAgentEvent(task, { type: 'process_exit', code: null, stderr: 'The connection to the local server dropped while this was running, so the rest of its output was lost. Any work it did is still in the checkout: send another prompt to continue.' })
+    }
+  }
+}
+platform.onAgentsSync?.(syncAgents)
 
 // ---- Persistence ----
 

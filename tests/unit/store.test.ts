@@ -568,3 +568,44 @@ describe('setting up a new checkout (install and dev-server port)', () => {
     expect(sent).toHaveLength(0)
   })
 })
+
+describe('losing contact with the agents', () => {
+  let S: Awaited<ReturnType<typeof loadStore>>
+  const task = (id: string) => S.projects.value[0].tasks.find((t) => t.id === id)!
+  beforeEach(async () => {
+    S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [
+      ready('alive', { status: 'running' }),
+      ready('lost', { status: 'running', sessionStarted: false, messages: [{ kind: 'tool', id: 't', name: 'Bash', input: {}, status: 'running' }] }),
+      ready('idle'),
+    ] }]
+  })
+
+  it('marks a task that looks busy but has no agent as failed, and resumable', () => {
+    S.syncAgents(['alive'])
+    expect(task('lost').status).toBe('error')
+    expect(task('lost').sessionStarted).toBe(true)
+    expect(task('lost').messages.some((m) => m.kind === 'error' && /connection .* dropped/.test(m.text))).toBe(true)
+    expect(task('lost').messages.find((m) => m.kind === 'tool')).toMatchObject({ status: 'error' })
+  })
+  it('does not touch a task that is still cloning or setting up, or whose prompt has only just been sent', () => {
+    S.projects.value[0].tasks.push(makeTask({ id: 'cloning', status: 'running', checkout: { state: 'cloning', percent: 5, log: [] } }))
+    S.syncAgents(['alive'])
+    expect(task('cloning').status).toBe('running')
+  })
+  it('waits for a prompt that is still on its way to the host before judging it', async () => {
+    S.projects.value[0].tasks.push(ready('fresh', { status: 'idle', draft: 'do it' }))
+    S.sendPrompt(task('fresh'))
+    expect(task('fresh').status).toBe('running')
+    S.syncAgents([])
+    expect(task('fresh').status).toBe('running') // the host has not acknowledged it yet
+    await new Promise((r) => setTimeout(r, 5))
+    S.syncAgents([])
+    expect(task('fresh').status).toBe('error') // acknowledged, yet no agent is running
+  })
+  it('leaves tasks whose agent is still running, and tasks that are not busy', () => {
+    S.syncAgents(['alive'])
+    expect(task('alive').status).toBe('running')
+    expect(task('idle').status).toBe('awaiting-input')
+  })
+})

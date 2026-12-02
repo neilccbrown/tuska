@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
@@ -142,6 +143,14 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
 }
 
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
+/** True if Claude already has a saved session with this id (so it must be resumed, not created again). */
+export function sessionExists(sessionId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const root = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects')
+  try {
+    return fs.readdirSync(root).some((d) => fs.existsSync(path.join(root, d, `${sessionId}.jsonl`)))
+  } catch { return false }
+}
+
 export class AgentRunner {
   private running = new Map<string, ChildProcess>()
   /** `broker` enables interactive approval of actions the agent isn't automatically allowed to take. */
@@ -156,7 +165,8 @@ export class AgentRunner {
       '--verbose',
       '--permission-mode', permissionMode(),
       '--append-system-prompt', [APPENDED_SYSTEM_PROMPT, req.devPort ? devServerNote(req.cwd, req.devPort) : ''].filter(Boolean).join('\n\n'),
-      req.resume ? '--resume' : '--session-id', req.sessionId,
+      // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
+      req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,
     ]
     // Without a broker, anything needing approval is simply denied (the headless default).
     const refsBefore = remoteRefsSnapshot(req.cwd)
@@ -196,6 +206,9 @@ export class AgentRunner {
     // Prompt goes via stdin so it can never be mistaken for a CLI flag.
     child.stdin.end(req.prompt)
   }
+
+  /** Ids of the tasks whose agent process is running now. */
+  runningIds(): string[] { return [...this.running.keys()] }
 
   killAll() {
     for (const c of this.running.values()) c.kill()

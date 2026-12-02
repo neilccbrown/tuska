@@ -76,6 +76,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'GET' && url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     res.write(': connected\n\n')
+    // Tells the page which agents are really running, so it can tell if it missed events while disconnected.
+    res.write(`data: ${JSON.stringify({ kind: 'hello', running: runner.runningIds() })}\n\n`)
     sseClients.add(res)
     const ping = setInterval(() => res.write(': ping\n\n'), 20000)
     req.on('close', () => { clearInterval(ping); sseClients.delete(res) })
