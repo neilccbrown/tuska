@@ -31,7 +31,8 @@ const headline = computed(() => {
   switch (m.kind) {
     case 'tool': return `${m.name} ${rel(summarizeInput(m.input))}`
     case 'thinking': return `Thinking — ${firstLine(m.text)}`
-    case 'verification': return `Verification — ${firstLine(m.text)}`
+    // Once opened, the body below already starts with this line, so the header drops it.
+    case 'verification': return open.value ? 'Verification' : `Verification — ${firstLine(m.text)}`
     case 'approval': {
       const what = `${m.toolName} ${rel(summarizeInput(m.input))}`
       return { pending: `Permission needed — ${what}`, allowed: `${m.remembered ? 'Allowed for this task' : 'Allowed'} — ${what}`, denied: `Denied — ${what}`, cancelled: `Cancelled — ${what}` }[m.state]

@@ -37,6 +37,15 @@ test('a prompt gets a reply with folded tool chips, a verification box, and a co
   await expect(page.locator('.item.assistant strong', { hasText: 'implement the thing' })).toBeVisible()
   await expect(page.locator('.item.verification')).toContainText('Ran ls and read README.md')
   await expect(page.locator('.item.assistant')).not.toContainText('Verification')
+
+  // Opened, the header is just "Verification" (the body repeats the first line); folded, it previews that line.
+  const head = page.locator('.item.verification .head .title')
+  await expect(head).toHaveText('Verification')
+  await page.locator('.item.verification .head').click()
+  await expect(head).toContainText('Verification — ')
+  await expect(head).toContainText('and read README.md; both worked')
+  await page.locator('.item.verification .head').click()
+  await expect(head).toHaveText('Verification')
   await expect(page.locator('.item.assistant')).not.toContainText('task-meta') // the machine-readable block is never shown
 
   // The agent reported the request resolved, so the task is done; cost recorded.
