@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { taskTypeById, type TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
@@ -201,14 +202,14 @@ watch(() => props.task.id, async (id, previousId) => {
       <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
         :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
-        <button type="button" class="secondary" :disabled="!canExplain()" title="Have a separate agent session explain what a pull request filed now would contain (prompt configurable in Settings)" @click="emit('explain')">Explain</button>
-        <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? 'Waiting to archive once CI passes' : 'Archive this task once CI has passed for the pushed commit'" @click="emit('done')">Done</button>
-        <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? 'Send the upload prompt (configurable in Settings)' : 'Nothing to upload: everything is committed and pushed'" @click="emit('upload')">Upload</button>
+        <button type="button" class="secondary" :disabled="!canExplain()" :title="t('chat.explain.title')" @click="emit('explain')">{{ t('chat.explain') }}</button>
+        <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting') : t('chat.done.title')" @click="emit('done')">{{ t('chat.done') }}</button>
+        <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? t('chat.upload.title') : t('chat.upload.nothing')" @click="emit('upload')">{{ t('chat.upload') }}</button>
         <template v-if="isBusy(task) && task.checkout?.state === 'ready'">
-          <button type="button" class="secondary" :disabled="progressPending" title="Ask what the agent is doing now and why it is taking a while, without disturbing it" @click="emit('progress')">Progress?</button>
-          <button type="button" class="danger" title="Stop the agent now. Its work so far is kept and your next prompt carries on from it" @click="emit('interrupt')">Interrupt</button>
+          <button type="button" class="secondary" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
+          <button type="button" class="danger" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         </template>
-        <button v-else type="submit" :disabled="!canSend()">Send</button>
+        <button v-else type="submit" :disabled="!canSend()">{{ t('chat.send') }}</button>
       </div>
     </form>
   </div>

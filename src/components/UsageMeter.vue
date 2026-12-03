@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { locale, t } from '../i18n'
 import { usage } from '../model/store'
 import { burnRate, formatDuration, windowExpired } from '../model/usage'
 
@@ -25,7 +26,7 @@ const level = computed(() => {
 })
 const weeklyReset = computed(() =>
   seven.value && !sevenExpired.value
-    ? new Date(seven.value.resetsAt * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    ? new Date(seven.value.resetsAt * 1000).toLocaleString(locale.value, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
     : undefined)
 
 const title = computed(() => {
@@ -48,23 +49,23 @@ const title = computed(() => {
     <div class="line five">
       <span class="label">5h</span>
       <template v-if="five && !fiveExpired">
-        <span class="bar" :class="level" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(five.utilization)" aria-label="Five-hour usage">
+        <span class="bar" :class="level" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(five.utilization)" :aria-label="t('usage.fiveHour')">
           <span class="fill" :style="{ width: pct(five.utilization) + '%' }" />
         </span>
         <span class="pct">{{ pct(five.utilization) }}%</span>
-        <span class="dim reset">· resets in {{ resetIn }}</span>
+        <span class="dim reset">{{ t('usage.resetsIn', { time: resetIn ?? '' }) }}</span>
         <span v-if="rate !== undefined" class="rate" :class="{ fast }">· {{ Math.round(rate) }}%/h</span>
       </template>
-      <span v-else-if="five" class="dim">window reset, waiting for a new reading</span>
-      <span v-else class="dim">no reading yet</span>
+      <span v-else-if="five" class="dim">{{ t('usage.windowReset') }}</span>
+      <span v-else class="dim">{{ t('usage.noReading') }}</span>
     </div>
     <div v-if="seven" class="line week">
       <span class="label">7d</span>
       <template v-if="!sevenExpired">
         <span class="pct">{{ pct(seven.utilization) }}%</span>
-        <span class="dim">· resets {{ weeklyReset }}</span>
+        <span class="dim">{{ t('usage.resetsAt', { when: weeklyReset ?? '' }) }}</span>
       </template>
-      <span v-else class="dim">window reset</span>
+      <span v-else class="dim">{{ t('usage.weekWindowReset') }}</span>
     </div>
   </div>
 </template>

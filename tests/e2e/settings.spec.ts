@@ -202,7 +202,7 @@ test('the Interface tab switches the language live, falls back to English for un
   const frDialog = page.getByRole('dialog', { name: 'Paramètres' })
   await expect(frDialog).toBeVisible()
   await expect(frDialog.getByRole('radio', { name: 'Mode sombre' })).toBeVisible()
-  await frDialog.getByRole('tab', { name: 'Invites' }).click()
+  await frDialog.getByRole('tab', { name: 'Prompts' }).click()
   await expect(frDialog.getByText('Upload button prompt')).toBeVisible() // not yet translated: English fallback
 
   await page.reload()
@@ -211,4 +211,41 @@ test('the Interface tab switches the language live, falls back to English for un
   await page.getByRole('button', { name: 'Paramètres' }).click()
   await frDialog.getByRole('combobox', { name: 'Langue' }).selectOption('en')
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+})
+
+test('French also translates the usage meter, New project and the Explain/Upload/Send buttons', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'dirty') // gives the usage meter a reading and enables Upload
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('fr')
+  await page.getByRole('dialog', { name: 'Paramètres' }).getByRole('button', { name: 'Fermer' }).click()
+
+  await expect(page.locator('.usage .five')).toContainText('réinitialisation dans 2h')
+  await expect(page.locator('.usage .five')).not.toContainText('resets in')
+  await expect(page.getByRole('button', { name: '+ Nouveau projet' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Expliquer' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Téléverser' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Envoyer' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0)
+})
+
+test('German is offered in the language picker and translates the main screen', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'dirty')
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
+  await expect(dialog.getByRole('radio', { name: 'Dunkler Modus' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Schließen' }).click()
+
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(page.locator('.usage .five')).toContainText('Zurücksetzung in 2h')
+  await expect(page.getByRole('button', { name: '+ Neues Projekt' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Erklären' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hochladen' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible()
 })

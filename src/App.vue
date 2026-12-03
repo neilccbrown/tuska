@@ -47,7 +47,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     <template #left>
       <div class="side">
       <div class="toolbar">
-        <button @click="projectDialog = 'new'">+ New project</button>
+        <button @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <UsageMeter />
       <div class="side-list">

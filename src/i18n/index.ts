@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { en, type MessageKey, type Messages } from './en'
+import { de } from './de'
 import { fr } from './fr'
 
 export type { MessageKey }
@@ -11,6 +12,7 @@ export type { MessageKey }
 export const LOCALES: { code: string; name: string; messages: Messages }[] = [
   { code: 'en', name: 'English', messages: en },
   { code: 'fr', name: 'Français', messages: fr },
+  { code: 'de', name: 'Deutsch', messages: de },
 ]
 
 export const DEFAULT_LOCALE = 'en'
