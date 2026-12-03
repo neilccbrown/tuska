@@ -91,7 +91,7 @@ process.stdin.on('end', async () => {
 
   const toolUse = (id, name, input) => out({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null })
   const toolResult = (id, content, extra = {}) => out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...extra }] }, parent_tool_use_id: null })
-  toolUse('tool_1', 'Bash', { command: 'ls' })
+  toolUse('tool_1', 'Bash', { command: 'ls', description: 'List the files in the working directory' })
   toolResult('tool_1', fs.readdirSync(cwd).filter((f) => f !== '.git').join('\n'))
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
