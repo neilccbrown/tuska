@@ -88,12 +88,11 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
   --bg-hover: #f3f4f6; --bg-selected: #dbeafe;
   --c-idle: #8c959f; --c-running: #0969da; --c-await: #bf8700; --c-error: #cf222e; --c-done: #1a7f37;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --border: #30363d;
-    --bg-hover: #161b22; --bg-selected: #1f3a5f;
-    --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-error: #f85149; --c-done: #3fb950;
-  }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --border: #30363d;
+  --bg-hover: #161b22; --bg-selected: #1f3a5f;
+  --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-error: #f85149; --c-done: #3fb950;
 }
 html, body, #app { height: 100%; margin: 0; }
 body { font: 13px system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
