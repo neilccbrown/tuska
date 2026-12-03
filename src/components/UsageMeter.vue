@@ -73,12 +73,13 @@ const title = computed(() => {
 .usage { padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 0.923rem; display: flex; flex-direction: column; gap: 4px; }
 .line { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
 .label { font-weight: 600; color: var(--fg-dim); width: 18px; }
-.bar { flex: none; width: 70px; height: 8px; border-radius: 4px; background: var(--bg-hover); border: 1px solid var(--border); overflow: hidden; display: inline-block; }
+.line > :not(.bar) { flex: none; }
+.bar { flex: 0 1 70px; min-width: 10px; height: 8px; border-radius: 4px; background: var(--bg-hover); border: 1px solid var(--border); overflow: hidden; display: inline-block; }
 .fill { display: block; height: 100%; background: var(--c-done); transition: width .3s; }
 .bar.mid .fill { background: var(--c-await); }
 .bar.high .fill { background: var(--c-error); }
 .pct { font-variant-numeric: tabular-nums; font-weight: 600; }
-.dim { color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; }
+.dim { color: var(--fg-dim); }
 .rate.fast { color: var(--c-await); }
 .week .dim, .week .pct { font-weight: 400; color: var(--fg-dim); }
 </style>
