@@ -303,40 +303,58 @@ export function cancelArchive() {
   archiveRequest.value = null
 }
 
+/** Working-copy deletions still running in the background after their task was archived. */
+const pendingRemovals = new Map<string, Promise<void>>()
+
 export function unarchive(task: Task) {
   task.archived = false
   // Archiving may have deleted the working copy; bring it back so the task can be used again.
   const project = projectOf(task)
-  if (task.checkout?.state === 'removed' && project) {
-    task.checkout = { state: 'cloning', log: [`Cloning ${project.gitUrl}`], percent: 0 }
-    task.status = 'running'
-    platform.cloneRepo(task.id, project.gitUrl).then(
-      (path) => beginSetup(task, path),
-      (e) => {
-        task.checkout = { state: 'error', error: String(e?.message ?? e) }
-        task.status = 'error'
-      },
-    )
+  const pending = pendingRemovals.get(task.id)
+  if (pending) {
+    // The delete is still running: wait for it, then re-clone only if the copy actually went.
+    pending.then(() => {
+      if (!task.archived && task.checkout?.state === 'removed' && project) recloneRemoved(task, project.gitUrl)
+    })
+    return
   }
+  if (task.checkout?.state === 'removed' && project) recloneRemoved(task, project.gitUrl)
+}
+
+function recloneRemoved(task: Task, gitUrl: string) {
+  task.checkout = { state: 'cloning', log: [`Cloning ${gitUrl}`], percent: 0 }
+  task.status = 'running'
+  platform.cloneRepo(task.id, gitUrl).then(
+    (path) => beginSetup(task, path),
+    (e) => {
+      task.checkout = { state: 'error', error: String(e?.message ?? e) }
+      task.status = 'error'
+    },
+  )
+}
+
+/** Deletes the working copy without holding up the UI. A failure keeps the copy: nothing is lost. */
+function removeCopyInBackground(task: Task, path: string) {
+  const done = platform
+    .removeCheckout(path)
+    .then(() => { task.checkout = { state: 'removed' } })
+    .catch((e) => console.error('Could not delete the working copy; keeping it', e))
+    .finally(() => { pendingRemovals.delete(task.id) })
+  pendingRemovals.set(task.id, done)
 }
 
 async function archive(task: Task, deleteCopy: boolean) {
   stopDevServer(task)
-  if (deleteCopy && task.checkout?.state === 'ready') {
-    try {
-      await platform.removeCheckout(task.checkout.path)
-      task.checkout = { state: 'removed' }
-    } catch (e) {
-      console.error('Could not delete the working copy; keeping it', e) // archive anyway: nothing is lost
-    }
-  }
+  const copy = deleteCopy && task.checkout?.state === 'ready' ? task.checkout.path : undefined
+  // Archive straight away; the (slow) working-copy delete carries on behind the scenes.
   if (selectedId.value === task.id) selectedId.value = undefined
   if (task.messages.length === 0) {
     // A blank session has nothing worth keeping, so drop it rather than clutter the archive.
     for (const p of projects.value) p.tasks = p.tasks.filter((t) => t.id !== task.id)
-    return
+  } else {
+    task.archived = true
   }
-  task.archived = true
+  if (copy) removeCopyInBackground(task, copy)
 }
 
 type ApprovalItem = Extract<Task['messages'][number], { kind: 'approval' }>

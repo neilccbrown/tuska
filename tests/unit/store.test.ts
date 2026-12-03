@@ -152,6 +152,22 @@ describe('archiving', () => {
     expect(task('clean').archived).toBe(true)
     expect(task('clean').checkout?.state).toBe('ready')
   })
+  it('archives immediately while a slow working-copy delete carries on in the background', async () => {
+    let finish!: () => void
+    const gate = new Promise<void>((r) => { finish = r })
+    const orig = (window as any).electronAPI.removeCheckout
+    ;(window as any).electronAPI.removeCheckout = async (cwd: string) => { await gate; return orig(cwd) }
+    try {
+      await S.requestArchive(task('clean'))
+      expect(task('clean').archived).toBe(true) // not held up by the delete
+      expect(task('clean').checkout?.state).toBe('ready')
+      finish()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(task('clean').checkout).toEqual({ state: 'removed' })
+    } finally {
+      ;(window as any).electronAPI.removeCheckout = orig
+    }
+  })
   it('restores an archived task', async () => {
     await S.requestArchive(task('clean'))
     S.unarchive(task('clean'))
