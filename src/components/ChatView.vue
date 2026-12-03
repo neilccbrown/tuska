@@ -11,7 +11,7 @@ import TranscriptItem from './transcript/TranscriptItem.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; progress: []; interrupt: []; upload: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; progress: []; interrupt: []; upload: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -47,6 +47,7 @@ const box = ref<HTMLTextAreaElement>()
 
 const canUpload = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && hasUnsavedWork(props.task)
 const progressPending = computed(() => props.task.messages.some((m) => m.kind === 'note' && m.pending))
+const canExplain = () => !!props.task.type && props.task.checkout?.state === 'ready' && props.task.explain?.status !== 'running'
 const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
 // On a task with no type yet the first keystroke turns it into a free text task.
@@ -171,10 +172,21 @@ watch(() => props.task.id, async () => {
     </div>
     <div v-else-if="task.finishError" class="finish failed" role="alert">{{ task.finishError }}</div>
 
+    <div v-if="task.explain" class="explain" :class="task.explain.status" role="region" aria-label="Explanation of the changes">
+      <div class="explain-head">
+        <strong>Changes</strong>
+        <button v-if="task.explain.status !== 'running'" type="button" class="link" @click="emit('dismissExplain')">Dismiss</button>
+      </div>
+      <p v-if="task.explain.status === 'running'" class="hint">Reading the changes…</p>
+      <p v-else-if="task.explain.status === 'error'" class="msg error">{{ task.explain.error }}</p>
+      <pre v-else class="explain-text">{{ task.explain.text }}</pre>
+    </div>
+
     <form class="input" @submit.prevent="submit">
       <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
         :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
+        <button type="button" class="secondary" :disabled="!canExplain()" title="Have a separate agent session explain what a pull request filed now would contain (prompt configurable in Settings)" @click="emit('explain')">Explain</button>
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? 'Waiting to archive once CI passes' : 'Archive this task once CI has passed for the pushed commit'" @click="emit('done')">Done</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? 'Send the upload prompt (configurable in Settings)' : 'Nothing to upload: everything is committed and pushed'" @click="emit('upload')">Upload</button>
         <template v-if="isBusy(task) && task.checkout?.state === 'ready'">
@@ -226,6 +238,11 @@ code { font-size: 0.846rem; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
 .finish .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
+.explain { padding: 8px 16px; border-top: 1px solid var(--border); max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: 4px; background: var(--bg-hover); }
+.explain-head { display: flex; justify-content: space-between; align-items: baseline; }
+.explain .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
+.explain-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }

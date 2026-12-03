@@ -115,6 +115,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ interrupted: boolean }>('POST', '/api/interrupt', JSON.stringify({ taskId }))).interrupted
   },
+  async explainChanges(req) {
+    await needBackend()
+    return api('POST', '/api/explain', JSON.stringify(req))
+  },
   async summarizeCommand(req) {
     await needBackend()
     return api('POST', '/api/summarize', JSON.stringify(req))

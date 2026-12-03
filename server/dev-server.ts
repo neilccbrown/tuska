@@ -18,6 +18,7 @@
  *   POST /api/devserver/stop { taskId } -> 204
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
  *   POST /api/summarize { command, description?, output?, failed? } -> { summary } (asks a small tool-less Claude run what the command was for; only called when the user opens a call)
+ *   POST /api/explain { cwd, prompt } -> { text } (a separate read-only Claude session explains what a PR filed now would contain)
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   POST /api/progress { context, elapsedSeconds } -> { answer } (a small tool-less Claude run describes what the agent is doing; only called when the user presses Progress?)
  *   POST /api/interrupt { taskId } -> { interrupted } (kills the task's running agent; the next prompt resumes its session)
@@ -36,6 +37,7 @@ import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSa
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
+import { explainChanges, validateExplain } from '../electron/explain'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { requestRestart, updateSelf } from '../electron/dogfood'
@@ -177,6 +179,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const { taskId } = JSON.parse(await readBody(req))
     if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
     return json(res, 200, { interrupted: runner.interrupt(String(taskId)) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/explain') {
+    return json(res, 200, { text: await explainChanges(validateExplain(CHECKOUTS, JSON.parse(await readBody(req)))) })
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))

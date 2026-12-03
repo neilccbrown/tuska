@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { DEFAULT_UPLOAD_PROMPT, prompts, theme, type PromptKey } from '../model/settings'
+import { DEFAULT_EXPLAIN_PROMPT, DEFAULT_UPLOAD_PROMPT, prompts, theme, type PromptKey } from '../model/settings'
 import type { Project } from '../model/types'
 
 const props = defineProps<{ open: boolean; project?: Project }>()
@@ -11,6 +11,7 @@ const sections = [{ id: 'interface', label: 'Interface' }, { id: 'prompts', labe
 
 const entries: { key: PromptKey; label: string; multiline: boolean; hint: string; placeholder: string }[] = [
   { key: 'upload', label: 'Upload button prompt', multiline: false, hint: 'Sent when you press Upload.', placeholder: DEFAULT_UPLOAD_PROMPT },
+  { key: 'explain', label: 'Explain button prompt', multiline: true, hint: 'Given to a separate agent session when you press Explain. Leave blank for the built-in prompt.', placeholder: DEFAULT_EXPLAIN_PROMPT },
   { key: 'instructions', label: 'Additional instructions', multiline: true, hint: 'Added to the system prompt of every agent run.', placeholder: 'e.g. Use British spelling.' },
 ]
 
@@ -56,7 +57,7 @@ watch(() => props.open, (open) => {
               <legend>{{ e.label }}</legend>
               <label class="stack">
                 <span>All projects <span class="hint">— {{ e.hint }}</span></span>
-                <textarea v-if="e.multiline" v-model="prompts[e.key]" :aria-label="`${e.label} (all projects)`" rows="3" spellcheck="true" :placeholder="e.placeholder" />
+                <textarea v-if="e.multiline" v-model="prompts[e.key]" :aria-label="`${e.label} (all projects)`" rows="4" spellcheck="true" :placeholder="e.placeholder" />
                 <input v-else v-model="prompts[e.key]" :aria-label="`${e.label} (all projects)`" type="text" spellcheck="false" :placeholder="e.placeholder">
               </label>
               <template v-if="project">
@@ -66,11 +67,11 @@ watch(() => props.open, (open) => {
                 </label>
                 <textarea
                   v-if="e.multiline" :aria-label="`${e.label} for this project`" rows="3" spellcheck="true" :disabled="!overridden(e.key)"
-                  :value="project.prompts?.[e.key] ?? ''" :placeholder="prompts[e.key]" @input="setOverrideText(e.key, ($event.target as HTMLTextAreaElement).value)"
+                  :value="project.prompts?.[e.key] ?? ''" :placeholder="prompts[e.key] || e.placeholder" @input="setOverrideText(e.key, ($event.target as HTMLTextAreaElement).value)"
                 />
                 <input
                   v-else :aria-label="`${e.label} for this project`" type="text" spellcheck="false" :disabled="!overridden(e.key)"
-                  :value="project.prompts?.[e.key] ?? ''" :placeholder="prompts[e.key]" @input="setOverrideText(e.key, ($event.target as HTMLInputElement).value)"
+                  :value="project.prompts?.[e.key] ?? ''" :placeholder="prompts[e.key] || e.placeholder" @input="setOverrideText(e.key, ($event.target as HTMLInputElement).value)"
                 >
               </template>
               <p v-else class="hint">Select a task to override this for its project.</p>

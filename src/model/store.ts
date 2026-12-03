@@ -1,9 +1,9 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRaw, watch } from 'vue'
 import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
-import { instructionsFor, uploadPromptFor } from './settings'
+import { explainPromptFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { progressContext } from './progress'
@@ -385,6 +385,26 @@ export function sendPrompt(task: Task) {
 export function uploadTask(project: Project, task: Task) {
   if (isBusy(task) || task.checkout?.state !== 'ready') return
   dispatchPrompt(task, uploadPromptFor(project), true)
+}
+
+/**
+ * The Explain button: a separate, read-only agent session summarises what a pull request filed right now would
+ * contain. It does not touch the task's own conversation, so it can run at any time the checkout is ready.
+ */
+export async function explainTask(project: Project, task: Task) {
+  if (task.checkout?.state !== 'ready' || task.explain?.status === 'running') return
+  const run = { status: 'running' as const }
+  task.explain = run
+  try {
+    const { text } = await platform.explainChanges({ cwd: task.checkout.path, prompt: explainPromptFor(project) })
+    if (toRaw(task.explain) === run) task.explain = { status: 'done', text }
+  } catch (e) {
+    if (toRaw(task.explain) === run) task.explain = { status: 'error', error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+export function dismissExplain(task: Task) {
+  if (task.explain?.status !== 'running') task.explain = undefined
 }
 
 // ---- Done: archive once CI has passed for the pushed commit ----

@@ -8,6 +8,7 @@ import { DevServerRunner, validateDevStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
+import { explainChanges, validateExplain } from './explain'
 import { summarizeCommand, validateSummarize } from './summarize'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
@@ -120,6 +121,7 @@ ipcMain.handle('agent:interrupt', (_e, taskId: string) => {
   if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
   return runner.interrupt(String(taskId))
 })
+ipcMain.handle('agent:explain', async (_e, req: unknown) => ({ text: await explainChanges(validateExplain(checkoutsRoot(), req)) }))
 
 ipcMain.handle('issues:list', (_e, req: unknown) => listIssues(req))
 

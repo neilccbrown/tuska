@@ -20,6 +20,7 @@
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
  *                  and whether a tool was running; "progress-fail" in the log makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
+ *   "--output-format text" with a <changes_overview> (the Explain button) - prints the tools it was given and the whole prompt; "explainer-fail" in the prompt makes it fail
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
  */
@@ -76,6 +77,11 @@ process.stdin.on('end', async () => {
     }
     fs.appendFileSync(process.env.FAKE_CLAUDE_SUMMARY_LOG ?? path.join(os.tmpdir(), 'fake-claude-summaries.log'), prompt.length + '\n')
     if (/summarizer-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
+    if (/<changes_overview>/.test(prompt)) {
+      if (/explainer-fail/.test(prompt)) { process.stderr.write('explainer boom'); process.exit(1) }
+      process.stdout.write(`Explained with tools=${flag('--tools')} mode=${flag('--permission-mode')}\n${prompt}\n`)
+      return
+    }
     const cmd = /<command>\n([^\n]*)/.exec(prompt)?.[1] ?? ''
     process.stdout.write(`Checking what ${cmd.split(' ')[0]} reports\n`)
     return

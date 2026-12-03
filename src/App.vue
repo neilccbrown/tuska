@@ -12,7 +12,7 @@ import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodUpdate, initDogfoo
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, uploadTask, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
+  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, uploadTask, explainTask, dismissExplain, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -82,6 +82,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @progress="askProgress(selected.task)"
           @interrupt="interruptTask(selected.task)"
           @upload="uploadTask(selected.project, selected.task)"
+          @explain="explainTask(selected.project, selected.task)"
+          @dismiss-explain="dismissExplain(selected.task)"
           @done="markDone(selected.task)"
           @cancel-done="cancelFinish(selected.task)"
           @resend="resendLastPrompt(selected.task)"

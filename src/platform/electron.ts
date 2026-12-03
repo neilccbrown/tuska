@@ -14,6 +14,7 @@ interface ElectronAPI {
   listIssues(req: IssueQuery): Promise<IssueList>
   askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
   interruptAgent(taskId: string): Promise<boolean>
+  explainChanges(req: { cwd: string; prompt: string }): Promise<{ text: string }>
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
@@ -46,6 +47,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     listIssues: (req) => api.listIssues(req),
     askProgress: (req) => api.askProgress(req),
     interruptAgent: (taskId) => api.interruptAgent(taskId),
+    explainChanges: (req) => api.explainChanges(req),
     summarizeCommand: (req) => api.summarizeCommand(req),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),

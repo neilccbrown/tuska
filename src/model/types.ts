@@ -143,6 +143,8 @@ export interface Task {
   messages: ChatMessage[]
   /** Archived tasks are tucked into their project's "Archived" section; their working copy is normally deleted. */
   archived?: boolean
+  /** The latest result of the Explain button (a separate agent session). Not persisted. */
+  explain?: { status: 'running' | 'done' | 'error'; text?: string; error?: string }
   /** Unsent text in the prompt box. */
   draft: string
   /** When the current run started (ms since epoch); set when a prompt is sent. */
@@ -162,6 +164,6 @@ export interface Project {
    */
   devCommand?: string
   /** Prompt texts that override the central ones in Settings, for this project only. */
-  prompts?: { upload?: string; instructions?: string }
+  prompts?: { upload?: string; explain?: string; instructions?: string }
   tasks: Task[]
 }

@@ -93,7 +93,7 @@ export interface RepoState {
   head?: string
 }
 
-const git = (cwd: string, args: string[]): Promise<string> =>
+export const git = (cwd: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) =>
     execFile('git', args, { cwd, timeout: 20000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),

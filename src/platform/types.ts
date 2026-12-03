@@ -142,6 +142,8 @@ export interface Platform {
   askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
   /** Stops the task's running agent (its session is kept). Resolves false if nothing was running. */
   interruptAgent(taskId: string): Promise<boolean>
+  /** Runs a separate read-only Claude session in the checkout to explain what a pull request filed now would contain. Slow and costs a model run. */
+  explainChanges(req: { cwd: string; prompt: string }): Promise<{ text: string }>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
