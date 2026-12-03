@@ -79,10 +79,24 @@ watch(() => props.task.messages.length, async () => {
   if (wasAtBottom || justSent) await scrollToBottom()
 })
 
+// Where the reader had scrolled to in each task they have left, so coming back puts them in the same place. A task
+// left at the bottom is not stored as a position: it goes back to the bottom, which by then may be further down.
+const savedScroll = new Map<string, number>()
+
 // Focus the prompt box (cursor after any prefilled text) when switching to this task.
-watch(() => props.task.id, async () => {
+// This runs before the re-render (default 'pre' flush), so the transcript still shows the task being left.
+watch(() => props.task.id, async (id, previousId) => {
   descOpen.value = false
-  await scrollToBottom() // a different task's transcript: start at its latest output
+  if (previousId && transcript.value) {
+    if (atBottom()) savedScroll.delete(previousId)
+    else savedScroll.set(previousId, transcript.value.scrollTop)
+  }
+  const saved = savedScroll.get(id)
+  if (saved === undefined) await scrollToBottom() // a task not seen before: start at its latest output
+  else {
+    await nextTick()
+    transcript.value?.scrollTo({ top: saved })
+  }
   box.value?.focus()
   box.value?.setSelectionRange(draft.value.length, draft.value.length)
 }, { immediate: true })

@@ -64,10 +64,26 @@ test('switching to another task starts at the bottom of its transcript', async (
   await chooseFreeText(page)
   await ask(page, 'second task prompt')
   for (let i = 1; i <= 6; i++) await ask(page, `more ${i}`)
-  await scrollTo(page, 0)
 
   await taskRow(page, 'Task 1').click()
   await expect(page.getByText('You said: filler 6')).toBeInViewport()
   await taskRow(page, 'Task 2').click()
   await expect(page.getByText('You said: more 6')).toBeInViewport()
+})
+
+test('switching back to a task restores where you had scrolled to', async ({ page }) => {
+  await scrollTo(page, 0)
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await chooseFreeText(page)
+  await ask(page, 'second task prompt')
+  for (let i = 1; i <= 6; i++) await ask(page, `more ${i}`)
+  await scrollTo(page, 40)
+  const top = await transcript(page).evaluate((el) => el.scrollTop)
+
+  await taskRow(page, 'Task 1').click()
+  await expect(page.getByText('You said: filler 1')).toBeInViewport() // Task 1 was left scrolled to the top
+  expect(await transcript(page).evaluate((el) => el.scrollTop)).toBe(0)
+  await taskRow(page, 'Task 2').click()
+  await expect(page.getByText('You said: second task prompt')).toBeAttached()
+  await expect.poll(() => transcript(page).evaluate((el) => el.scrollTop)).toBe(top)
 })
