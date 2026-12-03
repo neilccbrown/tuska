@@ -47,17 +47,17 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <div class="toolbar">
         <button @click="projectDialog = 'new'">+ New project</button>
-        <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
-        <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       </div>
       <UsageMeter />
       <div class="side-list">
       <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" />
       </div>
+      <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
         <button class="cog" aria-label="Settings" title="Settings" @click="settingsOpen = true">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0a1 1 0 0 1 1 1v.6a5.5 5.5 0 0 1 1.4.6l.4-.4a1 1 0 0 1 1.4 0l.8.8a1 1 0 0 1 0 1.4l-.4.4c.3.4.5.9.6 1.4h.6a1 1 0 0 1 1 1v1.2a1 1 0 0 1-1 1h-.6a5.5 5.5 0 0 1-.6 1.4l.4.4a1 1 0 0 1 0 1.4l-.8.8a1 1 0 0 1-1.4 0l-.4-.4a5.5 5.5 0 0 1-1.4.6v.6a1 1 0 0 1-1 1H6.8a1 1 0 0 1-1-1v-.6a5.5 5.5 0 0 1-1.4-.6l-.4.4a1 1 0 0 1-1.4 0l-.8-.8a1 1 0 0 1 0-1.4l.4-.4a5.5 5.5 0 0 1-.6-1.4H1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.6c.1-.5.3-1 .6-1.4l-.4-.4a1 1 0 0 1 0-1.4l.8-.8a1 1 0 0 1 1.4 0l.4.4c.4-.3.9-.5 1.4-.6V1a1 1 0 0 1 1-1zm-.6 5.2a2.4 2.4 0 1 0 1.2 0z" fill-rule="evenodd" transform="translate(.4 0)"/></svg>
         </button>
+        <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
       </div>
       </div>
     </template>
@@ -125,13 +125,14 @@ html, body, #app { height: 100%; margin: 0; }
 body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
 .toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
-.toolbar .dogfood { margin-left: 6px; }
-.dogfood-note { margin: 6px 0 0; font-size: 0.923rem; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
+.dogfood-note { margin: 0; padding: 6px 10px; border-top: 1px solid var(--border); font-size: 0.923rem; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
 .dogfood-note.error { color: var(--c-error); }
 .toolbar button:hover { border-color: var(--c-running); }
 .side { display: flex; flex-direction: column; height: 100%; }
 .side-list { flex: 1; min-height: 0; overflow: auto; }
-.side-foot { flex: none; padding: 6px 10px; border-top: 1px solid var(--border); }
+.side-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-top: 1px solid var(--border); }
+.side-foot .dogfood { margin-left: auto; font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
+.side-foot .dogfood:hover:not(:disabled) { border-color: var(--c-running); }
 .cog { display: inline-flex; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-dim); cursor: pointer; }
 .cog:hover { background: var(--bg-hover); color: var(--fg); }
 .detail { padding: 16px 20px; }

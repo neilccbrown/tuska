@@ -59,3 +59,12 @@ test('it warns before restarting while an agent is working, and does nothing if 
   expect(fs.existsSync(DOGFOOD_RESTART_FILE)).toBe(false)
   await page.locator('.item.approval').getByRole('button', { name: 'Deny' }).click() // let the fake agent finish
 })
+
+test('the Dogfood button sits at the bottom right of the left pane, level with the settings cog', async ({ page }) => {
+  const dog = (await page.getByRole('button', { name: 'Dogfood' }).boundingBox())!
+  const cog = (await page.getByRole('button', { name: 'Settings' }).boundingBox())!
+  const side = (await page.locator('.side').boundingBox())!
+  expect(Math.abs((dog.y + dog.height / 2) - (cog.y + cog.height / 2))).toBeLessThan(2)
+  expect(dog.x).toBeGreaterThan(cog.x)
+  expect(side.x + side.width - (dog.x + dog.width)).toBeLessThan(16)
+})
