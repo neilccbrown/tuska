@@ -50,3 +50,8 @@ test('Enter sends and Shift+Enter inserts a newline', async ({ page }) => {
   await expect(page.locator('.user-bubble')).toHaveText('line one\nline two')
   await expect(prompt(page)).toHaveValue('') // cleared after sending
 })
+
+// The base font was 13px; it is now 20% larger.
+test('the base font size is 15.6px', async ({ page }) => {
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe('15.6px')
+})

@@ -44,7 +44,7 @@ watch(() => props.open, (open) => {
 dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 560px; max-width: 90vw; }
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .box { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
-h2 { margin: 0; font-size: 15px; }
+h2 { margin: 0; font-size: 18px; }
 .body { display: flex; gap: 16px; min-height: 180px; }
 .tabs { flex: none; width: 130px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); padding-right: 10px; }
 .tab { text-align: left; border: 0; background: transparent; }

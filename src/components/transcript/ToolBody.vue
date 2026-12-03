@@ -44,10 +44,10 @@ const todos = computed(() => {
 </template>
 
 <style scoped>
-.out { margin: 0; padding: 8px 10px; font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+.out { margin: 0; padding: 8px 10px; font: 14.4px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
 .in { color: var(--fg-dim); }
 .cmd { color: var(--c-running); }
-.note { padding: 0 10px 8px; font-size: 12px; color: var(--fg-dim); }
+.note { padding: 0 10px 8px; font-size: 14.4px; color: var(--fg-dim); }
 .todos { list-style: none; margin: 0; padding: 8px 10px; }
 .todos .completed { color: var(--fg-dim); text-decoration: line-through; }
 </style>

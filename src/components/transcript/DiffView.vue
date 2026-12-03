@@ -9,7 +9,7 @@ const cls = (l: string) => (l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'a
 </template>
 
 <style scoped>
-.diff { margin: 0; font: 12px ui-monospace, monospace; overflow: auto; max-height: 320px; padding: 6px 0; }
+.diff { margin: 0; font: 14.4px ui-monospace, monospace; overflow: auto; max-height: 320px; padding: 6px 0; }
 span { display: block; padding: 0 10px; white-space: pre; }
 .add { background: color-mix(in srgb, var(--c-done) 18%, transparent); }
 .del { background: color-mix(in srgb, var(--c-error) 18%, transparent); }
