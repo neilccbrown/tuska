@@ -53,3 +53,15 @@ test('Interrupt stops the run, frees the prompt box, and the next prompt carries
   await expect(page.getByText('Session was resumed.')).toBeVisible()
   await expect(prompt(page)).toHaveValue('')
 })
+
+test('after an interrupt, the next run shows Progress? and Interrupt again', async ({ page }) => {
+  await ask(page, 'glacial four', false)
+  await expect(page.locator('.item.tool .chip').first()).toBeVisible()
+  await interrupt(page).click()
+  await expect(page.locator('.item.note', { hasText: 'Interrupted' })).toBeVisible()
+  await ask(page, 'glacial five', false)
+  await expect(progress(page)).toBeEnabled()
+  await expect(interrupt(page)).toBeEnabled()
+  await page.waitForTimeout(1500) // a late exit from the interrupted run must not land on this one
+  await expect(interrupt(page)).toBeEnabled()
+})

@@ -210,11 +210,15 @@ export class AgentRunner {
     child.on('close', async (code) => {
       approval?.end()
       this.running.delete(taskId)
+      const deliberate = this.interrupted.delete(taskId)
+      const exit = { type: 'process_exit', code, stderr, ...(deliberate ? { interrupted: true } : {}) }
+      // A deliberate stop reports its exit straight away: the run is already over (the CLI may even have reported a
+      // result), so the user can send the next prompt, and a slow remote check must not let this exit land on that new run.
+      if (deliberate) this.emit(taskId, exit)
       // If the run changed what the remote has, say so: CI is probably about to start.
       const [before, after] = await Promise.all([refsBefore, remoteRefsSnapshot(req.cwd)])
       if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated' })
-      const deliberate = this.interrupted.delete(taskId)
-      this.emit(taskId, { type: 'process_exit', code, stderr, ...(deliberate ? { interrupted: true } : {}) })
+      if (!deliberate) this.emit(taskId, exit)
     })
 
     // Prompt goes via stdin so it can never be mistaken for a CLI flag.
