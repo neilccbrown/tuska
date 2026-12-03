@@ -104,8 +104,8 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
 .issues { display: flex; flex-direction: column; height: 100%; }
 .head { position: relative; flex: none; padding: 16px 20px 10px; border-bottom: 1px solid var(--border); }
 .close { position: absolute; top: 12px; right: 16px; padding: 2px 8px; }
-h2 { margin: 0 0 4px; font-size: 15px; }
-.sub { margin: 0 0 10px; color: var(--fg-dim); font-size: 12px; }
+h2 { margin: 0 0 4px; font-size: 18px; }
+.sub { margin: 0 0 10px; color: var(--fg-dim); font-size: 14.4px; }
 .controls { display: flex; gap: 8px; }
 input, select, button { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 input { flex: 1; min-width: 0; }
@@ -117,7 +117,7 @@ button:hover { border-color: var(--c-running); }
 .title { color: var(--fg); font-weight: 600; text-decoration: none; }
 .title:hover { color: var(--c-running); text-decoration: underline; }
 .key { color: var(--fg-dim); font-weight: 400; }
-.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--fg-dim); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; font-size: 14.4px; color: var(--fg-dim); }
 .label { padding: 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--fg); }
 .closed { color: var(--c-error); }
 .fix { flex: none; border-color: var(--c-running); color: var(--c-running); }
