@@ -34,6 +34,12 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
   nodeProject(BROKEN_REPO, 'broken-install', {}, true)
 }
 
+// Inside a Tuska task, PORT/TUSKA_PORT and the port guard (in NODE_OPTIONS) would move our test servers onto the task's
+// dev-server port, and leak into the app's own children, which the tests check. The test servers use their own free ports.
+delete process.env.PORT
+delete process.env.TUSKA_PORT
+if (process.env.NODE_OPTIONS) process.env.NODE_OPTIONS = process.env.NODE_OPTIONS.replace(/--require\s+"?[^\s"]*port-guard\.cjs"?/g, '').trim()
+
 const env = {
   TUSKA_WEB_PORT: String(WEB_PORT),
   TUSKA_SERVER_PORT: String(SERVER_PORT),

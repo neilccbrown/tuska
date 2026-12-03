@@ -1,8 +1,20 @@
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
-/** Shared by playwright.config.ts and the specs. Ports differ from the dev defaults so tests never collide with `npm run dev`. */
-export const WEB_PORT = 5273
-export const SERVER_PORT = 8887
+/**
+ * Shared by playwright.config.ts and the specs. The test servers get free ports chosen once per run, so they never collide
+ * with `npm run dev` or with another clone's tests. The first load (the main Playwright process) picks them and stores them
+ * in the environment, which the workers inherit, so every load of this file agrees.
+ */
+function ports(): [number, number] {
+  const have = [process.env.TUSKA_E2E_WEB_PORT, process.env.TUSKA_E2E_SERVER_PORT].map(Number)
+  if (have.every((p) => p > 0)) return have as [number, number]
+  const picked = JSON.parse(execFileSync(process.execPath, [path.resolve('scripts/free-ports.mjs'), '2'], { encoding: 'utf8' })) as [number, number]
+  process.env.TUSKA_E2E_WEB_PORT = String(picked[0])
+  process.env.TUSKA_E2E_SERVER_PORT = String(picked[1])
+  return picked
+}
+export const [WEB_PORT, SERVER_PORT] = ports()
 export const TMP = path.resolve('tests/.tmp')
 export const DATA_DIR = path.join(TMP, 'data')
 /** A tiny committed repository that tasks clone from (via file://). */

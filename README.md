@@ -86,8 +86,8 @@ All optional.
 | `TUSKA_IGNORE_INSTALL_SCRIPTS` | unset | `1` adds `--ignore-scripts` to the dependency install. Your own npm configuration (for example `ignore-scripts=true`) is always respected. |
 | `CLAUDE_BIN` | search `PATH` | Path to the `claude` executable. |
 | `TUSKA_DATA` | `~/.tuska-dev` | Data directory for the **browser dev backend** (`npm run dev`). |
-| `TUSKA_SERVER_PORT` | `8787` | Port of the dev backend. |
-| `TUSKA_WEB_PORT` | `5173` | Port of the Vite dev server. |
+| `TUSKA_SERVER_PORT` | `8787` (a free port inside a Tuska task) | Port of the dev backend. |
+| `TUSKA_WEB_PORT` | `5173` (`TUSKA_PORT` inside a Tuska task) | Port of the Vite dev server. |
 | `TUSKA_DEVTOOLS` | unset | `1` opens Chromium DevTools when Electron starts (F12 or Cmd/Ctrl+Shift+I toggles them anyway). |
 
 ## Where things are stored
