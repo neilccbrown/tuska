@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { agentEnv, git, resolveBinary, validateCheckout } from './agent'
+import { agentEnv, git, projectConfigArgs, resolveBinary, sandboxArgs, validateCheckout } from './agent'
 
 /** Explaining a change needs some judgement, so this is a bigger model than the command summaries use. Override with TUSKA_EXPLAIN_MODEL. */
 const MODEL = () => process.env.TUSKA_EXPLAIN_MODEL || 'sonnet'
@@ -79,7 +79,7 @@ export async function explainChanges(req: ExplainRequest, timeoutMs = 5 * 60_000
   const overview = await gatherChanges(req.cwd)
   if (!hasChanges(overview)) return 'There are no changes to explain: this checkout matches its base branch and has nothing uncommitted.'
   const bin = process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
-  const args = ['-p', '--output-format', 'text', '--model', MODEL(), '--tools', 'Bash,Read,Grep,Glob', '--allowedTools', ...READ_ONLY, '--permission-mode', 'dontAsk', '--no-session-persistence']
+  const args = ['-p', '--output-format', 'text', '--model', MODEL(), '--tools', 'Bash,Read,Grep,Glob', '--allowedTools', ...READ_ONLY, '--permission-mode', 'dontAsk', ...projectConfigArgs(), ...sandboxArgs(), '--no-session-persistence']
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(undefined, undefined) })
     let out = ''

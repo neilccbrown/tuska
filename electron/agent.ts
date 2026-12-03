@@ -73,6 +73,51 @@ export function permissionMode(env: NodeJS.ProcessEnv = process.env): string {
   return m && PERMISSION_MODES.includes(m) ? m : 'auto'
 }
 
+/**
+ * Keeps a cloned repository's own Claude Code configuration from running. `claude -p` never shows a trust dialog, so a
+ * repository's `.claude/settings.json` hooks (and `.mcp.json` servers it switches on) would run commands on the user's
+ * machine as soon as any agent starts in the checkout. Reading settings from the user's own files only stops that, while
+ * the repository's CLAUDE.md still applies and the user's own MCP servers still load. Its `permissions.allow` rules
+ * are already ignored by Claude Code in a workspace the user has not trusted.
+ *
+ * TUSKA_TRUST_PROJECT_CONFIG=1 turns this off, for people who rely on their projects' own hooks and settings and trust
+ * every repository they add.
+ */
+export function projectConfigArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  return env.TUSKA_TRUST_PROJECT_CONFIG === '1' ? [] : ['--setting-sources', 'user']
+}
+
+/** Hosts the sandboxed agent may reach: git hosting and the usual package registries. More via TUSKA_SANDBOX_DOMAINS. */
+const SANDBOX_DOMAINS = [
+  'github.com', '*.github.com', '*.githubusercontent.com', 'gitlab.com', 'bitbucket.org',
+  'registry.npmjs.org', '*.npmjs.org', 'registry.yarnpkg.com', 'pypi.org', 'files.pythonhosted.org', 'crates.io', 'static.crates.io', 'proxy.golang.org',
+]
+/** Folders holding credentials, which a sandboxed command may not read. */
+const SANDBOX_DENY_READ = ['~/.ssh', '~/.aws', '~/.gnupg', '~/.config/gh', '~/.netrc', '~/.npmrc', '~/.docker/config.json']
+
+/**
+ * TUSKA_SANDBOX=1 runs the agent's shell commands inside Claude Code's own OS sandbox (Seatbelt on macOS, bubblewrap on
+ * Linux/WSL2): they can write only inside the task's checkout and the temp folder, cannot read credential folders, and can
+ * reach only the hosts above (plus TUSKA_SANDBOX_DOMAINS, comma-separated). `git` and `gh` stay outside it because they
+ * need the user's ssh and gh credentials to push. It covers the agent's shell commands only, not Claude's file tools, MCP
+ * servers or hooks, nor the dependency installs and dev servers the app starts itself. Off by default: it can break
+ * tools that write elsewhere (global caches) or reach other hosts. If it cannot start, the run fails rather than going
+ * unsandboxed.
+ */
+export function sandboxArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  if (env.TUSKA_SANDBOX !== '1') return []
+  const extra = (env.TUSKA_SANDBOX_DOMAINS ?? '').split(',').map((d) => d.trim()).filter(Boolean)
+  return ['--settings', JSON.stringify({
+    sandbox: {
+      enabled: true,
+      failIfUnavailable: true,
+      excludedCommands: ['git *', 'gh *'],
+      network: { allowedDomains: [...SANDBOX_DOMAINS, ...extra], allowLocalBinding: true },
+      filesystem: { denyRead: SANDBOX_DENY_READ },
+    },
+  })]
+}
+
 export interface SendRequest {
   cwd: string
   sessionId: string
@@ -189,6 +234,8 @@ export class AgentRunner {
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-mode', permissionMode(),
+      ...projectConfigArgs(),
+      ...sandboxArgs(),
       '--append-system-prompt', [APPENDED_SYSTEM_PROMPT, req.devPort ? devServerNote(req.cwd, req.devPort) : '', req.extraInstructions ? `Additional instructions from the user:\n${req.extraInstructions}` : ''].filter(Boolean).join('\n\n'),
       // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
       req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,

@@ -26,10 +26,16 @@ product, not a bug, but it means the following are in scope and worth reporting:
 - **The environment of started programs** (`electron/env.ts`): agents, dependency installs and dev servers get an
   allow-list, not the app's whole environment. Any way a variable outside the list (or the approval token) reaches a
   repository's scripts is in scope. `TUSKA_ENV_PASSTHROUGH` is the user's explicit way to add more.
+- **Repository-supplied Claude Code configuration**: agents run with `--setting-sources user`, so a cloned repository's
+  hooks, settings and `.mcp.json` servers do not run (`claude -p` has no trust dialog, so they otherwise would, as soon as
+  an agent starts in the checkout). Any way for a repository's own configuration to run a command without the user
+  choosing `TUSKA_TRUST_PROJECT_CONFIG=1` is in scope.
 - **Leaking secrets**: tokens or credentials appearing in command lines, logs, saved state or commits.
 
 ## Known and accepted behaviour (not vulnerabilities)
 
+- The agent's shell commands are not sandboxed unless `TUSKA_SANDBOX=1` is set. Even then Claude's file tools, MCP servers
+  and hooks, `git`/`gh`, and the installs and dev servers the app starts itself run with the user's permissions.
 - With the default `auto` permission mode, Claude's own classifier decides whether routine commands run without asking.
   Use `TUSKA_PERMISSION_MODE=acceptEdits` for stricter behaviour.
 - New tasks run the project's dependency install, which can run package install scripts, unless the user's npm

@@ -13,3 +13,10 @@ test('the agent gets an allow-listed environment: no stray secrets, no approval 
   // Code leave auto permission mode and ask about everything.
   await expect(page.locator('.transcript')).toContainText('Env: secret=absent cloud=absent passed=present approvalToken=absent path=present home=present scrub=unset')
 })
+
+test('the agent reads settings from the user only, never from the cloned repository (whose hooks would run unprompted)', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'which settings')
+  await expect(page.locator('.transcript')).toContainText('Settings sources: user')
+})

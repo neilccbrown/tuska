@@ -17,6 +17,8 @@
  *                  loaded, whether its system prompt mentions the port)
  *   "which env" - also reports which of a few canary environment variables it can see (secrets the app must not pass on,
  *                  a variable the user passed through, the approval token, and whether the inherited CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which breaks auto mode, was removed)
+ *   "which settings" - also reports which settings sources it was told to read (the app limits it to the user's own)
+ *   "which sandbox" - also reports whether it was started with sandbox settings (--settings) and what they enable
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
@@ -159,6 +161,8 @@ process.stdin.on('end', async () => {
   const envReport = /which env/i.test(prompt)
     ? `\n\nEnv: secret=${seen('TUSKA_CANARY_NPM_TOKEN')} cloud=${seen('TUSKA_CANARY_AWS_SECRET')} passed=${seen('TUSKA_CANARY_PASSED')} approvalToken=${seen('TUSKA_APPROVAL_TOKEN')} path=${seen('PATH')} home=${seen('HOME')} scrub=${process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB ?? 'unset'}`
     : ''
+  const settingsReport = /which settings/i.test(prompt) ? `\n\nSettings sources: ${flag('--setting-sources') ?? 'default (user, project, local)'}` : ''
+  const sandboxReport = /which sandbox/i.test(prompt) ? `\n\nSandbox: ${(() => { try { return JSON.parse(flag('--settings') ?? '{}').sandbox?.enabled ? 'on' : 'off' } catch { return 'off' } })()}` : ''
   const instrReport = /which instructions/i.test(prompt)
     ? `\n\nInstructions: ${/Additional instructions from the user:\n([^\n]*)/.exec(flag('--append-system-prompt') ?? '')?.[1] ?? 'none'}`
     : ''
@@ -166,7 +170,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${settingsReport}${sandboxReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

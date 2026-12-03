@@ -108,6 +108,27 @@ describe('AgentRunner (with the fake claude)', () => {
     expect(cost(second).model_usage_since_last_result['fake-model'].costUSD).toBeCloseTo(0.01)
   })
 
+  it('starts the agent with the user’s settings only, and with the sandbox only when asked', async () => {
+    const cwd = await cloneRepo(root, 'agent-sbx', `file://${origin}`)
+    const reply = async (id: string, sessionId: string) => {
+      const evs = await run(id, { cwd, sessionId, resume: false, prompt: 'which settings, which sandbox' })
+      return evs.find((e) => e.type === 'assistant' && e.message.content[0].type === 'text').message.content[0].text as string
+    }
+    const off = await reply('agent-sbx', '123e4567-e89b-42d3-a456-426614174444')
+    expect(off).toContain('Settings sources: user')
+    expect(off).toContain('Sandbox: off')
+
+    process.env.TUSKA_SANDBOX = '1'
+    try {
+      expect(await reply('agent-sbx2', '123e4567-e89b-42d3-a456-426614174555')).toContain('Sandbox: on')
+    } finally { delete process.env.TUSKA_SANDBOX }
+
+    process.env.TUSKA_TRUST_PROJECT_CONFIG = '1'
+    try {
+      expect(await reply('agent-sbx3', '123e4567-e89b-42d3-a456-426614174666')).toContain('Settings sources: default')
+    } finally { delete process.env.TUSKA_TRUST_PROJECT_CONFIG }
+  })
+
   it('refuses a second prompt while one is running', async () => {
     const cwd = await cloneRepo(root, 'agent2', `file://${origin}`)
     const runner = new AgentRunner(() => {})

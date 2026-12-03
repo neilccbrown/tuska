@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentEnv } from '../../electron/agent'
+import { agentEnv, projectConfigArgs, sandboxArgs } from '../../electron/agent'
 import { buildEnv } from '../../electron/env'
 
 const launching = {
@@ -60,5 +60,36 @@ describe('agentEnv', () => {
   })
   it('has no port variables without a dev-server port', () => {
     expect(agentEnv(undefined, undefined, { PATH: '/bin' })).toEqual({ PATH: '/bin' })
+  })
+})
+
+describe('projectConfigArgs', () => {
+  it('limits Claude Code to the user’s own settings, so a cloned repository’s hooks and MCP servers do not run', () => {
+    expect(projectConfigArgs({})).toEqual(['--setting-sources', 'user'])
+    expect(projectConfigArgs({ TUSKA_TRUST_PROJECT_CONFIG: '0' })).toEqual(['--setting-sources', 'user'])
+  })
+  it('can be switched off for people who trust every repository they add', () => {
+    expect(projectConfigArgs({ TUSKA_TRUST_PROJECT_CONFIG: '1' })).toEqual([])
+  })
+})
+
+describe('sandboxArgs', () => {
+  const settings = (env: NodeJS.ProcessEnv) => JSON.parse(sandboxArgs(env)[1]).sandbox
+  it('is off unless TUSKA_SANDBOX=1', () => {
+    expect(sandboxArgs({})).toEqual([])
+    expect(sandboxArgs({ TUSKA_SANDBOX: '0' })).toEqual([])
+    expect(sandboxArgs({ TUSKA_SANDBOX: 'true' })).toEqual([])
+  })
+  it('turns on Claude Code’s sandbox, failing rather than running unsandboxed, with git hosts and registries only', () => {
+    const args = sandboxArgs({ TUSKA_SANDBOX: '1' })
+    expect(args[0]).toBe('--settings')
+    const s = settings({ TUSKA_SANDBOX: '1' })
+    expect(s).toMatchObject({ enabled: true, failIfUnavailable: true, excludedCommands: ['git *', 'gh *'], network: { allowLocalBinding: true } })
+    expect(s.network.allowedDomains).toEqual(expect.arrayContaining(['github.com', 'registry.npmjs.org']))
+    expect(s.network.allowedDomains).not.toContain('*')
+    expect(s.filesystem.denyRead).toEqual(expect.arrayContaining(['~/.ssh', '~/.aws', '~/.config/gh']))
+  })
+  it('adds the user’s extra domains', () => {
+    expect(settings({ TUSKA_SANDBOX: '1', TUSKA_SANDBOX_DOMAINS: ' api.example.com, *.corp.test ,,' }).network.allowedDomains).toEqual(expect.arrayContaining(['api.example.com', '*.corp.test']))
   })
 })
