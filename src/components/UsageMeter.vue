@@ -70,7 +70,7 @@ const title = computed(() => {
           <span class="track use"><span class="fill" :style="{ width: pct(five.utilization) + '%' }" /></span>
           <span class="track time"><span class="fill" :style="{ width: elapsed + '%' }" /></span>
         </span>
-        <span class="pct">{{ pct(five.utilization) }}%</span>
+        <span class="pct">{{ pct(five.utilization) }}/{{ elapsed }}%</span>
         <span v-if="rate !== undefined" class="rate" :class="{ fast }">· {{ Math.round(rate) }}%/h</span>
       </template>
       <span v-else-if="five" class="dim">{{ t('usage.windowReset') }}</span>
@@ -83,7 +83,7 @@ const title = computed(() => {
           <span class="track use"><span class="fill" :style="{ width: pct(seven.utilization) + '%' }" /></span>
           <span class="track time"><span class="fill" :style="{ width: weekElapsed + '%' }" /></span>
         </span>
-        <span class="pct">{{ pct(seven.utilization) }}%</span>
+        <span class="pct">{{ pct(seven.utilization) }}/{{ weekElapsed }}%</span>
         <span v-if="weekRate !== undefined" class="rate" :class="{ fast: weekFast }">· {{ Math.round(weekRate) }}%/d</span>
       </template>
       <span v-else class="dim">{{ t('usage.weekWindowReset') }}</span>
