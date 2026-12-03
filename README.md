@@ -34,7 +34,8 @@ from one window. Each task works in its own checkout of the project, so tasks ne
   "satellite") borrows from it, so a new task starts in about a second and costs only its working files.
 - **Ready to work.** After the checkout, dependencies are installed (`npm ci`, or the yarn/pnpm/bun equivalent) without
   ever changing a tracked file, and web apps get their own dev-server port, unique across every project and task, even
-  if the project hard-codes one.
+  if the project hard-codes one. The dev server is started for you too: the first task asks how (your project's
+  own scripts are suggested), and the answer is remembered for every task in that project.
 - **A readable transcript.** Tool calls fold into small chips, edits show as diffs, the agent's account of how it
   verified its work is split out, and replies are rendered as Markdown. What is shown or folded is one small
   config file ([`src/model/display.ts`](src/model/display.ts)).

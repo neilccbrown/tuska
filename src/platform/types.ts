@@ -19,6 +19,8 @@ export interface SetupResult {
   log: string[]
   webApp?: { framework: string; scripts: string[] }
   devPort?: number
+  /** Commands that probably start the dev server (e.g. "npm run dev"), best guess first. */
+  devCommands?: string[]
   portError?: string
   restored: string[]
   hidden: string[]
@@ -60,11 +62,15 @@ export interface Platform {
    * Called when the connection to the agents is (re)established, with the ids of the tasks whose agent is really running.
    * Only the browser needs this: its event stream can drop (for example when the dev server restarts) and events are lost.
    */
-  onAgentsSync?(cb: (runningTaskIds: string[]) => void): () => void
+  onAgentsSync?(cb: (runningTaskIds: string[], runningDevServerTaskIds: string[]) => void): () => void
   /** Streams git's progress lines while a clone runs. Returns an unsubscribe. */
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
   /** Installs dependencies and assigns a dev-server port. `takenPorts` are the ports of all existing tasks. Progress arrives through onCloneProgress. */
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
+  /** Runs the project's dev server command in the checkout, on the task's port. Its state arrives as `dev_server` agent events. */
+  startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
+  /** Stops the task's dev server. */
+  stopDevServer(taskId: string): Promise<void>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
   getRepoState(cwd: string): Promise<RepoState>
   /** Deletes a task's working copy from disk. */

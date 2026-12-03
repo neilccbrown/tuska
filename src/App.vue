@@ -11,7 +11,7 @@ import UsageMeter from './components/UsageMeter.vue'
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
-  projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, unarchive, updateProject,
+  projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
@@ -19,9 +19,9 @@ const projectDialog = ref<'new' | string | null>(null)
 const settingsOpen = ref(false)
 const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
-function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
-  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl)
-  else addProject(gitUrl, upstreamUrl)
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string) {
+  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand)
+  else addProject(gitUrl, upstreamUrl, devCommand)
   projectDialog.value = null
 }
 </script>
@@ -53,6 +53,9 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
           v-model:draft="selected.task.draft"
           @send="sendPrompt(selected.task)"
           @resend="resendLastPrompt(selected.task)"
+          @start-dev="startDevServer(selected.task)"
+          @stop-dev="stopDevServer(selected.task)"
+          @set-dev-command="setDevCommand(selected.project, $event)"
           @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
         <div v-else class="detail">
@@ -75,7 +78,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
   <SettingsDialog :open="settingsOpen" @close="settingsOpen = false" />
   <ProjectDialog
     :open="projectDialog !== null"
-    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl }"
+    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand }"
     :existing-urls="projects.filter((p) => p.id !== editedProject?.id).map((p) => p.gitUrl)"
     @save="onSaveProject"
     @cancel="projectDialog = null"

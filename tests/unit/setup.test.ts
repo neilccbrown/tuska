@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cloneRepo } from '../../electron/agent'
 import { releasePort, PORT_RANGE } from '../../electron/ports'
-import { detectWebApp, devServerEnv, devServerNote, planInstall, setupCheckout } from '../../electron/setup'
+import { detectWebApp, devServerEnv, devServerNote, planInstall, rankDevScripts, setupCheckout, suggestDevCommands } from '../../electron/setup'
 import { git, tmpDir } from './helpers'
 
 const made: string[] = []
@@ -37,6 +37,17 @@ async function checkout(origin: string): Promise<string> {
 const out = (cwd: string, cmd: string) => git(cwd, cmd).toString().trim()
 /** An environment in which install scripts run, whatever this machine's ~/.npmrc says (this one sets ignore-scripts=true). */
 const withScripts: NodeJS.ProcessEnv = { ...process.env, npm_config_ignore_scripts: 'false' }
+
+describe('suggesting dev-server commands', () => {
+  it('puts dev, start and serve first, and test/build-ish variants last, otherwise keeping package.json order', () => {
+    expect(rankDevScripts(['serve:python:testing', 'serve:microbit', 'start', 'serve:gh-auth', 'dev', 'serve:python:dist:playwright', 'serve:python']))
+      .toEqual(['dev', 'start', 'serve:microbit', 'serve:python', 'serve:python:testing', 'serve:gh-auth', 'serve:python:dist:playwright'])
+  })
+  it('writes them for the project’s package manager', () => {
+    expect(suggestDevCommands('npm', ['dev'])).toEqual(['npm run dev'])
+    expect(suggestDevCommands('pnpm', ['dev', 'start'])).toEqual(['pnpm run dev', 'pnpm run start'])
+  })
+})
 
 describe('planInstall: which package manager and command', () => {
   const dir = (files: Files) => { const d = tmpDir('tuska-plan-'); made.push(d); for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(d, f), c); return d }
@@ -227,6 +238,11 @@ describe('setupCheckout (real npm, offline)', () => {
       given.push(r.devPort!)
       expect(r.install?.ok).toBe(false)
       expect(r.devPort).toBeDefined()
+    })
+    it('suggests the commands that probably start the dev server', async () => {
+      const r = await setupCheckout(await checkout(nodeRepo(webFiles)))
+      given.push(r.devPort!)
+      expect(r.devCommands).toEqual(['npm run serve:app'])
     })
     it('gives a non-web Node project no port', async () => {
       expect((await setupCheckout(await checkout(nodeRepo({})))).devPort).toBeUndefined()

@@ -5,6 +5,8 @@ interface ElectronAPI {
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
+  startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
+  stopDevServer(taskId: string): Promise<void>
   getRepoState(cwd: string): Promise<RepoState>
   removeCheckout(cwd: string): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
@@ -30,6 +32,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
     setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
+    startDevServer: (req) => api.startDevServer(req),
+    stopDevServer: (taskId) => api.stopDevServer(taskId),
     getRepoState: (cwd) => api.getRepoState(cwd),
     removeCheckout: (cwd) => api.removeCheckout(cwd),
     getRepoStats: (req) => api.getRepoStats(req),

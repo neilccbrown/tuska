@@ -15,6 +15,15 @@ describe('persistence', () => {
     expect(out.projects[0].tasks[0]).toMatchObject({ id: 'a', archived: true, sessionId: 's', sessionStarted: true, draft: 'unsent' })
   })
 
+  it('keeps a project’s dev command (even "don’t start one") and a task’s pending question, but not a running dev server', () => {
+    const p = { ...project([makeTask({ id: 'a', awaitingDevCommand: true, devServer: { status: 'running', log: ['x'] } })]), devCommand: 'npm run dev' }
+    const out = deserialize(serialize([p, { ...project([]), id: 'q', devCommand: '' }], undefined))
+    expect(out.projects[0].devCommand).toBe('npm run dev')
+    expect(out.projects[1].devCommand).toBe('')
+    expect(out.projects[0].tasks[0].awaitingDevCommand).toBe(true)
+    expect(out.projects[0].tasks[0].devServer).toBeUndefined()
+  })
+
   it.each([[null], ['garbage'], ['{"version":99,"projects":[]}'], ['{"version":1}']])('starts empty for unusable state %j', (text) => {
     expect(deserialize(text as string | null).projects).toEqual([])
   })

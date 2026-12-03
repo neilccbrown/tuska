@@ -3,6 +3,7 @@ import path from 'node:path'
 import { ApprovalBroker, type Decision } from './approvals'
 import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getRepoStats } from './github'
+import { DevServerRunner, validateDevStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 
@@ -16,6 +17,8 @@ const emitAgentEvent = (taskId: string, event: unknown) => {
 }
 const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
 const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath: path.join(__dirname, 'port-guard.cjs') })
+
+const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath: path.join(__dirname, 'port-guard.cjs') })
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL
 
@@ -85,6 +88,12 @@ ipcMain.handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts:
   })
 })
 
+ipcMain.handle('devserver:start', (_e, req: Record<string, unknown>) => {
+  const v = validateDevStart(checkoutsRoot(), req)
+  devServers.start(v.taskId, v)
+})
+ipcMain.handle('devserver:stop', (_e, taskId: string) => devServers.stop(String(taskId)))
+
 ipcMain.handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?: boolean; message?: string }) => {
   const d: Decision = decision?.allow ? { allow: true, remember: !!decision.remember } : { allow: false, message: typeof decision?.message === 'string' ? decision.message : undefined }
   if (!broker.respond(String(id), d)) throw new Error('This approval request is no longer pending.')
@@ -99,7 +108,7 @@ ipcMain.handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) =
 ipcMain.handle('state:load', () => loadState(stateFile()))
 ipcMain.handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
-app.on('before-quit', () => { runner.killAll(); killSetups(); broker.stop() })
+app.on('before-quit', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop() })
 
 app.whenReady().then(async () => {
   await broker.start()

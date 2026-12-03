@@ -9,10 +9,23 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ send: []; resend: []; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ send: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
+
+// The one-time question "how do you start this project's dev server?", prefilled with the best guess.
+const suggestions = computed(() => props.task.setup?.devCommands ?? [])
+const devCommand = ref('')
+watch([() => props.task.id, () => props.task.awaitingDevCommand], () => { devCommand.value = suggestions.value[0] ?? '' }, { immediate: true })
+const devLive = computed(() => props.task.devServer?.status === 'starting' || props.task.devServer?.status === 'running')
+const devLabel = computed(() => {
+  const s = props.task.devServer
+  if (!s) return 'not running'
+  if (s.status === 'starting') return 'starting…'
+  if (s.status === 'failed') return `failed${s.code != null && s.code >= 0 ? ` (exit ${s.code})` : ''}`
+  return s.status
+})
 
 // Elapsed time of the current run, ticking once a second while the task is running.
 const now = ref(Date.now())
@@ -76,7 +89,11 @@ watch(() => props.task.id, async () => {
         {{ taskTypeById(task.type!).label }}<template v-if="task.archived"> (archived)</template> ·
         <template v-if="task.checkout?.state === 'ready'">
           <code>{{ task.checkout.path }}</code>
-          <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a></template>
+          <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a>
+            <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
+            <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">Stop</button>
+            <button v-else-if="!task.awaitingDevCommand && !task.archived" type="button" class="dev-btn" @click="emit('startDev')">Start</button>
+          </template>
         </template>
         <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
         <template v-else-if="task.checkout?.state === 'setup'">installing dependencies…</template>
@@ -89,6 +106,24 @@ watch(() => props.task.id, async () => {
         <template v-if="task.setup.portError"> ⚠ No dev-server port assigned: {{ task.setup.portError }}</template>
         <span class="dim"> The task still works; the agent can retry the install.</span>
       </div>
+      <form v-if="task.awaitingDevCommand && task.checkout?.state === 'ready'" class="dev-ask" @submit.prevent="devCommand.trim() && emit('setDevCommand', devCommand)">
+        <label>
+          How do you start {{ project.name }}'s dev server?
+          <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" aria-label="Dev server command" placeholder="npm run dev" />
+        </label>
+        <div v-if="suggestions.length > 1" class="chips">
+          <button v-for="c in suggestions" :key="c" type="button" class="chip" @click="devCommand = c">{{ c }}</button>
+        </div>
+        <div class="dev-ask-buttons">
+          <button type="submit" :disabled="!devCommand.trim()">Start dev server</button>
+          <button type="button" class="secondary" @click="emit('setDevCommand', '')">Don't start one</button>
+        </div>
+        <span class="dim">It runs in each task's checkout on that task's own port, and is remembered for every task in this project. Change it later with Edit project.</span>
+      </form>
+      <details v-if="task.devServer?.log.length" class="setup-log dev-log">
+        <summary>Dev server output ({{ devLabel }})</summary>
+        <pre>{{ task.devServer.log.join('\n') }}</pre>
+      </details>
       <details v-if="task.setup?.log?.length" class="setup-log">
         <summary>Setup output<template v-if="task.setup.command"> ({{ task.setup.command }})</template></summary>
         <pre>{{ task.setup.log.join('\n') }}</pre>
@@ -143,7 +178,17 @@ code { font-size: 11px; }
 .port { color: var(--c-running); text-decoration: none; }
 .port:hover { text-decoration: underline; }
 .setup-warning { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--c-await); border-radius: 6px; background: color-mix(in srgb, var(--c-await) 12%, transparent); font-size: 12px; overflow-wrap: anywhere; }
-.setup-warning .dim { color: var(--fg-dim); }
+.setup-warning .dim, .dev-ask .dim { color: var(--fg-dim); }
+.dev-status { margin-left: 4px; }
+.dev-status.running { color: var(--c-done); }
+.dev-status.failed { color: var(--c-error); }
+.dev-btn { margin-left: 4px; padding: 0 8px; font-size: 11px; background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
+.dev-ask { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-running); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.dev-ask label { display: flex; flex-direction: column; gap: 4px; }
+.dev-ask input { font: 12px ui-monospace, monospace; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+.chips, .dev-ask-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 1px 8px; font: 11px ui-monospace, monospace; background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); border-radius: 10px; }
+.dev-ask button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .setup-log { margin-top: 6px; font-size: 12px; color: var(--fg-dim); }
 .setup-log summary { cursor: pointer; }
 .setup-log pre { margin: 4px 0 0; padding: 6px 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px ui-monospace, monospace; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); }

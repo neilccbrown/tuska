@@ -90,6 +90,17 @@ export function detectWebApp(cwd: string): WebApp | undefined {
   return found && scripts.length ? { framework: found[1], scripts } : undefined
 }
 
+/** Script names that start a dev server, best guess first: `dev`, `start`, `serve`, then the rest, with test/build variants last. */
+export function rankDevScripts(scripts: string[]): string[] {
+  const rank = (s: string) => (s === 'dev' ? 0 : s === 'start' ? 1 : s === 'serve' ? 2 : /test|e2e|dist|playwright|auth|mock|prod/i.test(s) ? 4 : 3)
+  return scripts.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s)
+}
+
+/** The commands a user would probably type to start the dev server, e.g. "npm run serve:python". */
+export function suggestDevCommands(manager: PackageManager, scripts: string[]): string[] {
+  return rankDevScripts(scripts).map((s) => `${manager} run ${s}`)
+}
+
 export interface SetupResult {
   /** Present when there was something to install. */
   install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean }
@@ -98,6 +109,8 @@ export interface SetupResult {
   webApp?: WebApp
   /** This task's own dev-server port; only for web apps. */
   devPort?: number
+  /** Commands that probably start the project's dev server (e.g. "npm run dev"), best guess first; only for web apps. */
+  devCommands?: string[]
   /** Why no port could be assigned. */
   portError?: string
   /** Tracked files an install had modified, which were put back. */
@@ -116,7 +129,7 @@ export function killSetups() {
 }
 
 /** Kills a child and, where possible, everything it started (which would otherwise keep its pipes open). */
-function killTree(child: ChildProcess) {
+export function killTree(child: ChildProcess) {
   try {
     if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL')
     else child.kill()
@@ -229,6 +242,7 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
 
   if (result.webApp) {
     try {
+      result.devCommands = suggestDevCommands(plan?.manager ?? 'npm', result.webApp.scripts)
       result.devPort = await allocatePort(opts.takenPorts ?? [])
       onProgress(`Dev server port for this task: ${result.devPort}`)
     } catch (e) {
@@ -259,6 +273,7 @@ export function devServerNote(cwd: string, port: number): string {
     `- The environment variables PORT and TUSKA_PORT are already set to ${port}.`,
     `- Dev servers you start here (Vite, Next.js, webpack, Vue CLI, Angular, Astro, Nuxt, Parcel, serve) are automatically moved to port ${port}, even when a package.json script hard-codes another (for example "--port 8081"). After starting one, use http://localhost:${port}/ and not the port written in the script.`,
     '- Never edit tracked files (package.json, vite/webpack config, .env files, test configs...) just to change a port. Nothing port-related may end up in a commit.',
+    "- This IDE may already be running the project's dev server on that port for this task. Check (for example with curl) before starting another one, which would fail because the port is taken.",
     '- A test setup that waits for a hard-coded port will not find the server there. Start the server yourself and give the tests the real URL or port (for example BASE_URL), or tell the user.',
   ]
   if (web) lines.push(`This looks like a ${web.framework} project. Scripts that start a dev server: ${web.scripts.slice(0, 8).join(', ')}.`)

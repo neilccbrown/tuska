@@ -10,7 +10,7 @@ import { devServerEnv, devServerNote } from './setup'
 
 export type Emit = (taskId: string, event: unknown) => void
 
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
+export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 export { detachFromPlanet, repairSatellite, repoNameFromUrl } from './planet'
 

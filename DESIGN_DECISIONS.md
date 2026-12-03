@@ -109,6 +109,10 @@ port of known dev servers in the agent's own Node processes, and does nothing ot
 binding each loopback address separately, because on macOS binding the wildcard address succeeds even when
 `127.0.0.1` is already taken.
 
+The dev server itself is started by the app, not left to the agent, so it is up before anyone asks. Because "the right
+command" differs per project (Strype has `serve:python`, `serve:microbit`, ...) the app asks once, suggests the
+project's own scripts, and remembers the answer on the project; editing the project changes it.
+
 ## 5. The transcript has no hidden items
 
 Items the interface used to hide (the "session started" line, `ToolSearch` calls) are now shown folded like every

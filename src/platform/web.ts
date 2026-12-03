@@ -27,7 +27,7 @@ const needBackend = async () => {
 type Listener<A extends unknown[]> = (...a: A) => void
 const agentListeners = new Set<Listener<[string, unknown]>>()
 const progressListeners = new Set<Listener<[string, string]>>()
-const syncListeners = new Set<Listener<[string[]]>>()
+const syncListeners = new Set<Listener<[string[], string[]]>>()
 let events: EventSource | undefined
 let retry = 0
 
@@ -44,7 +44,7 @@ function connectEvents() {
     const msg = JSON.parse(m.data)
     if (msg.kind === 'agent') agentListeners.forEach((l) => l(msg.taskId, msg.event))
     else if (msg.kind === 'progress') progressListeners.forEach((l) => l(msg.taskId, msg.line))
-    else if (msg.kind === 'hello') syncListeners.forEach((l) => l(msg.running))
+    else if (msg.kind === 'hello') syncListeners.forEach((l) => l(msg.running, msg.devServers ?? []))
   }
   es.onerror = () => {
     if (es.readyState !== EventSource.CLOSED) return // still retrying by itself
@@ -74,6 +74,14 @@ export const webPlatform: Platform = {
   async setupCheckout(taskId, cwd, takenPorts) {
     await needBackend()
     return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts }))
+  },
+  async startDevServer(req) {
+    await needBackend()
+    await api('POST', '/api/devserver/start', JSON.stringify(req))
+  },
+  async stopDevServer(taskId) {
+    await needBackend()
+    await api('POST', '/api/devserver/stop', JSON.stringify({ taskId }))
   },
   async getRepoState(cwd) {
     await needBackend()

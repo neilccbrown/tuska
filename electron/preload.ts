@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cloneRepo: (taskId: string, gitUrl: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl),
   sendPrompt: (req: unknown) => ipcRenderer.invoke('agent:send', req),
   setupCheckout: (taskId: string, cwd: string, takenPorts: number[]) => ipcRenderer.invoke('repo:setup', taskId, cwd, takenPorts),
+  startDevServer: (req: unknown) => ipcRenderer.invoke('devserver:start', req),
+  stopDevServer: (taskId: string) => ipcRenderer.invoke('devserver:stop', taskId),
   respondApproval: (id: string, decision: unknown) => ipcRenderer.invoke('agent:approve', id, decision),
   getRepoState: (cwd: string) => ipcRenderer.invoke('repo:state', cwd),
   removeCheckout: (cwd: string) => ipcRenderer.invoke('repo:remove', cwd),

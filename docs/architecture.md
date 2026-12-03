@@ -88,6 +88,14 @@ After cloning, [`electron/setup.ts`](../electron/setup.ts) prepares the checkout
    (`NODE_OPTIONS=--require …`) and, when the process is a known dev server, rewrites the port in its arguments. It does
    nothing unless `TUSKA_PORT` is set, never throws, and writes nothing to disk. The agent also receives `PORT`,
    `TUSKA_PORT` and a note in its system prompt.
+4. **Starting the dev server.** When setup finishes for a web app, the task's dev server is started on its port by
+   [`electron/devserver.ts`](../electron/devserver.ts) (not by the agent). The command belongs to the *project*
+   (`Project.devCommand`): the first task asks once, with the project's own scripts as suggestions (`npm run dev`,
+   ...), and every later task runs the remembered command on its own port. An empty command means "don't start one".
+   It runs through the shell in the checkout with the same environment and guard as the agent, in its own process
+   group so Stop kills what npm started. Status (`running` once the port accepts connections, `stopped`, `failed` with
+   the end of the output) travels as `dev_server` agent events; the backend's SSE `hello` lists the running servers so
+   a reloaded page can pick them up again. Servers are stopped when their task is archived and when the app quits.
 
 ## Persistence
 

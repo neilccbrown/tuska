@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { serialize } from '../../src/model/persist'
 import { canResend } from '../../src/model/taskState'
 import { makeTask } from './helpers'
 
@@ -11,6 +12,10 @@ let checks = 0
 let removed: string[] = []
 let removeFails = false
 let sent: any[] = []
+let devStarts: any[] = []
+let devStops: string[] = []
+let devStartFails: string | undefined
+let savedState: string | null = null
 let answers: any[] = []
 let answerFails = false
 let cloneImpl: (taskId: string) => Promise<string>
@@ -36,8 +41,10 @@ async function loadStore() {
         cloneRepo: (id: string) => cloneImpl(id),
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
         sendPrompt: async (r: any) => { sent.push(r) },
+        startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
+        stopDevServer: async (id: string) => { devStops.push(id) },
         respondApproval: async (id: string, d: any) => { answers.push([id, d]); if (answerFails) throw new Error('no longer pending') },
-        loadState: async () => null, saveState: async () => {}, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: (cb: any) => { progressCb = cb; return () => {} },
+        loadState: async () => savedState, saveState: async () => {}, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: (cb: any) => { progressCb = cb; return () => {} },
       },
     })
     storePromise = import('../../src/model/store').then(async (store) => {
@@ -53,6 +60,7 @@ async function loadStore() {
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   removed = []; removeFails = false
+  devStarts = []; devStops = []; devStartFails = undefined; savedState = null
   checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
@@ -567,6 +575,136 @@ describe('setting up a new checkout (install and dev-server port)', () => {
     S.addTask('p0'); await flush()
     task(S).draft = 'too early'; S.sendPrompt(task(S))
     expect(sent).toHaveLength(0)
+  })
+})
+
+describe('starting a project’s dev server', () => {
+  const web = (port: number) => ({ install: { command: 'npm ci', ok: true }, log: [], restored: [], hidden: [], webApp: { framework: 'Vite', scripts: ['dev'] }, devPort: port, devCommands: ['npm run dev'] })
+  const flush = () => new Promise((r) => setTimeout(r, 0))
+  const devEvent = (S: Awaited<ReturnType<typeof loadStore>>, taskId: string, event: object) => agentCb!({ taskId, event: { type: 'dev_server', ...event } })
+
+  async function withProject(devCommand?: string) {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p0', name: 'P0', gitUrl: 'u0', devCommand, tasks: [] }]
+    return S
+  }
+  const tasks = (S: Awaited<ReturnType<typeof loadStore>>) => S.projects.value[0].tasks
+
+  it('asks once for the command instead of starting anything when the project has none yet', async () => {
+    const S = await withProject()
+    setupImpl = async () => web(5400)
+    S.addTask('p0'); await flush()
+    expect(tasks(S)[0].awaitingDevCommand).toBe(true)
+    expect(tasks(S)[0].setup?.devCommands).toEqual(['npm run dev'])
+    expect(devStarts).toEqual([])
+  })
+
+  it('remembers the answer for the project and starts every task that was waiting, each on its own port', async () => {
+    const S = await withProject()
+    let port = 5400
+    setupImpl = async () => web(port++)
+    S.addTask('p0'); await flush(); S.addTask('p0'); await flush()
+    S.setDevCommand(S.projects.value[0], '  npm run dev  ')
+    expect(S.projects.value[0].devCommand).toBe('npm run dev')
+    expect(devStarts.map((s) => [s.taskId, s.port, s.command, s.cwd.startsWith('/c/')])).toEqual([
+      [tasks(S)[0].id, 5400, 'npm run dev', true],
+      [tasks(S)[1].id, 5401, 'npm run dev', true],
+    ])
+    expect(tasks(S).map((t) => t.awaitingDevCommand)).toEqual([undefined, undefined])
+    expect(tasks(S)[0].devServer?.status).toBe('starting')
+  })
+
+  it('starts a later task straight away, without asking again', async () => {
+    const S = await withProject('npm run dev')
+    setupImpl = async () => web(5405)
+    S.addTask('p0'); await flush()
+    expect(tasks(S)[0].awaitingDevCommand).toBeUndefined()
+    expect(devStarts).toMatchObject([{ port: 5405, command: 'npm run dev' }])
+  })
+
+  it('respects "don’t start one": no server and no more questions, but Start asks again', async () => {
+    const S = await withProject()
+    setupImpl = async () => web(5400)
+    S.addTask('p0'); await flush()
+    S.setDevCommand(S.projects.value[0], '')
+    expect(devStarts).toEqual([])
+    setupImpl = async () => web(5401)
+    S.addTask('p0'); await flush()
+    expect(tasks(S)[1].awaitingDevCommand).toBeUndefined()
+    expect(devStarts).toEqual([])
+    S.startDevServer(tasks(S)[1])
+    expect(tasks(S)[1].awaitingDevCommand).toBe(true)
+  })
+
+  it('does not start anything for a project that is not a web app', async () => {
+    const S = await withProject()
+    S.addTask('p0'); await flush()
+    expect(tasks(S)[0].awaitingDevCommand).toBeUndefined()
+    expect(devStarts).toEqual([])
+  })
+
+  it('follows what the host reports, and Start/Stop only act when they make sense', async () => {
+    const S = await withProject('npm run dev')
+    setupImpl = async () => web(5400)
+    S.addTask('p0'); await flush()
+    const t = tasks(S)[0]
+    S.startDevServer(t); expect(devStarts).toHaveLength(1) // already starting: not started twice
+    devEvent(S, t.id, { status: 'running', log: ['ready'] })
+    expect(t.devServer).toMatchObject({ status: 'running', log: ['ready'] })
+    S.stopDevServer(t); expect(devStops).toEqual([t.id])
+    devEvent(S, t.id, { status: 'stopped', code: null, log: [] })
+    S.stopDevServer(t); expect(devStops).toHaveLength(1) // nothing running to stop
+    S.startDevServer(t); expect(devStarts).toHaveLength(2)
+    devEvent(S, t.id, { status: 'failed', code: 3, log: ['boom'] })
+    expect(t.devServer).toMatchObject({ status: 'failed', code: 3, log: ['boom'] })
+  })
+
+  it('shows a failure to start as a failed server with the reason', async () => {
+    const S = await withProject('npm run dev')
+    setupImpl = async () => web(5400)
+    devStartFails = 'Checkout not found'
+    S.addTask('p0'); await flush()
+    expect(tasks(S)[0].devServer).toMatchObject({ status: 'failed', log: ['Checkout not found'] })
+  })
+
+  it('stops the dev server when its task is archived', async () => {
+    const S = await withProject('npm run dev')
+    setupImpl = async () => web(5400)
+    S.addTask('p0'); await flush()
+    devEvent(S, tasks(S)[0].id, { status: 'running', log: [] })
+    await S.requestArchive(tasks(S)[0])
+    expect(devStops).toEqual([tasks(S)[0].id])
+  })
+
+  it('believes the host about which servers are running when the connection is re-established', async () => {
+    const S = await withProject('npm run dev')
+    setupImpl = async () => web(5400)
+    S.addTask('p0'); await flush()
+    const t = tasks(S)[0]
+    S.syncAgents([], [t.id]); expect(t.devServer?.status).toBe('running') // still running after a page reload
+    S.syncAgents([], []); expect(t.devServer?.status).toBe('stopped')      // the backend restarted
+  })
+
+  it('applies the host’s list of running servers even if it arrived before the saved state was loaded', async () => {
+    const S = await withProject('npm run dev')
+    S.projects.value = []
+    S.syncAgents([], ['t-late']) // the hello came first: there were no tasks to apply it to
+    savedState = serialize([{ id: 'p0', name: 'P0', gitUrl: 'u0', tasks: [makeTask({ id: 't-late', status: 'idle' })] }], undefined)
+    await S.init()
+    expect(S.projects.value[0].tasks[0].devServer?.status).toBe('running')
+  })
+
+  it('a blank command in the project dialog forgets it so the next task asks, but a chosen "don’t start" stays', async () => {
+    const S = await withProject('npm run dev')
+    S.updateProject('p0', 'u0', undefined, '')
+    expect(S.projects.value[0].devCommand).toBeUndefined()
+    S.projects.value[0].devCommand = ''
+    S.updateProject('p0', 'u0', undefined, '')
+    expect(S.projects.value[0].devCommand).toBe('')
+    S.updateProject('p0', 'u0', undefined, ' npm start ')
+    expect(S.projects.value[0].devCommand).toBe('npm start')
+    S.updateProject('p0', 'u1') // other callers leave the command alone
+    expect(S.projects.value[0].devCommand).toBe('npm start')
   })
 })
 

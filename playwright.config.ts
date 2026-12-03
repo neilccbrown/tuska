@@ -23,6 +23,8 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
     write('local-dep/package.json', JSON.stringify({ name: 'local-dep', version: '1.0.0' }))
     write('fake-vite/package.json', JSON.stringify({ name: 'vite', version: '1.0.0' }))
     write('README.md', `${name}\n`)
+    // A tiny "dev server" for the dev-server tests: answers on $PORT, which the app sets for the task.
+    write('serve.mjs', "import http from 'node:http'\nhttp.createServer((q, s) => s.end(`dev server on ${process.env.PORT}`)).listen(Number(process.env.PORT), () => console.log('listening on ' + process.env.PORT))\n")
     const sh = (cmd: string) => execSync(cmd, { cwd: dir, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
     sh('git init -q')
     sh('npm install --package-lock-only --offline --no-audit --no-fund --ignore-scripts')

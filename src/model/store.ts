@@ -37,19 +37,63 @@ function findTask(taskId: string): Task | undefined {
   }
 }
 
-export function addProject(gitUrl: string, upstreamUrl?: string) {
-  const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, tasks: [] }
+export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string) {
+  const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, tasks: [] }
   projects.value.push(project)
   void refreshStats(project.id)
 }
 
-/** Changes a project's remotes. Existing checkouts are unaffected; new tasks clone from the new origin. */
-export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string) {
+/**
+ * Changes a project's remotes and, if given, its dev-server command. Existing checkouts are unaffected; new tasks clone
+ * from the new origin. A blank command forgets the saved one, so the next task asks again (unless the user had
+ * chosen not to start dev servers, which stays chosen).
+ */
+export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string, devCommand?: string) {
   const p = projects.value.find((p) => p.id === projectId)
   if (!p) return
   p.gitUrl = gitUrl
   p.upstreamUrl = upstreamUrl || undefined
+  if (devCommand !== undefined) {
+    if (devCommand.trim()) setDevCommand(p, devCommand.trim())
+    else if (p.devCommand) p.devCommand = undefined
+  }
   void refreshStats(p.id)
+}
+
+// ---- Dev servers ----
+
+const projectOf = (task: Task) => projects.value.find((p) => p.tasks.some((t) => t.id === task.id))
+const devServerLive = (task: Task) => task.devServer?.status === 'starting' || task.devServer?.status === 'running'
+
+/**
+ * Remembers how to start a project's dev server and starts it for every task that was waiting for the answer.
+ * An empty command means "don't start one automatically" (the Start button asks again).
+ */
+export function setDevCommand(project: Project, command: string) {
+  project.devCommand = command.trim()
+  for (const t of project.tasks) {
+    if (!t.awaitingDevCommand) continue
+    t.awaitingDevCommand = undefined
+    if (project.devCommand) startDevServer(t)
+  }
+}
+
+/** Starts the task's dev server on its own port, or, if the project has no command yet, asks for one. */
+export function startDevServer(task: Task) {
+  const project = projectOf(task)
+  if (!project || task.checkout?.state !== 'ready' || !task.devPort || task.archived) return
+  if (!project.devCommand) { task.awaitingDevCommand = true; return }
+  if (devServerLive(task)) return
+  task.awaitingDevCommand = undefined
+  task.devServer = { status: 'starting', log: [] }
+  platform.startDevServer({ taskId: task.id, cwd: task.checkout.path, port: task.devPort, command: project.devCommand }).catch((e) => {
+    task.devServer = { status: 'failed', log: [String(e?.message ?? e)] }
+  })
+}
+
+export function stopDevServer(task: Task) {
+  if (!devServerLive(task)) return
+  platform.stopDevServer(task.id).catch(() => { /* already gone */ })
 }
 
 // ---- Project status (open issues, CI queue) ----
@@ -166,11 +210,17 @@ function beginSetup(task: Task, path: string) {
 
 function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string) {
   task.setup = r
-    ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, restored: r.restored.length ? r.restored : undefined }
+    ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, restored: r.restored.length ? r.restored : undefined }
     : { error: failure }
   if (r?.devPort) task.devPort = r.devPort
   task.checkout = { state: 'ready', path }
   task.status = 'idle'
+  // A web app gets its dev server going: with the project's remembered command, or by asking for one (once per project).
+  const project = projectOf(task)
+  if (task.devPort && project) {
+    if (project.devCommand === undefined) task.awaitingDevCommand = true
+    else if (project.devCommand) startDevServer(task)
+  }
 }
 
 export function chooseType(task: Task, type: TaskTypeId) {
@@ -224,6 +274,7 @@ export function unarchive(task: Task) {
 }
 
 async function archive(task: Task, deleteCopy: boolean) {
+  stopDevServer(task)
   if (deleteCopy && task.checkout?.state === 'ready') {
     try {
       await platform.removeCheckout(task.checkout.path)
@@ -315,6 +366,11 @@ function handleAgentEvent(taskId: string, ev: unknown) {
   }
   const task = findTask(taskId)
   if (!task) return
+  if (type === 'dev_server') {
+    const e = ev as { status: 'running' | 'stopped' | 'failed'; code?: number | null; log?: string[] }
+    task.devServer = { status: e.status, code: e.code, log: Array.isArray(e.log) ? e.log : [] }
+    return
+  }
   if (type === 'remote_updated') return noteRemoteUpdated(task)
   applyAgentEvent(task, ev)
   if (type === 'result') {
@@ -373,9 +429,24 @@ platform.onAgentEvent(handleAgentEvent)
 /** Tasks whose prompt is on its way to the host: the agent may not be listed as running until that call returns. */
 const sending = new Set<string>()
 
-export function syncAgents(running: string[]) {
+/** Dev servers outlive a page reload (or die with a restarted backend): believe the host about which are running. */
+function applyDevServers(running: string[]) {
   for (const p of projects.value) {
     for (const task of p.tasks) {
+      if (running.includes(task.id)) { if (task.devServer?.status !== 'running') task.devServer = { status: 'running', log: task.devServer?.log ?? [] } }
+      else if (devServerLive(task)) task.devServer = { status: 'stopped', log: task.devServer?.log ?? [] }
+    }
+  }
+}
+/** The host's latest list. It can arrive before the saved state has loaded, so it is applied again once it has. */
+let reportedDevServers: string[] | undefined
+
+export function syncAgents(running: string[], runningDevServers: string[] = []) {
+  reportedDevServers = runningDevServers
+  applyDevServers(runningDevServers)
+  for (const p of projects.value) {
+    for (const task of p.tasks) {
+
       // Only a prompt in flight counts: a task that is still cloning or setting up is 'running' too, but has no agent yet.
       if (task.status !== 'running' || task.checkout?.state !== 'ready' || running.includes(task.id)) continue
       if (sending.has(task.id)) continue
@@ -407,6 +478,7 @@ export async function init() {
   for (const id of saved.orphanedApprovals) platform.respondApproval(id, { allow: false, message: 'The app was reloaded before this was answered.' }).catch(() => {})
   selectedId.value = saved.selectedId
   usage.value = saved.usage
+  if (reportedDevServers) applyDevServers(reportedDevServers)
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
   watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })

@@ -11,6 +11,8 @@
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
+ *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
+ *   POST /api/devserver/stop { taskId } -> 204
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
@@ -26,6 +28,7 @@ import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getRepoStats } from '../electron/github'
+import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
 
@@ -47,6 +50,7 @@ function broadcast(msg: object) {
 const emitAgentEvent = (taskId: string, event: unknown) => broadcast({ kind: 'agent', taskId, event })
 const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
 const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
+const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
 await broker.start()
 
 function readBody(req: http.IncomingMessage): Promise<string> {
@@ -77,7 +81,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     res.write(': connected\n\n')
     // Tells the page which agents are really running, so it can tell if it missed events while disconnected.
-    res.write(`data: ${JSON.stringify({ kind: 'hello', running: runner.runningIds() })}\n\n`)
+    res.write(`data: ${JSON.stringify({ kind: 'hello', running: runner.runningIds(), devServers: devServers.runningIds() })}\n\n`)
     sseClients.add(res)
     const ping = setInterval(() => res.write(': ping\n\n'), 20000)
     req.on('close', () => { clearInterval(ping); sseClients.delete(res) })
@@ -111,6 +115,16 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
     return json(res, 200, await setupCheckout(dir, { takenPorts: taken, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
   }
+  if (req.method === 'POST' && url.pathname === '/api/devserver/start') {
+    const v = validateDevStart(CHECKOUTS, JSON.parse(await readBody(req)))
+    devServers.start(v.taskId, v)
+    return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/devserver/stop') {
+    const { taskId } = JSON.parse(await readBody(req))
+    devServers.stop(String(taskId))
+    return void res.writeHead(204).end()
+  }
   if (req.method === 'POST' && url.pathname === '/api/approve') {
     const { id, allow, remember, message } = JSON.parse(await readBody(req))
     const d: Decision = allow ? { allow: true, remember: !!remember } : { allow: false, message: typeof message === 'string' ? message : undefined }
@@ -137,5 +151,5 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => { if (!res.headersSent) json(res, 400, { error: String(e?.message ?? e) }) })
 })
 server.listen(PORT, '127.0.0.1', () => console.log(`[dev-server] http://127.0.0.1:${PORT}  data: ${DATA_DIR}`))
-process.on('SIGINT', () => { runner.killAll(); killSetups(); broker.stop(); process.exit(0) })
-process.on('SIGTERM', () => { runner.killAll(); killSetups(); broker.stop(); process.exit(0) })
+process.on('SIGINT', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop(); process.exit(0) })
+process.on('SIGTERM', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop(); process.exit(0) })

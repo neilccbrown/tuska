@@ -84,8 +84,20 @@ export interface TaskSetup {
   log?: string[]
   /** Set for a recognised web app, e.g. "Vite". */
   framework?: string
+  /** Commands that probably start its dev server (e.g. "npm run dev"), best guess first. */
+  devCommands?: string[]
   /** Tracked files an install had modified, which were put back. */
   restored?: string[]
+}
+
+/** A task's dev server, as last reported by the host. Not persisted: servers do not outlive the app. */
+export interface DevServer {
+  /** starting: the command is running but nothing answers on the port yet. */
+  status: 'starting' | 'running' | 'stopped' | 'failed'
+  /** The end of its output, for diagnosing a failure. */
+  log: string[]
+  /** Exit code, when it has ended. */
+  code?: number | null
 }
 
 export interface Task {
@@ -106,6 +118,10 @@ export interface Task {
   setup?: TaskSetup
   /** This task's own dev-server port, unique across all projects and tasks. Web apps only. */
   devPort?: number
+  /** The dev server started for this task from the project's dev command. */
+  devServer?: DevServer
+  /** True while the user still has to say how to start this project's dev server (asked once per project). */
+  awaitingDevCommand?: boolean
   /** Absent for mock tasks that have no checkout. */
   checkout?: Checkout
   /** Claude session id (a UUID) for this task's conversation. */
@@ -128,5 +144,10 @@ export interface Project {
   gitUrl: string
   /** Upstream repository, when different from origin (e.g. you work on a fork). Issues are counted here. */
   upstreamUrl?: string
+  /**
+   * The command that starts this project's dev server (e.g. "npm run serve:python"), run in each task's checkout on that
+   * task's own port. Undefined until the user has been asked; '' means they chose not to start one automatically.
+   */
+  devCommand?: string
   tasks: Task[]
 }

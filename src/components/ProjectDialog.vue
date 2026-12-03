@@ -5,16 +5,17 @@ import { isValidGitUrl } from '../model/git'
 const props = defineProps<{
   open: boolean
   /** Present when editing an existing project. */
-  editing?: { gitUrl: string; upstreamUrl?: string }
+  editing?: { gitUrl: string; upstreamUrl?: string; devCommand?: string }
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
-const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined]; cancel: [] }>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string]; cancel: [] }>()
 
 const dialog = ref<HTMLDialogElement>()
 const originInput = ref<HTMLInputElement>()
 const origin = ref('')
 const upstream = ref('')
+const devCommand = ref('')
 
 const o = computed(() => origin.value.trim())
 const u = computed(() => upstream.value.trim())
@@ -31,6 +32,7 @@ watch(() => props.open, async (open) => {
   if (open) {
     origin.value = props.editing?.gitUrl ?? ''
     upstream.value = props.editing?.upstreamUrl ?? ''
+    devCommand.value = props.editing?.devCommand ?? ''
     dialog.value?.showModal()
     await nextTick()
     originInput.value?.select()
@@ -40,7 +42,7 @@ watch(() => props.open, async (open) => {
 })
 
 function submit() {
-  if (canSubmit.value) emit('save', o.value, u.value || undefined)
+  if (canSubmit.value) emit('save', o.value, u.value || undefined, devCommand.value.trim())
 }
 </script>
 
@@ -60,6 +62,11 @@ function submit() {
         <span class="help">Open issues are counted here. Set this if you work on a fork and issues live in the original repository.</span>
       </label>
       <p class="error">{{ upstreamError }}</p>
+      <label>
+        Dev server command <span class="opt">(optional)</span>
+        <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
+        <span class="help">Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.</span>
+      </label>
       <p v-if="editing" class="help">Existing task checkouts are not changed; new tasks use these URLs.</p>
       <div class="buttons">
         <button type="button" @click="emit('cancel')">Cancel</button>

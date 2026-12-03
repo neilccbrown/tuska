@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { SERVER_PORT } from './env'
 import { API } from './helpers'
 
 // The dev backend can clone repos and run an agent, so it must refuse requests that did not come from the app.
@@ -21,7 +22,7 @@ test.describe('dev backend security', () => {
   })
 
   test('rejects an unexpected Host header (DNS rebinding)', async ({ request }) => {
-    const res = await request.get('http://127.0.0.1:8887/api/info', { headers: { ...API, host: 'evil.example:8887' } })
+    const res = await request.get(`http://127.0.0.1:${SERVER_PORT}/api/info`, { headers: { ...API, host: `evil.example:${SERVER_PORT}` } })
     expect(res.status()).toBe(403)
     expect((await res.json()).error).toBe('Bad Host header')
   })
