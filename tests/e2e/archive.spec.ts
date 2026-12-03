@@ -33,6 +33,19 @@ test('a clean task archives immediately into a folded Archived section, and can 
   await expect(taskRow(page, 'Task 1')).toBeVisible()
 })
 
+test('unarchiving a task whose working copy was deleted restores it so Send works again', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'nothing to see')
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click() // clean, so the working copy is deleted
+  await archivedHeader(page).click()
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Unarchive' }).click()
+  await taskRow(page, 'Task 1').click()
+  await page.getByPlaceholder(/Prompt/).fill('hello again')
+  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+})
+
 test('warns about uncommitted work, and only archives after confirmation', async ({ page }) => {
   await newTask(page)
   await ask(page, 'make it dirty') // the fake agent writes an untracked file into the checkout

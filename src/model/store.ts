@@ -295,6 +295,19 @@ export function cancelArchive() {
 
 export function unarchive(task: Task) {
   task.archived = false
+  // Archiving may have deleted the working copy; bring it back so the task can be used again.
+  const project = projectOf(task)
+  if (task.checkout?.state === 'removed' && project) {
+    task.checkout = { state: 'cloning', log: [`Cloning ${project.gitUrl}`], percent: 0 }
+    task.status = 'running'
+    platform.cloneRepo(task.id, project.gitUrl).then(
+      (path) => beginSetup(task, path),
+      (e) => {
+        task.checkout = { state: 'error', error: String(e?.message ?? e) }
+        task.status = 'error'
+      },
+    )
+  }
 }
 
 async function archive(task: Task, deleteCopy: boolean) {
