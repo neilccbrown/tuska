@@ -49,7 +49,12 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    // On CI: the JSON feeds scripts/playwright-summary.mjs (the job summary); 'github' annotates failures on the run.
+    ...(process.env.CI ? ([['json', { outputFile: 'test-results/results.json' }], ['github']] as const) : []),
+  ],
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     // Uses the installed Google Chrome so no browser download is needed. On CI: PW_CHANNEL= npx playwright install chromium

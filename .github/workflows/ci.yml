@@ -57,6 +57,10 @@ jobs:
           PW_CHANNEL: ''
           CI: 'true'
 
+      - name: Playwright summary
+        if: always()
+        run: node scripts/playwright-summary.mjs
+
       - name: Keep the Playwright report if something failed
         if: failure()
         uses: actions/upload-artifact@v4
