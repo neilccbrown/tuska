@@ -1,5 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
+import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
 import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getCommitCi, getRepoStats } from './github'
@@ -28,6 +29,16 @@ const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath })
 const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath })
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL
+const appIndexPath = path.resolve(__dirname, '../dist/index.html')
+
+// Every handler below can run agents and shell commands, so each call is checked to come from our own page's top-level
+// frame (not an iframe, and not a page the window was somehow navigated to). Anything else is refused.
+function handle(channel: string, listener: (e: IpcMainInvokeEvent, ...args: any[]) => unknown) {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!isTrustedSender(e, appIndexPath, devServerUrl)) throw new Error(`Refused ${channel}: not called from the app's own page`)
+    return listener(e, ...args)
+  })
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -62,31 +73,31 @@ function createWindow() {
   if (process.env.TUSKA_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' })
 
   if (devServerUrl) win.loadURL(devServerUrl)
-  else win.loadFile(path.join(__dirname, '../dist/index.html'))
+  else win.loadFile(appIndexPath)
 }
 
 // Native capabilities are exposed to the renderer only via these handlers.
-ipcMain.handle('app:info', () => ({
+handle('app:info', () => ({
   version: app.getVersion(),
   electron: process.versions.electron,
   platform: process.platform,
   checkoutsRoot: checkoutsRoot(),
 }))
 
-ipcMain.handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
+handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line })
   })
   return dest
 })
 
-ipcMain.handle('agent:send', async (_e, req: Record<string, unknown>) => {
+handle('agent:send', async (_e, req: Record<string, unknown>) => {
   const v = validateSend(checkoutsRoot(), req)
   await repairSatellite(checkoutsRoot(), v.req.cwd) // rebuilds the shared history if it was deleted by hand
   runner.send(v.taskId, v.req)
 })
 
-ipcMain.handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown) => {
+handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown) => {
   const dir = validateCheckout(checkoutsRoot(), cwd)
   const taken = Array.isArray(takenPorts) ? takenPorts.filter((p): p is number => Number.isInteger(p)) : []
   return setupCheckout(dir, {
@@ -95,38 +106,38 @@ ipcMain.handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts:
   })
 })
 
-ipcMain.handle('devserver:start', (_e, req: Record<string, unknown>) => {
+handle('devserver:start', (_e, req: Record<string, unknown>) => {
   const v = validateDevStart(checkoutsRoot(), req)
   devServers.start(v.taskId, v)
 })
-ipcMain.handle('devserver:stop', (_e, taskId: string) => devServers.stop(String(taskId)))
+handle('devserver:stop', (_e, taskId: string) => devServers.stop(String(taskId)))
 
-ipcMain.handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?: boolean; message?: string }) => {
+handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?: boolean; message?: string }) => {
   const d: Decision = decision?.allow ? { allow: true, remember: !!decision.remember } : { allow: false, message: typeof decision?.message === 'string' ? decision.message : undefined }
   if (!broker.respond(String(id), d)) throw new Error('This approval request is no longer pending.')
 })
 
-ipcMain.handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd)))
+handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd)))
 
-ipcMain.handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
+handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
 
-ipcMain.handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) => getRepoStats(req?.issuesUrl, req?.ciUrl))
+handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) => getRepoStats(req?.issuesUrl, req?.ciUrl))
 
-ipcMain.handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
+handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
 
-ipcMain.handle('agent:summarize', async (_e, req: unknown) => ({ summary: await summarizeCommand(validateSummarize(req)) }))
+handle('agent:summarize', async (_e, req: unknown) => ({ summary: await summarizeCommand(validateSummarize(req)) }))
 
-ipcMain.handle('agent:progress', async (_e, req: unknown) => ({ answer: await askProgress(validateProgress(req)) }))
-ipcMain.handle('agent:interrupt', (_e, taskId: string) => {
+handle('agent:progress', async (_e, req: unknown) => ({ answer: await askProgress(validateProgress(req)) }))
+handle('agent:interrupt', (_e, taskId: string) => {
   if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
   return runner.interrupt(String(taskId))
 })
-ipcMain.handle('agent:explain', async (_e, req: unknown) => ({ text: await explainChanges(validateExplain(checkoutsRoot(), req)) }))
+handle('agent:explain', async (_e, req: unknown) => ({ text: await explainChanges(validateExplain(checkoutsRoot(), req)) }))
 
-ipcMain.handle('issues:list', (_e, req: unknown) => listIssues(req))
+handle('issues:list', (_e, req: unknown) => listIssues(req))
 
-ipcMain.handle('state:load', () => loadState(stateFile()))
-ipcMain.handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
+handle('state:load', () => loadState(stateFile()))
+handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
 app.on('before-quit', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop() })
 

@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { buildEnv } from './env'
 
 /**
  * Shared project history: one "planet" per project, one "satellite" per task.
@@ -39,7 +40,7 @@ export function isInsidePlanets(root: string, p: string): boolean {
   return resolved === planets || resolved.startsWith(planets + path.sep)
 }
 
-const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+const ENV = { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' }
 
 /** Runs git and returns stdout; rejects with git's message. */
 export function git(cwd: string, args: string[], timeout = 30000): Promise<string> {

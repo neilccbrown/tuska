@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { resolveBinary } from './agent'
+import { buildEnv } from './env'
 
 export interface RepoStats {
   /** Open issues (pull requests excluded), from the issues repo. */
@@ -40,7 +41,8 @@ export function classifyRuns(runs: any[], status: StaleRun['status'], now = Date
   return { live, stale }
 }
 
-const NAME = /^[A-Za-z0-9_.-]{1,100}$/
+// `.` and `..` match the character class but would be path segments in the API URL (repos/../../user).
+const NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/
 
 /** Extracts owner/repo from a GitHub remote URL (https, ssh:// or scp-style). Returns undefined for anything else. */
 export function parseGitHubRepo(url: string | undefined): { owner: string; repo: string } | undefined {
@@ -54,7 +56,7 @@ export function parseGitHubRepo(url: string | undefined): { owner: string; repo:
 
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) =>
-    execFile(file, args, { timeout: 20000, env: { ...process.env, GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) =>
+    execFile(file, args, { timeout: 20000, env: { ...buildEnv('agent'), GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
   )
 }

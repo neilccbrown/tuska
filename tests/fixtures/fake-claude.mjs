@@ -15,6 +15,8 @@
  *   "[cost:0.5]"  - sets what the run costs (default 0.01), which also moves the account-wide 5-hour meter
  *   "which port" - also reports the dev-server environment it was started with (PORT, whether the port guard is
  *                  loaded, whether its system prompt mentions the port)
+ *   "which env" - also reports which of a few canary environment variables it can see (secrets the app must not pass on,
+ *                  a variable the user passed through, the approval token, Claude's own subprocess-scrub switch)
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
@@ -36,13 +38,20 @@ const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 
 const resumed = args.includes('--resume')
 const sessionId = flag('--resume') ?? flag('--session-id') ?? 'no-session'
 
+// Like the real CLI, read --mcp-config (a JSON file, or a JSON string) once at startup: the app deletes the file as soon as
+// the CLI first connects, so it must not be read again later.
+const mcpConfig = (() => {
+  const v = flag('--mcp-config')
+  if (!v) return undefined
+  return JSON.parse(v.trim().startsWith('{') ? v : fs.readFileSync(v, 'utf8'))
+})()
+
 /** Calls the MCP permission tool named by --permission-prompt-tool, as the real CLI does. */
 async function askHost(toolName, input) {
-  const i = args.indexOf('--mcp-config')
   const tool = flag('--permission-prompt-tool') // mcp__<server>__approve
-  if (i < 0 || !tool) return { behavior: 'deny', message: 'This command requires approval' } // headless with nobody to ask
+  if (!mcpConfig || !tool) return { behavior: 'deny', message: 'This command requires approval' } // headless with nobody to ask
   const [, serverName, name] = tool.split('__')
-  const server = JSON.parse(args[i + 1]).mcpServers[serverName]
+  const server = mcpConfig.mcpServers[serverName]
   const headers = Object.fromEntries(Object.entries(server.headers ?? {}).map(([k, v]) => [k, String(v).replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? '')]))
   const client = new Client({ name: 'fake-claude', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers } }))
@@ -146,6 +155,10 @@ process.stdin.on('end', async () => {
   const portReport = /which port/i.test(prompt)
     ? `\n\nDev server: PORT=${process.env.PORT ?? 'unset'} TUSKA_PORT=${process.env.TUSKA_PORT ?? 'unset'} guard=${/port-guard\.cjs/.test(process.env.NODE_OPTIONS ?? '') ? 'loaded' : 'absent'} note=${/own dev-server port: \d+/.exec(flag('--append-system-prompt') ?? '')?.[0] ?? 'absent'}`
     : ''
+  const seen = (n) => (process.env[n] === undefined ? 'absent' : 'present')
+  const envReport = /which env/i.test(prompt)
+    ? `\n\nEnv: secret=${seen('TUSKA_CANARY_NPM_TOKEN')} cloud=${seen('TUSKA_CANARY_AWS_SECRET')} passed=${seen('TUSKA_CANARY_PASSED')} approvalToken=${seen('TUSKA_APPROVAL_TOKEN')} path=${seen('PATH')} home=${seen('HOME')} scrub=${process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB ?? 'unset'}`
+    : ''
   const instrReport = /which instructions/i.test(prompt)
     ? `\n\nInstructions: ${/Additional instructions from the user:\n([^\n]*)/.exec(flag('--append-system-prompt') ?? '')?.[1] ?? 'none'}`
     : ''
@@ -153,7 +166,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

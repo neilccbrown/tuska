@@ -4,7 +4,15 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   // Relative base so the built app works from file:// (Electron) and any web path.
   base: './',
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      // Hot reload talks over a websocket to the dev server; the production page may not.
+      name: 'tuska-dev-csp',
+      apply: 'serve',
+      transformIndexHtml: (html) => html.replace("connect-src 'self'", "connect-src 'self' ws://127.0.0.1:* ws://localhost:*"),
+    },
+  ],
   server: {
     // Pinned to IPv4 loopback, like the dev backend: `localhost` may resolve to ::1 or 127.0.0.1 depending on the machine.
     host: '127.0.0.1',

@@ -51,9 +51,13 @@ const env = {
   TUSKA_WEB_PORT: String(WEB_PORT),
   TUSKA_SERVER_PORT: String(SERVER_PORT),
   TUSKA_DATA: DATA_DIR,
+  TUSKA_ALLOW_LOCAL_GIT: '1', // the fixtures are cloned from disk, which the app otherwise refuses (electron/gitUrl.ts)
   TUSKA_DOGFOOD: '1', // dogfood mode, pointed at fixtures so a test can never touch this checkout or restart anything
   TUSKA_DOGFOOD_REPO: DOGFOOD_REPO,
   TUSKA_RESTART_FILE: DOGFOOD_RESTART_FILE,
+  // Canaries for the environment allow-list (electron/env.ts): the first two must NOT reach the agent, the third is let through.
+  TUSKA_CANARY_NPM_TOKEN: 'canary', TUSKA_CANARY_AWS_SECRET: 'canary', TUSKA_CANARY_PASSED: 'canary',
+  TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*,TUSKA_CANARY_PASSED', // the fake claude's own settings, and one canary
   CLAUDE_BIN: FAKE_CLAUDE, // the fake claude: no network, no cost, deterministic
   FAKE_CLAUDE_STATE: FAKE_ACCOUNT, // the fake's account-wide 5-hour meter (wiped with TMP each run)
   FAKE_CLAUDE_RESETS_IN_MIN: '150', // so the window is 2.5h old: an even 16%/h at the fake's 40%

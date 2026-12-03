@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathWith, resolveBinary } from './bin'
+import { buildEnv } from './env'
 import { git } from './planet'
 import { allocatePort } from './ports'
 
@@ -146,7 +147,7 @@ function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => vo
       shell: process.platform === 'win32',
       // The user's own npm configuration (registry, auth, ignore-scripts...) is inherited and respected.
       env: {
-        ...baseEnv,
+        ...buildEnv('base', baseEnv),
         PATH: pathWith(bin, baseEnv),
         CI: '1', NO_COLOR: '1', FORCE_COLOR: '0',
         npm_config_fund: 'false', npm_config_audit: 'false', npm_config_update_notifier: 'false',

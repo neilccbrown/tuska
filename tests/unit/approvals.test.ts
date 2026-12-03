@@ -28,14 +28,15 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
   afterEach(() => { requests.length = 0 })
   afterAll(() => broker.stop())
 
-  /** Connects the way the CLI does: reading the --mcp-config the broker hands out, with the token from the environment. */
+  /** Connects the way the CLI does: reading the --mcp-config file the broker hands out, once, before connecting. */
   async function connect(taskId: string, rules: string[] = []) {
     if (!broker.ready) await broker.start()
     const run = broker.beginRun(taskId, rules)
-    const server = JSON.parse(run.args[run.args.indexOf('--mcp-config') + 1]).mcpServers[APPROVAL_SERVER]
-    const token = run.env.TUSKA_APPROVAL_TOKEN
-    expect(server.headers.Authorization).toBe('Bearer ${TUSKA_APPROVAL_TOKEN}') // the token itself is not on the command line
-    expect(JSON.stringify(run.args)).not.toContain(token)
+    const file = run.args[run.args.indexOf('--mcp-config') + 1]
+    const server = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers[APPROVAL_SERVER]
+    const token = /^Bearer (.+)$/.exec(server.headers.Authorization)![1]
+    expect(JSON.stringify(run.args)).not.toContain(token) // the token is not on the command line...
+    expect(Object.keys(run)).not.toContain('env') // ...nor handed over in the environment
     const client = new Client({ name: 't', version: '1' })
     await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
     const ask = async (tool: string, input: object) => JSON.parse(((await client.callTool({ name: 'approve', arguments: { tool_name: tool, input } })).content as any)[0].text)
@@ -109,6 +110,39 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
     await waitForRequest()
     run.end()
     expect((await pending).behavior).toBe('deny')
+  })
+
+  it('keeps the token in a private file that is deleted once Claude has connected', async () => {
+    if (!broker.ready) await broker.start()
+    const run = broker.beginRun('t-file')
+    const file = run.args[run.args.indexOf('--mcp-config') + 1]
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+      expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700)
+    }
+    const server = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers[APPROVAL_SERVER]
+    expect(fs.existsSync(file)).toBe(true) // still there: nothing has connected yet
+    const client = new Client({ name: 't', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: { Authorization: server.headers.Authorization } } }))
+    expect(fs.existsSync(file)).toBe(false)
+    expect(fs.existsSync(path.dirname(file))).toBe(false)
+    expect((await client.listTools()).tools.length).toBe(1) // the connection itself carries on working
+    run.end()
+  })
+
+  it('removes the file when a run ends without ever connecting, and when the broker stops', () => {
+    const a = broker.beginRun('t-never')
+    const fa = a.args[a.args.indexOf('--mcp-config') + 1]
+    expect(fs.existsSync(fa)).toBe(true)
+    a.end()
+    expect(fs.existsSync(fa)).toBe(false)
+
+    const other = new ApprovalBroker(() => {})
+    // (a broker that never started still hands out a file, so stop() must clean up for it too)
+    const b = other.beginRun('t-stop')
+    const fb = b.args[b.args.indexOf('--mcp-config') + 1]
+    other.stop()
+    expect(fs.existsSync(fb)).toBe(false)
   })
 
   it('rejects requests with a missing, wrong, or finished token', async () => {

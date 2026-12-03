@@ -1,4 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import http from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -40,13 +43,13 @@ interface Run {
   taskId: string
   /** Actions the user already allowed for this task. */
   rules: Set<string>
+  /** Deletes the private folder holding this run's MCP config (and so its token). Safe to call more than once. */
+  discardConfig(): void
 }
 
 export interface RunHandle {
   /** Extra CLI flags that wire this run to the broker. */
   args: string[]
-  /** Environment for the process (carries the auth token, which is therefore never on the command line). */
-  env: Record<string, string>
   /** Call when the process exits: cancels anything still waiting. */
   end(): void
 }
@@ -74,6 +77,7 @@ export class ApprovalBroker {
   }
 
   stop() {
+    for (const run of this.runs.values()) run.discardConfig()
     for (const [id, p] of this.pending) { p.resolve({ allow: false, message: 'The app is closing.' }); this.pending.delete(id) }
     this.server?.close()
     this.server = undefined
@@ -82,21 +86,21 @@ export class ApprovalBroker {
 
   beginRun(taskId: string, rules: string[] = []): RunHandle {
     const token = randomBytes(24).toString('hex')
-    this.runs.set(token, { taskId, rules: new Set(rules) })
-    const config = JSON.stringify({
-      mcpServers: {
-        [APPROVAL_SERVER]: {
-          type: 'http',
-          url: `http://127.0.0.1:${this.port}/mcp`,
-          // Expanded by Claude from the environment, so the token stays off the command line.
-          headers: { Authorization: 'Bearer ${TUSKA_APPROVAL_TOKEN}' },
-        },
-      },
-    })
+    // The token lives in a config file only the user can read (private folder, 0600), never in the environment and never
+    // on the command line, because every command the agent runs inherits both of those. Claude reads the file once at
+    // startup and keeps the token in its own memory; the file is deleted as soon as it first connects, so by the time any
+    // tool the agent runs could look for it, it is gone.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuska-mcp-')) // created 0700
+    const file = path.join(dir, 'mcp.json')
+    fs.writeFileSync(file, JSON.stringify({
+      mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp`, headers: { Authorization: `Bearer ${token}` } } },
+    }), { mode: 0o600 })
+    const discardConfig = () => fs.rmSync(dir, { recursive: true, force: true })
+    this.runs.set(token, { taskId, rules: new Set(rules), discardConfig })
     return {
-      args: ['--mcp-config', config, '--permission-prompt-tool', APPROVAL_TOOL],
-      env: { TUSKA_APPROVAL_TOKEN: token },
+      args: ['--mcp-config', file, '--permission-prompt-tool', APPROVAL_TOOL],
       end: () => {
+        discardConfig()
         this.runs.delete(token)
         for (const [id, p] of this.pending) {
           if (p.token === token) { p.resolve({ allow: false, message: 'The run ended before this was answered.' }); this.pending.delete(id) }
@@ -135,6 +139,7 @@ export class ApprovalBroker {
     const token = m?.[1]
     const run = token ? this.runs.get(token) : undefined
     if (!token || !run) return void res.writeHead(401).end()
+    run.discardConfig() // Claude has read its config by the time it connects; nothing needs the file any more
     if (req.method !== 'POST') return void res.writeHead(405).end() // no server-initiated streams needed
 
     let body = ''
