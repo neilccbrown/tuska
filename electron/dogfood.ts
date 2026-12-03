@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import { buildEnv } from './env'
 
 /**
  * "Dogfood" mode: Tuska running from its own checkout, able to update and restart itself. `npm run dogfood` starts it
@@ -20,7 +21,7 @@ const DEPENDENCY_FILES = new Set(['package.json', 'package-lock.json'])
 
 function run(cwd: string, cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { cwd, shell: process.platform === 'win32' && cmd === 'npm', maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { cwd, env: buildEnv('git'), shell: process.platform === 'win32' && cmd === 'npm', maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) reject(new Error(`${cmd} ${args.join(' ')} failed: ${(stderr || stdout || err.message).trim()}`))
       else resolve(`${stdout}${stderr}`.trim())
     })

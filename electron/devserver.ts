@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import net from 'node:net'
 import { SAFE_ID, validateCheckout } from './agent'
 import { pathWith, resolveBinary } from './bin'
+import { buildEnv } from './env'
 import { devServerEnv, killTree } from './setup'
 
 /**
@@ -71,7 +72,7 @@ export class DevServerRunner {
     const child = spawn(req.command, {
       cwd: req.cwd,
       shell: true, // the command is the user's own, typed or confirmed by them, like a line in their terminal
-      env: { ...process.env, ...(npm ? { PATH: pathWith(npm) } : {}), ...devServerEnv(req.port, this.opts.portGuardPath), FORCE_COLOR: '0', NO_COLOR: '1' },
+      env: { ...buildEnv('base'), ...(npm ? { PATH: pathWith(npm) } : {}), ...devServerEnv(req.port, this.opts.portGuardPath), FORCE_COLOR: '0', NO_COLOR: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32', // own process group, so stopping it also stops what npm started
     })

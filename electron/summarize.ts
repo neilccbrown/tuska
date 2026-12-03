@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import os from 'node:os'
+import { agentEnv } from './agent'
 import { resolveBinary } from './bin'
 
 /** Cheap and fast: a summary of one shell command doesn't need a big model. Override with TUSKA_SUMMARY_MODEL. */
@@ -44,7 +45,7 @@ export function runClaudeText(prompt: string, model: string, what: string, timeo
   const bin = process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
   const args = ['-p', '--output-format', 'text', '--model', model, '--tools', '', '--no-session-persistence']
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(bin, args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(undefined, undefined) })
     let out = ''
     let err = ''
     const timer = setTimeout(() => { child.kill(); reject(new Error(`Timed out ${what}`)) }, timeoutMs)

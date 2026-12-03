@@ -23,6 +23,9 @@ product, not a bug, but it means the following are in scope and worth reporting:
   ask for, or grant, a permission.
 - **The dev-server port guard** (`electron/port-guard.cjs`): it is loaded into every Node process an agent starts, so any
   way it could crash, change the behaviour of, or run code in an unrelated program is in scope.
+- **The environment of started programs** (`electron/env.ts`): agents, dependency installs and dev servers get an
+  allow-list, not the app's whole environment. Any way a variable outside the list (or the approval token) reaches a
+  repository's scripts is in scope. `TUSKA_ENV_PASSTHROUGH` is the user's explicit way to add more.
 - **Leaking secrets**: tokens or credentials appearing in command lines, logs, saved state or commits.
 
 ## Known and accepted behaviour (not vulnerabilities)
@@ -32,6 +35,13 @@ product, not a bug, but it means the following are in scope and worth reporting:
 - New tasks run the project's dependency install, which can run package install scripts, unless the user's npm
   configuration disables them. Only add repositories you trust.
 - A repository you add can contain anything; the app does not sandbox it.
+- The agent itself is signed in (`ANTHROPIC_*`, `AWS_*`, `GH_*`/`GITHUB_TOKEN` and similar are passed to it), so a
+  command it runs can use those credentials; Claude Code is asked to scrub its own provider credentials from the commands
+  it runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). Dependency installs and dev servers do not get them.
+- The approval token is written to a private (0600) config file that Claude reads at startup and that is deleted when it
+  first connects, so it is not in the environment or on the command line. A program running as the same user could still
+  read it in that brief window, or read the agent's memory with debugger privileges; that is the same level of access as
+  the user's own files.
 
 ## Supported versions
 

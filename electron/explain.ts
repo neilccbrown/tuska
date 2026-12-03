@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { git, resolveBinary, validateCheckout } from './agent'
+import { agentEnv, git, resolveBinary, validateCheckout } from './agent'
 
 /** Explaining a change needs some judgement, so this is a bigger model than the command summaries use. Override with TUSKA_EXPLAIN_MODEL. */
 const MODEL = () => process.env.TUSKA_EXPLAIN_MODEL || 'sonnet'
@@ -81,7 +81,7 @@ export async function explainChanges(req: ExplainRequest, timeoutMs = 5 * 60_000
   const bin = process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
   const args = ['-p', '--output-format', 'text', '--model', MODEL(), '--tools', 'Bash,Read,Grep,Glob', '--allowedTools', ...READ_ONLY, '--permission-mode', 'dontAsk', '--no-session-persistence']
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(bin, args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(undefined, undefined) })
     let out = ''
     let err = ''
     const timer = setTimeout(() => { child.kill(); reject(new Error('Timed out explaining the changes')) }, timeoutMs)

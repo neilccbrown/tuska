@@ -18,10 +18,15 @@ export function loadState(file: string): string | null {
   }
 }
 
-/** Atomic write (temp file + rename) so a crash mid-write can't leave a truncated state file. */
+/**
+ * Atomic write (temp file + rename) so a crash mid-write can't leave a truncated state file.
+ * The state holds prompts, transcripts and the user's instructions, so it is private to the user (0600; a new
+ * directory is 0700). Windows ignores these modes.
+ */
 export function saveState(file: string, text: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, text, 'utf8')
+  fs.writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 })
+  fs.chmodSync(tmp, 0o600) // the mode above only applies to a newly created file, and a leftover .tmp may be looser
   fs.renameSync(tmp, file)
 }

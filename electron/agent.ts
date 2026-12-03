@@ -4,6 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
+import { buildEnv } from './env'
+import { isAllowedGitUrl } from './gitUrl'
 import { createSatellite, ensurePlanet, isInsidePlanets, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
 import { devServerEnv, devServerNote } from './setup'
@@ -26,7 +28,7 @@ export async function cloneRepo(
   onProgress: (line: string) => void = () => {},
 ): Promise<string> {
   if (!SAFE_ID.test(taskId)) throw new Error('Invalid task id')
-  if (!gitUrl || gitUrl.startsWith('-') || /\s/.test(gitUrl)) throw new Error('Invalid Git URL')
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
 
   const dest = path.join(root, repoNameFromUrl(gitUrl), taskId)
   if (fs.existsSync(dest)) throw new Error(`Checkout already exists: ${dest}`)
@@ -42,6 +44,15 @@ export async function cloneRepo(
 }
 
 export { resolveBinary } from './bin'
+
+/**
+ * What Claude Code (and so every command it runs) gets: the agent allow-list from env.ts, this task's dev-server port, and
+ * CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, which makes Claude Code strip its own provider credentials from the commands it runs.
+ */
+export function agentEnv(devPort: number | undefined, guardPath: string | undefined, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const base = buildEnv('agent', source)
+  return { ...base, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', ...(devPort ? devServerEnv(devPort, guardPath, base) : {}) }
+}
 
 function resolveClaude(): string {
   return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
@@ -95,7 +106,7 @@ export interface RepoState {
 
 export const git = (cwd: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) =>
-    execFile('git', args, { cwd, timeout: 20000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
+    execFile('git', args, { cwd, timeout: 20000, env: { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
   )
 
@@ -184,7 +195,7 @@ export class AgentRunner {
     const refsBefore = remoteRefsSnapshot(req.cwd)
     const approval = this.broker?.ready ? this.broker.beginRun(taskId, req.allowRules) : undefined
     if (approval) args.push(...approval.args)
-    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...approval?.env, ...(req.devPort ? devServerEnv(req.devPort, this.opts.portGuardPath) : {}) } })
+    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, this.opts.portGuardPath) })
     this.running.set(taskId, child)
 
     let buf = ''

@@ -78,7 +78,7 @@ first if there are any.
 
 Then in the app:
 
-1. **+ New project**: paste a Git URL (a local `file:///path/to/repo` works too). Optionally add an upstream URL if issues
+1. **+ New project**: paste an `https://`, `ssh://` or `git@host:owner/repo.git` URL (local paths and `file://` are refused, so a task cannot read repositories elsewhere on the machine). Optionally add an upstream URL if issues
    live in a different repository (for example, you work on a fork).
 2. Hover the project and click **+** to start a **task**. Choose a type, edit the pre-filled prompt, and press
    Enter.
@@ -92,6 +92,7 @@ All optional.
 | --- | --- | --- |
 | `TUSKA_PERMISSION_MODE` | `auto` | How agents decide whether they may run something: `auto` (a classifier approves routine actions), `acceptEdits` (stricter: only edits and a short list of read-only commands run unprompted, everything else goes to an approval card), `manual`, `plan` or `dontAsk`. `bypassPermissions` is deliberately not accepted. |
 | `TUSKA_IGNORE_INSTALL_SCRIPTS` | unset | `1` adds `--ignore-scripts` to the dependency install. Your own npm configuration (for example `ignore-scripts=true`) is always respected. |
+| `TUSKA_ENV_PASSTHROUGH` | unset | Programs the app starts (agents, dependency installs, dev servers) get an allow-listed environment, not everything the app was launched with, so tokens in your shell (`NPM_TOKEN`, cloud keys, ...) are not readable by a repository's scripts. List extra variables a project needs here, comma-separated: exact names or prefixes ending in `*`, e.g. `NPM_TOKEN,MYCORP_*`. See `electron/env.ts` for what is passed by default. |
 | `CLAUDE_BIN` | search `PATH` | Path to the `claude` executable. |
 | `TUSKA_DATA` | `~/.tuska-dev` | Data directory for the **browser dev backend** (`npm run dev`). |
 | `TUSKA_SERVER_PORT` | `8787` (a free port inside a Tuska task) | Port of the dev backend. |

@@ -22,6 +22,7 @@ test('the Electron app starts, loads the interface and answers over IPC', async 
     const page = await app.firstWindow()
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) errors.push(m.text()) })
 
     await expect(page).toHaveTitle('Tuska')
     // The Vue app mounted (this fails if the packaged files are missing or the relative asset paths are wrong).
@@ -34,7 +35,17 @@ test('the Electron app starts, loads the interface and answers over IPC', async 
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { version: string }
     expect(info.version).toBe(pkg.version)
 
-    expect(errors).toEqual([])
+    // The Content-Security-Policy is in force on file:// too: injected script is refused, our own bundle ran fine (above).
+    const injected = await page.evaluate(() => {
+      const s = document.createElement('script')
+      s.textContent = 'window.__injected = true'
+      document.body.append(s)
+      return !!(window as unknown as { __injected?: boolean }).__injected
+    })
+    expect(injected).toBe(false)
+
+    // The IPC sender check lets our own page through (above); calls from anywhere else are refused (unit-tested in security.test.ts).
+    expect(errors.filter((e) => !/inline script violates the following Content Security Policy/.test(e))).toEqual([])
   } finally {
     await app.close()
     fs.rmSync(userData, { recursive: true, force: true })
