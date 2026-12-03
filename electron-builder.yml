@@ -1,0 +1,22 @@
+# Packaging config for electron-builder (npm run package). Output goes to release/.
+appId: io.github.neilccbrown.tuska
+productName: Tuska
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+# Loaded with `node --require` by the agent's child processes, which cannot read inside the asar archive.
+asarUnpack:
+  - dist-electron/port-guard.cjs
+# Installers are unsigned for now; skip the macOS signing-identity search.
+mac:
+  target: [zip, dmg]
+  category: public.app-category.developer-tools
+  identity: null
+linux:
+  target: [AppImage]
+  category: Development
+win:
+  target: [nsis]

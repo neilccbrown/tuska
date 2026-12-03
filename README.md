@@ -154,7 +154,7 @@ docs/           architecture notes
 ## Known limitations
 
 - Early prototype; expect rough edges and breaking changes to saved state.
-- Electron is run from source. There are no packaged installers or code signing yet.
+- Installers (macOS, Linux, Windows) are built by CI as downloadable artifacts, but they are unsigned and unnotarised, so expect OS warnings on first launch. `npm run package` builds one locally into `release/`.
 - Windows is untested, and the Windows paths in the code (shell launching, long paths) have not been exercised.
 - Issues and CI status work for GitHub remotes only.
 - One user, one machine: no accounts, no sync.

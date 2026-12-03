@@ -25,6 +25,7 @@ npm run build:electron     # compile the Electron main process
 npm run typecheck:server   # type-check the dev backend
 npm test                   # unit tests (fast)
 npm run test:e2e           # browser tests (needs Google Chrome, or see below)
+npm run test:electron      # opens the real Electron app (after build + build:electron); set TUSKA_ELECTRON_EXE to test a packaged build
 ```
 
 The browser tests use your installed Google Chrome by default. To use Playwright's own Chromium instead:
