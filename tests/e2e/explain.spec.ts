@@ -34,6 +34,11 @@ test('it explains uncommitted work using a separate read-only session, and can b
   await expect(result(page)).toContainText('dirty.txt')
   await expect(result(page)).toContainText('what a pull request filed right now would contain') // the built-in prompt
   await expect(page.getByText('Explained with tools')).toHaveCount(1)
+  // The text is rendered as Markdown, so `inline code` becomes code, not literal backticks.
+  await expect(result(page).locator('code', { hasText: 'src/components' }).first()).toBeVisible()
+  await expect(result(page)).not.toContainText('`src/components`')
+  // The default prompt asks for a short answer.
+  await expect(result(page)).toContainText('Be brief')
   // It is not part of the task's conversation.
   await expect(page.locator('.transcript')).not.toContainText('Explained with tools')
   await result(page).getByRole('button', { name: 'Dismiss' }).click()

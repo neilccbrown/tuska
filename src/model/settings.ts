@@ -26,15 +26,15 @@ export const DEFAULT_UPLOAD_PROMPT = 'Commit and push to main'
  * The built-in instructions for the Explain button. The saved setting is blank by default, meaning "use this", so
  * improving this text reaches everyone who has not written their own.
  */
-export const DEFAULT_EXPLAIN_PROMPT = `You are explaining a code change to a reviewer who has not seen it. Work out what a pull request filed right now would contain: the commits on this branch that are not on the base branch, plus any uncommitted or untracked changes. Read the real diff before you write anything.
+export const DEFAULT_EXPLAIN_PROMPT = `Explain, for a busy reviewer, what a pull request filed right now would contain: the commits on this branch that are not on the base branch, plus any uncommitted or untracked changes. Read the real diff first.
 
-Write a short explanation in plain Markdown, in two parts.
+Be brief: the whole answer should fit in about 8 lines. Write plain Markdown in exactly this shape.
 
-1. **What and why** (2-5 sentences): describe the change at the level of behaviour and design, as you would to a colleague. Say what it adds, fixes or changes and how the pieces connect, for example "This adds a new field to the database to hold the configuration setting, and wires it through from the config dialog where the value can be set". Do not just list files here.
+- First, 2-3 sentences on the change at a high level: what it does and why, in terms of behaviour and design (for example "Adds a configurable Explain button that summarises the pending change, wired through the settings dialog"). Do not describe individual functions, commands or implementation steps.
+- Then one line of numbers, like "6 files, +120 -35", saying so if some of it is not yet committed.
+- Then a short bullet list of the directories that were modified (for example \`src/components\`, \`electron\`, \`tests/e2e\`), each with at most a few words on what changed there.
 
-2. **Details**: a few concrete bullets with the lower-level facts: how many files changed (and how many lines added and removed), which areas or modules of the code they sit in and what changed in each, any new files, deleted files, dependencies or configuration, and whether tests were added or changed. Say which parts are committed and which are not yet committed.
-
-Mention anything a reviewer should look at closely (risky changes, missing tests, leftover debugging, unrelated changes mixed in). Be accurate and concise, and do not invent anything you did not see in the diff.`
+Mention a risk or oddity (missing tests, unrelated changes mixed in, leftover debugging) only if there is one, in a single line. Use inline code formatting for names of directories, files and identifiers. Do not invent anything you did not see in the diff.`
 export const DEFAULT_PROMPTS: PromptTexts = { upload: DEFAULT_UPLOAD_PROMPT, explain: '', instructions: '' }
 const PROMPTS_KEY = 'tuska.prompts'
 

@@ -8,6 +8,7 @@ import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
+import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
@@ -179,7 +180,7 @@ watch(() => props.task.id, async () => {
       </div>
       <p v-if="task.explain.status === 'running'" class="hint">Reading the changes…</p>
       <p v-else-if="task.explain.status === 'error'" class="msg error">{{ task.explain.error }}</p>
-      <pre v-else class="explain-text">{{ task.explain.text }}</pre>
+      <Markdown v-else class="explain-text" :source="task.explain.text ?? ''" />
     </div>
 
     <form class="input" @submit.prevent="submit">
@@ -241,7 +242,7 @@ code { font-size: 0.846rem; }
 .explain { padding: 8px 16px; border-top: 1px solid var(--border); max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: 4px; background: var(--bg-hover); }
 .explain-head { display: flex; justify-content: space-between; align-items: baseline; }
 .explain .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
-.explain-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.explain-text { overflow-wrap: anywhere; }
 button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
