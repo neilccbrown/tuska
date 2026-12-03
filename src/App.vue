@@ -11,7 +11,7 @@ import TaskTypePicker from './components/TaskTypePicker.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { taskLabel } from './model/taskLabel'
 import {
-  addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive, pickIssue, skipIssuePicker,
+  addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
   projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
@@ -59,7 +59,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           :sources="issueSources(selected.project)"
           :project-name="selected.project.name"
           @pick="pickIssue(selected.task, $event)"
-          @skip="skipIssuePicker(selected.task)"
+          @cancel="cancelIssuePicker(selected.task)"
         />
         <ChatView
           v-else-if="selected.task.type"
@@ -76,7 +76,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <div v-else class="detail">
           <h2>{{ selected.project.name }} / {{ selected.task.name }}</h2>
           <p class="empty">{{ selected.project.gitUrl }}</p>
-          <TaskTypePicker @pick="chooseType(selected.task, $event)" />
+          <TaskTypePicker @pick="chooseType(selected.task, $event)" @free-text="startFreeText(selected.task, $event)" />
         </div>
       </template>
       <div v-else class="detail"><p class="empty">Select a task</p></div>

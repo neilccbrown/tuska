@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, taskRow } from './helpers'
+import { addProject, ask, freshApp, newTask, taskRow, chooseFreeText } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -61,7 +61,7 @@ test('sending your own prompt jumps to the bottom, even from further up', async 
 
 test('switching to another task starts at the bottom of its transcript', async ({ page }) => {
   await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
-  await page.getByRole('button', { name: /Free text prompt/ }).click()
+  await chooseFreeText(page)
   await ask(page, 'second task prompt')
   for (let i = 1; i <= 6; i++) await ask(page, `more ${i}`)
   await scrollTo(page, 0)

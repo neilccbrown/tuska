@@ -229,6 +229,13 @@ export function chooseType(task: Task, type: TaskTypeId) {
   task.pickingIssue = type === 'fix-issue' || undefined
 }
 
+/** Free text typed straight into the type picker: the task becomes a plain prompt task with that text as its draft. */
+export function startFreeText(task: Task, text: string) {
+  task.type = 'prompt'
+  task.draft = text
+  task.pickingIssue = undefined
+}
+
 /** The prompt text that asks the agent to fix a ticket. Includes the URL so the agent can read the full discussion. */
 export const issuePrompt = (prefix: string, issue: Pick<Issue, 'key' | 'title' | 'url'>) => `${prefix}${issue.key} ${issue.title}\n${issue.url}\n`
 
@@ -238,9 +245,11 @@ export function pickIssue(task: Task, issue: Issue) {
   task.pickingIssue = undefined
 }
 
-/** The user would rather describe the ticket themselves. */
-export function skipIssuePicker(task: Task) {
+/** The user backed out of the issue browser: back to choosing the task type. */
+export function cancelIssuePicker(task: Task) {
   task.pickingIssue = undefined
+  task.type = undefined
+  task.draft = ''
 }
 
 // ---- Archiving ----

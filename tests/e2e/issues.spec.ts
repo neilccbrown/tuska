@@ -63,13 +63,23 @@ test('search and state filter re-query, and "Load more" appends the next page', 
   await expect(page.getByText('closed', { exact: true })).toBeVisible()
 })
 
-test('shows an error and lets the user describe the ticket themselves', async ({ page }) => {
+test('shows an error, and the cross cancels back to choosing a task type', async ({ page }) => {
   await page.route('**/api/issues', (route) => route.fulfill({ status: 400, json: { error: 'API rate limit exceeded' } }))
   await openBrowser(page)
   await expect(page.getByRole('alert')).toContainText('API rate limit exceeded')
 
-  await page.getByRole('button', { name: 'Describe it myself' }).click()
-  await expect(prompt(page)).toHaveValue('Please fix the following issue: ')
+  await page.getByRole('button', { name: 'Cancel and choose a different task type' }).click()
+  await expect(page.getByText('What kind of task is this?')).toBeVisible()
+  await expect(page.getByText('or enter free text prompt below')).toBeVisible()
+  await expect(page.getByLabel('Free text prompt')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Fix ticket \/ issue/ })).toBeVisible()
+})
+
+test('typing in the picker\'s free text box starts a free text task', async ({ page }) => {
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await expect(page.getByRole('button', { name: /Address CI failure/ })).toBeVisible()
+  await page.getByLabel('Free text prompt').fill('hello there')
+  await expect(prompt(page)).toHaveValue('hello there')
 })
 
 test('the choice survives switching to another task and back', async ({ page }) => {

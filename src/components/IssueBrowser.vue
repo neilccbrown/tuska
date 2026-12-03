@@ -4,7 +4,7 @@ import { platform, type Issue, type IssueList } from '../platform'
 
 /** Repositories whose tickets can be browsed, default first (upstream when the project has one, else origin). */
 const props = defineProps<{ sources: { label: string; url: string }[]; projectName: string }>()
-const emit = defineEmits<{ pick: [issue: Issue]; skip: [] }>()
+const emit = defineEmits<{ pick: [issue: Issue]; cancel: [] }>()
 
 type State = 'open' | 'closed' | 'all'
 const sourceIndex = ref(0)
@@ -60,6 +60,7 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
 <template>
   <div class="issues">
     <div class="head">
+      <button class="close" type="button" aria-label="Cancel and choose a different task type" title="Cancel" @click="emit('cancel')">✕</button>
       <h2>Choose a ticket to fix</h2>
       <p class="sub">
         {{ projectName }}<template v-if="meta"> · {{ meta.trackerName }} {{ meta.project }}</template>
@@ -75,7 +76,6 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
           <option value="closed">Closed</option>
           <option value="all">All</option>
         </select>
-        <button class="plain" @click="emit('skip')">Describe it myself</button>
       </div>
     </div>
     <div class="list" role="list">
@@ -102,7 +102,8 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
 
 <style scoped>
 .issues { display: flex; flex-direction: column; height: 100%; }
-.head { flex: none; padding: 16px 20px 10px; border-bottom: 1px solid var(--border); }
+.head { position: relative; flex: none; padding: 16px 20px 10px; border-bottom: 1px solid var(--border); }
+.close { position: absolute; top: 12px; right: 16px; padding: 2px 8px; }
 h2 { margin: 0 0 4px; font-size: 15px; }
 .sub { margin: 0 0 10px; color: var(--fg-dim); font-size: 12px; }
 .controls { display: flex; gap: 8px; }

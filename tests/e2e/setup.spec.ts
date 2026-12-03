@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { BROKEN_URL, WEB2_URL, WEB_URL } from './env'
-import { addProject, ask, freshApp, prompt, taskRow } from './helpers'
+import { addProject, ask, freshApp, prompt, taskRow, chooseFreeText } from './helpers'
 
 const PORT_RANGE = [5400, 5999]
 const inRange = (p: number) => p >= PORT_RANGE[0] && p <= PORT_RANGE[1]
@@ -15,7 +15,7 @@ async function newTaskIn(page: Page, projectName: string) {
   // (Matched at the end of the heading, so "webapp" does not also match "webapp-two".)
   const row = page.locator('.project-row').filter({ has: page.locator('.project', { hasText: new RegExp(`${projectName}\\s*$`) }) })
   await row.getByRole('button', { name: 'New task' }).click({ force: true })
-  await page.getByRole('button', { name: /Free text prompt/ }).click()
+  await chooseFreeText(page)
 }
 const checkoutPath = async (page: Page) => (await page.locator('.meta code').first().textContent({ timeout: 30000 }))!.trim()
 const devPort = async (page: Page) => Number((await page.locator('.meta .port').textContent({ timeout: 30000 }))!.replace(':', ''))

@@ -28,10 +28,18 @@ export const project = (page: Page, name: string) => page.locator('.project', { 
 export const taskRow = (page: Page, name: string) => page.locator(`.task[title="${name}"], .task[title^="${name}: "]`)
 export const prompt = (page: Page) => page.locator('textarea')
 
+/** On the task-type picker: types into the free text box, which opens the chat, then empties the prompt again. */
+export async function chooseFreeText(page: Page) {
+  await page.getByLabel('Free text prompt').fill('x')
+  await expect(prompt(page)).toBeVisible()
+  await prompt(page).fill('')
+}
+
 /** Adds a task, chooses a type, and waits for its checkout to finish cloning. */
 export async function newTask(page: Page, type = 'Free text prompt') {
   await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
-  await page.getByRole('button', { name: new RegExp(type) }).click()
+  if (type === 'Free text prompt') await chooseFreeText(page)
+  else await page.getByRole('button', { name: new RegExp(type) }).click()
   await expect(prompt(page)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled() // empty prompt
 }

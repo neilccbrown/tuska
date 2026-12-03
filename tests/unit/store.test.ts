@@ -786,11 +786,18 @@ describe('choosing a ticket to fix', () => {
     expect(t.draft).toBe('Please fix the following issue: #7 Crash on save\nhttps://github.com/o/r/issues/7\n')
     expect(sent).toEqual([])
   })
-  it('keeps the plain prefix when the user skips the browser', () => {
+  it('returns to type selection when the browser is cancelled', () => {
     const t = S.projects.value[0].tasks[0]
     S.chooseType(t, 'fix-issue')
-    S.skipIssuePicker(t)
+    S.cancelIssuePicker(t)
     expect(t.pickingIssue).toBeFalsy()
-    expect(t.draft).toBe('Please fix the following issue: ')
+    expect(t.type).toBeUndefined()
+    expect(t.draft).toBe('')
+  })
+  it('starts a free text task from text typed into the picker', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.startFreeText(t, 'hi')
+    expect(t.type).toBe('prompt')
+    expect(t.draft).toBe('hi')
   })
 })

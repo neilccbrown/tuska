@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, project, prompt, taskRow } from './helpers'
+import { addProject, ask, freshApp, newTask, project, prompt, taskRow, chooseFreeText } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -8,7 +8,6 @@ test.beforeEach(async ({ page, request }) => {
 
 test('each task type pre-fills the prompt differently', async ({ page }) => {
   const cases: [string, RegExp | string][] = [
-    ['Free text prompt', ''],
     ['Address CI failure', /^The CI build is failing/],
   ]
   for (const [label, expected] of cases) {
@@ -17,12 +16,12 @@ test('each task type pre-fills the prompt differently', async ({ page }) => {
     if (typeof expected === 'string') await expect(prompt(page)).toHaveValue(expected)
     else await expect(prompt(page)).toHaveValue(expected)
   }
-  await expect(page.locator('.task')).toHaveCount(2)
+  await expect(page.locator('.task')).toHaveCount(1)
 })
 
 test('a new task clones the project and shows progress until it is ready', async ({ page }) => {
   await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
-  await page.getByRole('button', { name: /Free text prompt/ }).click()
+  await chooseFreeText(page)
   await expect(page.locator('.meta code')).toContainText('checkouts', { timeout: 20000 }) // path appears once cloned
   await expect(page.locator('.meta code')).toContainText('origin')
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/idle/)
@@ -131,7 +130,7 @@ test('selecting another task shows its own conversation and prompt draft', async
   await newTask(page)
   await ask(page, 'for task one')
   await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
-  await page.getByRole('button', { name: /Free text prompt/ }).click()
+  await chooseFreeText(page)
   await prompt(page).fill('draft for two')
 
   await taskRow(page, 'Task 1').click()
