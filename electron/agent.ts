@@ -147,6 +147,9 @@ export interface RepoState {
   /** Commits on any local branch that exist on no remote. */
   unpushed: number
   stashes: number
+  /** Lines added / removed in the working copy relative to HEAD (tracked and staged files; untracked files only once `git add`ed). */
+  added: number
+  removed: number
   /** The commit currently checked out (absent in a repository with no commits). */
   head?: string
 }
@@ -169,17 +172,29 @@ export async function remoteRefsSnapshot(cwd: string): Promise<string | null> {
   }
 }
 
+/** Sums `git diff --numstat` output (binary files show "-" and count as 0). */
+export function sumNumstat(out: string): { added: number; removed: number } {
+  let added = 0, removed = 0
+  for (const l of out.split('\n')) {
+    const [a, r] = l.split('\t')
+    added += Number(a) || 0
+    removed += Number(r) || 0
+  }
+  return { added, removed }
+}
+
 const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
 
 /** Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. */
 export async function getRepoState(cwd: string): Promise<RepoState> {
-  const [status, unpushed, stash, head] = await Promise.all([
+  const [status, unpushed, stash, head, numstat] = await Promise.all([
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),
     git(cwd, ['stash', 'list']),
     git(cwd, ['rev-parse', 'HEAD']).catch(() => ''),
+    git(cwd, ['diff', 'HEAD', '--numstat']).catch(() => ''),
   ])
-  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), head: head.trim() || undefined }
+  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), ...sumNumstat(numstat), head: head.trim() || undefined }
 }
 
 /** Deletes a task's working copy. The shared planet it borrows from is left alone. */

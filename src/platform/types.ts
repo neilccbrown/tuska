@@ -33,6 +33,9 @@ export interface RepoState {
   uncommitted: number
   unpushed: number
   stashes: number
+  /** Lines added / removed in the working copy relative to HEAD. */
+  added?: number
+  removed?: number
   /** The commit currently checked out. */
   head?: string
 }

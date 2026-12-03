@@ -26,3 +26,10 @@ test('committed but unpushed work is flagged, and clears once pushed', async ({ 
   await ask(page, 'please push it')
   await expect(mark(page)).toHaveCount(0)
 })
+
+test('the header shows lines added/removed in the working copy', async ({ page }) => {
+  await ask(page, 'look around')
+  await expect(page.getByTestId('diffstat')).toContainText('+0 -0')
+  await ask(page, 'make it dirty')
+  await expect(page.getByTestId('diffstat')).toContainText('+1 -0')
+})

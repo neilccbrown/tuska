@@ -4,7 +4,7 @@
  * and prints a canned `--output-format stream-json` conversation, so tests are fast, free and deterministic.
  *
  * Magic words in the prompt:
- *   "dirty" - also writes an uncommitted file into the working directory
+ *   "dirty" - also writes an uncommitted (git-added) one-line file into the working directory
  *   "slow"  - takes ~1.5s before finishing
  *   "glacial" - takes ~4s before finishing (long enough to watch the elapsed time tick)
  *   "fail"  - finishes with an error result
@@ -122,6 +122,7 @@ process.stdin.on('end', async () => {
 
   out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-model', tools: ['Bash', 'Read', 'Edit'], cwd, permissionMode: flag('--permission-mode') })
   if (/dirty/i.test(prompt)) fs.writeFileSync(path.join(cwd, 'dirty.txt'), 'uncommitted\n')
+  if (/dirty/i.test(prompt)) execSync('git add dirty.txt', { cwd }) // like the real agent is told to
 
   const toolUse = (id, name, input) => out({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null })
   const toolResult = (id, content, extra = {}) => out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...extra }] }, parent_tool_use_id: null })

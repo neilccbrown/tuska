@@ -52,6 +52,9 @@ describe('getRepoState', () => {
     fs.appendFileSync(path.join(dest, 'README.md'), 'x\n')
     fs.writeFileSync(path.join(dest, 'new.txt'), 'y')
     expect((await getRepoState(dest)).uncommitted).toBe(2) // modified + untracked
+    expect(await getRepoState(dest)).toMatchObject({ added: 1, removed: 0 }) // untracked new.txt isn't counted...
+    git(dest, 'add new.txt')
+    expect(await getRepoState(dest)).toMatchObject({ added: 2, removed: 0 }) // ...until it is git-added
 
     git(dest, 'add -A'); git(dest, 'commit -qm c')
     expect(await getRepoState(dest)).toMatchObject({ uncommitted: 0, unpushed: 1, stashes: 0, head: expect.stringMatching(/^[0-9a-f]{40}$/) })
@@ -349,5 +352,13 @@ describe('updateSelf (dogfood)', () => {
     requestRestart(file)
     expect(fs.existsSync(file)).toBe(true)
     expect(() => requestRestart(undefined)).toThrow(/npm run dogfood/)
+  })
+})
+
+describe('sumNumstat', () => {
+  it('sums added and removed lines, ignoring binary files', async () => {
+    const { sumNumstat } = await import('../../electron/agent')
+    expect(sumNumstat('3\t1\ta.ts\n10\t0\tb.ts\n-\t-\timg.png\n')).toEqual({ added: 13, removed: 1 })
+    expect(sumNumstat('')).toEqual({ added: 0, removed: 0 })
   })
 })

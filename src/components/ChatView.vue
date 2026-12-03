@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { taskTypeById, type TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
-import { hasUnsavedWork } from '../model/store'
+import { hasUnsavedWork, repoStates } from '../model/store'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
@@ -101,12 +101,20 @@ watch(() => props.task.id, async (id, previousId) => {
   box.value?.focus()
   box.value?.setSelectionRange(draft.value.length, draft.value.length)
 }, { immediate: true })
+
+const diff = computed(() => {
+  const r = repoStates.value[props.task.id]
+  return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null
+})
 </script>
 
 <template>
   <div class="chat">
     <header>
-      <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
+      <div class="title-row">
+        <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
+        <span v-if="diff" class="diffstat" data-testid="diffstat" :title="`Lines changed in the working copy since the last commit: ${diff.added} added, ${diff.removed} removed. New files only count once git-added`"><span class="add">+{{ diff.added }}</span> <span class="del">-{{ diff.removed }}</span></span>
+      </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
         <template v-if="!task.type">{{ project.gitUrl }}</template>
@@ -217,6 +225,11 @@ watch(() => props.task.id, async (id, previousId) => {
 
 <style scoped>
 .chat { display: flex; flex-direction: column; height: 100%; }
+.title-row { display: flex; align-items: baseline; gap: 12px; }
+.title-row h2 { min-width: 0; }
+.diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
+.diffstat .add { color: #2da44e; }
+.diffstat .del { color: #cf222e; }
 header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 1.077rem; }
 .desc { margin: 4px 0 0; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }

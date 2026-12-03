@@ -12,6 +12,8 @@ In that section, explain concretely how you verified that your results are corre
 - say plainly what you could NOT verify, and why (for example a command was denied, no tests exist, or it needs a real device or network);
 - never claim verification you did not perform, and do not describe a check as passing unless you saw it pass.
 
+Whenever you create a new file, run "git add" on it straight away (do not commit): the app counts the lines changed in the working copy with git, which only sees new files once they are staged.
+
 If the prompt was only a question and nothing was changed or produced, write one line saying so.
 
 Finally, as the very last thing in that reply (after the Verification section), add one machine-readable line, exactly in this form, as valid JSON on a single line:
