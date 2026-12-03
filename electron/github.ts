@@ -132,7 +132,24 @@ export interface CommitCi {
 
 const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
 
-export function classifyCommitRuns(runs: any[]): CommitCi {
+/**
+ * A run cancelled because a newer commit started the same workflow (concurrency) was not a failure. Stand in the newest
+ * later run of that workflow on that branch for it, so the verdict follows the commit that superseded this one.
+ * `branchRuns` are recent runs on the same branch(es); a cancelled run with nothing newer is a real cancellation.
+ */
+export function resolveSuperseded(runs: any[], branchRuns: any[]): any[] {
+  return runs.map((r) => {
+    if (r.status !== 'completed' || r.conclusion !== 'cancelled') return r
+    const created = Date.parse(r.created_at)
+    const later = branchRuns
+      .filter((o) => o.workflow_id === r.workflow_id && o.head_branch === r.head_branch && o.head_sha !== r.head_sha && Date.parse(o.created_at) > created)
+      .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))[0]
+    return later ?? r
+  })
+}
+
+export function classifyCommitRuns(runs: any[], branchRuns: any[] = []): CommitCi {
+  runs = resolveSuperseded(runs, branchRuns)
   if (!runs.length) return { state: 'none', runs: 0 }
   const failed = runs.find((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion))
   if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow') }
@@ -147,5 +164,14 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   if (!repo) return { state: 'none', runs: 0 }
   const body = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { head_sha: sha, per_page: '100' })
   if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
-  return classifyCommitRuns(body.workflow_runs)
+  const runs: any[] = body.workflow_runs
+  let branchRuns: any[] = []
+  const cancelled = runs.filter((r) => r.status === 'completed' && r.conclusion === 'cancelled' && typeof r.head_branch === 'string')
+  for (const branch of new Set(cancelled.map((r) => r.head_branch as string))) {
+    try {
+      const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' })
+      if (Array.isArray(b?.workflow_runs)) branchRuns.push(...b.workflow_runs)
+    } catch { /* treat as a real cancellation */ }
+  }
+  return classifyCommitRuns(runs, branchRuns)
 }

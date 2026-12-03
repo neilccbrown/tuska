@@ -19,6 +19,20 @@ describe('classifyCommitRuns', () => {
   })
 })
 
+describe('superseded runs', () => {
+  const r = (sha: string, at: string, status: string, conclusion: string | null) => ({ status, conclusion, name: 'CI', workflow_id: 1, head_branch: 'main', head_sha: sha, created_at: at })
+  const old = r('a', '2026-01-01T00:00:00Z', 'completed', 'cancelled')
+  it('a run cancelled by a newer commit is not a failure; the newer run decides', () => {
+    expect(classifyCommitRuns([old], [old, r('b', '2026-01-01T00:01:00Z', 'in_progress', null)]).state).toBe('pending')
+    expect(classifyCommitRuns([old], [old, r('b', '2026-01-01T00:01:00Z', 'completed', 'success')]).state).toBe('passed')
+    expect(classifyCommitRuns([old], [old, r('b', '2026-01-01T00:01:00Z', 'completed', 'failure')]).state).toBe('failed')
+  })
+  it('a cancelled run with nothing newer is still a failure', () => {
+    expect(classifyCommitRuns([old], [old]).state).toBe('failed')
+    expect(classifyCommitRuns([old], [old, { ...r('b', '2026-01-01T00:01:00Z', 'completed', 'success'), workflow_id: 2 }]).state).toBe('failed')
+  })
+})
+
 describe('getCommitCi', () => {
   it('rejects anything that is not a commit id', async () => {
     for (const bad of [undefined, '', 'main', '--help', 'abc', 'g'.repeat(40), 5]) await expect(getCommitCi('https://github.com/a/b.git', bad)).rejects.toThrow('Invalid commit')
