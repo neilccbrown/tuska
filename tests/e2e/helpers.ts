@@ -30,7 +30,7 @@ export const prompt = (page: Page) => page.locator('form.input textarea')
 
 /** On the task-type picker: types into the free text box, which opens the chat, then empties the prompt again. */
 export async function chooseFreeText(page: Page) {
-  await page.getByLabel('Free text prompt').fill('x')
+  await prompt(page).fill('x')
   await expect(prompt(page)).toBeVisible()
   await prompt(page).fill('')
 }

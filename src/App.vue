@@ -7,7 +7,6 @@ import ProjectDialog from './components/ProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
-import TaskTypePicker from './components/TaskTypePicker.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { taskLabel } from './model/taskLabel'
@@ -73,10 +72,12 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @cancel="cancelIssuePicker(selected.task)"
         />
         <ChatView
-          v-else-if="selected.task.type"
+          v-else
           :project="selected.project"
           :task="selected.task"
           v-model:draft="selected.task.draft"
+          @pick="chooseType(selected.task, $event)"
+          @free-text="startFreeText(selected.task, $event)"
           @send="sendPrompt(selected.task)"
           @upload="uploadTask(selected.project, selected.task)"
           @resend="resendLastPrompt(selected.task)"
@@ -85,11 +86,6 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @set-dev-command="setDevCommand(selected.project, $event)"
           @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
-        <div v-else class="detail">
-          <h2>{{ selected.project.name }} / {{ selected.task.name }}</h2>
-          <p class="empty">{{ selected.project.gitUrl }}</p>
-          <TaskTypePicker @pick="chooseType(selected.task, $event)" @free-text="startFreeText(selected.task, $event)" />
-        </div>
       </template>
       <div v-else class="detail"><p class="empty">Select a task</p></div>
     </template>

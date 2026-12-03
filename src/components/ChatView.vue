@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { taskTypeById } from '../model/taskTypes'
+import { taskTypeById, type TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
+import TaskTypePicker from './TaskTypePicker.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ send: []; upload: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; upload: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -43,9 +44,11 @@ const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task
 const transcript = ref<HTMLElement>()
 const box = ref<HTMLTextAreaElement>()
 
-const canUpload = () => props.task.checkout?.state === 'ready' && !isBusy(props.task)
-const canSend = () => props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
+const canUpload = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task)
+const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
+// On a task with no type yet the first keystroke turns it into a free text task.
+function onInput() { if (!props.task.type && draft.value) emit('freeText', draft.value) }
 function submit() { if (canSend()) emit('send') }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
@@ -87,8 +90,10 @@ watch(() => props.task.id, async () => {
       <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
-        {{ taskTypeById(task.type!).label }}<template v-if="task.archived"> (archived)</template> ·
-        <template v-if="task.checkout?.state === 'ready'">
+        <template v-if="!task.type">{{ project.gitUrl }}</template>
+        <template v-else>{{ taskTypeById(task.type).label }}<template v-if="task.archived"> (archived)</template> ·</template>
+        <template v-if="!task.type" />
+        <template v-else-if="task.checkout?.state === 'ready'">
           <code>{{ task.checkout.path }}</code>
           <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a>
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
@@ -132,7 +137,8 @@ watch(() => props.task.id, async () => {
     </header>
 
     <div ref="transcript" class="transcript">
-      <p v-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
+      <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" />
+      <p v-else-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
       <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
         <div class="hint">Preparing a checkout — you can edit your prompt now, and Send unlocks when it's done.</div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="task.checkout.percent"
@@ -158,8 +164,8 @@ watch(() => props.task.id, async () => {
     </div>
 
     <form class="input" @submit.prevent="submit">
-      <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey"
-        :placeholder="task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
+      <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
+        :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
         <button type="button" :disabled="!canUpload()" title="Send the upload prompt (configurable in Settings)" @click="emit('upload')">Upload</button>
         <button type="submit" :disabled="!canSend()">Send</button>
