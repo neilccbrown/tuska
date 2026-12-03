@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { displayFor } from '../../model/display'
+import { classifyCommand } from '../../model/commandKind'
 import { summarizeInput } from '../../model/events'
 import type { ChatMessage } from '../../model/types'
 import Markdown from '../Markdown.vue'
@@ -49,11 +50,18 @@ const headline = computed(() => {
 const toolStatus = computed(() => (props.item.kind === 'tool' ? ({ running: 'running', ok: 'done', error: 'error' } as const)[props.item.status] : props.item.kind === 'approval' && props.item.state === 'pending' ? ('awaiting-input' as const) : undefined))
 /** Folded tool calls render as a compact chip; opening one turns it into a full-width box. */
 const isChip = computed(() => props.item.kind === 'tool' && !open.value)
+/** What a Bash call does (read / search / write / other), used to colour its chip. */
+const bashKind = computed(() => {
+  const m = props.item
+  if (m.kind !== 'tool' || m.name !== 'Bash') return undefined
+  const cmd = typeof m.input.command === 'string' ? m.input.command : typeof m.input.detail === 'string' ? m.input.detail : ''
+  return cmd ? classifyCommand(cmd) : undefined
+})
 </script>
 
 <template>
   <div class="item" :class="[item.kind, { pending: item.kind === 'approval' && item.state === 'pending', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
-    <button v-if="isChip && item.kind === 'tool'" class="chip" :class="{ running: item.status === 'running' }" :title="headline" @click="open = true">
+    <button v-if="isChip && item.kind === 'tool'" class="chip" :class="[{ running: item.status === 'running' }, bashKind && `kind-${bashKind}`]" :data-kind="bashKind" :title="headline" @click="open = true">
       <span class="play">▶</span>{{ item.name }}
     </button>
 
@@ -89,6 +97,13 @@ const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 .item.wide { width: 100%; min-width: 0; }
 .chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border: 1px solid var(--border); border-radius: 999px; font: 0.923rem ui-monospace, monospace; color: var(--fg-dim); cursor: pointer; }
 .chip:hover, .chip:focus-visible { background: var(--bg-hover); color: var(--fg); border-color: var(--c-running); }
+.chip.kind-read { --kind: var(--c-running); }
+.chip.kind-search { --kind: var(--c-await); }
+.chip.kind-write { --kind: var(--c-error); }
+.chip.kind-run { --kind: var(--c-done); }
+.chip[class*='kind-'] { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); }
+.chip[class*='kind-'] .play { color: var(--kind); }
+.chip[class*='kind-']:hover, .chip[class*='kind-']:focus-visible { border-color: var(--kind); }
 .play { font-size: 0.615rem; color: var(--c-running); }
 .chip.running .play { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .2; } }

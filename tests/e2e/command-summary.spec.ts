@@ -27,3 +27,8 @@ test('the summary is kept, so it survives a reload', async ({ page, request }) =
   await chip(page).click()
   await expect(opened(page).locator('.summary')).toHaveText('Checking what ls reports')
 })
+
+test('a Bash chip is colour-coded by what the command does', async ({ page }) => {
+  await expect(chip(page)).toHaveAttribute('data-kind', 'search') // the fake agent runs `ls`
+  await expect(chip(page)).toHaveClass(/kind-search/)
+})
