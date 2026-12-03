@@ -170,10 +170,11 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   let branchRuns: any[] = []
   const cancelled = runs.filter((r) => r.status === 'completed' && r.conclusion === 'cancelled' && typeof r.head_branch === 'string')
   for (const branch of new Set(cancelled.map((r) => r.head_branch as string))) {
-    try {
-      const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' })
-      if (Array.isArray(b?.workflow_runs)) branchRuns.push(...b.workflow_runs)
-    } catch { /* treat as a real cancellation */ }
+    // If this lookup fails (e.g. a rate limit) let the error propagate so the caller retries: swallowing it would make a
+    // superseded run look like a real cancellation, and CI would be reported as failed.
+    const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' })
+    if (!Array.isArray(b?.workflow_runs)) throw new Error('Unexpected response from GitHub')
+    branchRuns.push(...b.workflow_runs)
   }
   return classifyCommitRuns(runs, branchRuns)
 }
