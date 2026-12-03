@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { costTooltip, taskCost, taskUsageLabel } from '../model/cost'
-import { usage } from '../model/store'
+import { repoStates, usage } from '../model/store'
 import { taskLabel } from '../model/taskLabel'
 import type { Task } from '../model/types'
 import StatusIcon from './StatusIcon.vue'
@@ -11,12 +11,22 @@ const props = defineProps<{ task: Task; selected: boolean }>()
 // "~3%" of a 5-hour window once the conversion is calibrated; until then nothing is shown.
 const cost = computed(() => taskCost(props.task))
 const label = computed(() => taskUsageLabel(cost.value, usage.value))
+
+const unsaved = computed(() => {
+  const r = repoStates.value[props.task.id]
+  if (!r || props.task.archived) return undefined
+  const parts = []
+  if (r.uncommitted) parts.push(`${r.uncommitted} uncommitted change${r.uncommitted === 1 ? '' : 's'}`)
+  if (r.unpushed) parts.push(`${r.unpushed} unpushed commit${r.unpushed === 1 ? '' : 's'}`)
+  return parts.length ? parts.join(', ') : undefined
+})
 </script>
 
 <template>
   <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
     <StatusIcon :status="task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
+    <span v-if="unsaved" class="unsaved" :title="`${unsaved}: this work exists only in the task's working copy`" aria-label="Unsaved work">●</span>
     <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
 </template>
@@ -27,5 +37,6 @@ const label = computed(() => taskUsageLabel(cost.value, usage.value))
 .task.selected { background: var(--bg-selected); }
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unsaved { flex: none; font-size: 10px; color: var(--c-await); }
 .cost { flex: none; font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 </style>

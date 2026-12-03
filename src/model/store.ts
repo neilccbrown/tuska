@@ -107,6 +107,19 @@ function noteRemoteUpdated(task: Task) {
   void refreshStats(project.id)
 }
 
+// ---- Work that exists only in a task's checkout ----
+
+/** Latest uncommitted / unpushed / stashed counts per task id; refreshed when a run finishes. Not persisted. */
+export const repoStates = ref<Record<string, RepoState>>({})
+
+/** Re-inspects a task's checkout. Failures are ignored: the indicator just keeps its last value. */
+export async function refreshRepoState(task: Task) {
+  if (task.checkout?.state !== 'ready') return
+  try {
+    repoStates.value[task.id] = await platform.getRepoState(task.checkout.path)
+  } catch { /* checkout gone or no backend */ }
+}
+
 function startStatsPolling() {
   const all = () => projects.value.forEach((p) => void refreshStats(p.id))
   all()
@@ -310,6 +323,7 @@ function handleAgentEvent(taskId: string, ev: unknown) {
     if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
   }
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
+  if (type === 'process_exit' || type === 'result') void refreshRepoState(task)
 }
 
 // Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer
@@ -397,4 +411,5 @@ export async function init() {
   watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
   startStatsPolling()
+  for (const p of projects.value) for (const t of p.tasks) if (!t.archived) void refreshRepoState(t)
 }
