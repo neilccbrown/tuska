@@ -142,6 +142,8 @@ test('Upload turns into Done; once CI passes the task archives, with a banner an
 
   await expect(page.getByRole('status').filter({ hasText: 'Will archive once CI passes' })).toBeVisible()
   await expect(taskRow(page, 'Task 1').getByRole('img', { name: 'Will archive once CI passes' })).toBeVisible()
+  await expect(taskRow(page, 'Task 1').locator('svg')).toHaveCount(1) // the clock replaces the status icon
+  await expect(taskRow(page, 'Task 1').locator('svg').first()).toHaveAttribute('aria-label', 'Will archive once CI passes')
   await expect.poll(() => ci.calls).toBeGreaterThan(0)
   await expect(page.getByRole('status')).toContainText('waiting for CI on')
   await expect(page.locator('.archived-head')).toHaveCount(0) // not archived while CI is pending

@@ -24,12 +24,12 @@ const unsaved = computed(() => {
 
 <template>
   <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
-    <StatusIcon :status="task.status" />
-    <span class="name">{{ taskLabel(task) }}</span>
-    <svg v-if="task.finish" class="finishing" viewBox="0 0 16 16" width="14" height="14" role="img" aria-label="Will archive once CI passes">
+    <svg v-if="task.finish" class="finishing" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="Will archive once CI passes">
       <title>Will archive once CI passes</title>
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
     </svg>
+    <StatusIcon v-else :status="task.status" />
+    <span class="name">{{ taskLabel(task) }}</span>
     <span v-if="unsaved" class="unsaved" :title="`${unsaved}: this work exists only in the task's working copy`" aria-label="Unsaved work">●</span>
     <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
