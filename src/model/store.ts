@@ -307,8 +307,13 @@ async function archive(task: Task, deleteCopy: boolean) {
       console.error('Could not delete the working copy; keeping it', e) // archive anyway: nothing is lost
     }
   }
-  task.archived = true
   if (selectedId.value === task.id) selectedId.value = undefined
+  if (task.messages.length === 0) {
+    // A blank session has nothing worth keeping, so drop it rather than clutter the archive.
+    for (const p of projects.value) p.tasks = p.tasks.filter((t) => t.id !== task.id)
+    return
+  }
+  task.archived = true
 }
 
 type ApprovalItem = Extract<Task['messages'][number], { kind: 'approval' }>

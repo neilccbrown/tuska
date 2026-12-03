@@ -72,16 +72,23 @@ const ready = (id: string, over = {}) => makeTask({ id, status: 'awaiting-input'
 
 describe('archiving', () => {
   let S: Awaited<ReturnType<typeof loadStore>>
+  const used = { messages: [{ kind: 'user' as const, text: 'hi' }] } // blank sessions are deleted rather than archived
   const task = (id: string) => S.projects.value[0].tasks.find((t) => t.id === id)!
   beforeEach(async () => {
     S = await loadStore()
-    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('clean'), ready('dirty'), ready('busy', { status: 'running' }), makeTask({ id: 'nocheckout', status: 'idle' })] }]
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('clean', used), ready('dirty', used), ready('busy', { status: 'running' }), makeTask({ id: 'nocheckout', status: 'idle', messages: [{ kind: 'user', text: 'hi' }] }), ready('blank', { messages: [] })] }]
   })
 
   it('archives a clean task straight away', async () => {
     await S.requestArchive(task('clean'))
     expect(task('clean').archived).toBe(true)
     expect(S.archiveRequest.value).toBeNull()
+  })
+  it('removes a blank session entirely instead of archiving it', async () => {
+    S.selectedId.value = 'blank'
+    await S.requestArchive(task('blank'))
+    expect(S.projects.value[0].tasks.some((t) => t.id === 'blank')).toBe(false)
+    expect(S.selectedId.value).toBeUndefined()
   })
   it('asks first when there is unsaved work, and archives only after confirmation', async () => {
     repoState = { uncommitted: 2, unpushed: 1, stashes: 0 }
@@ -672,8 +679,10 @@ describe('starting a project’s dev server', () => {
     setupImpl = async () => web(5400)
     S.addTask('p0'); await flush()
     devEvent(S, tasks(S)[0].id, { status: 'running', log: [] })
-    await S.requestArchive(tasks(S)[0])
-    expect(devStops).toEqual([tasks(S)[0].id])
+    const task = tasks(S)[0]
+    task.messages.push({ kind: 'user', text: 'hi' }) // a blank session would be deleted outright
+    await S.requestArchive(task)
+    expect(devStops).toEqual([task.id])
   })
 
   it('believes the host about which servers are running when the connection is re-established', async () => {

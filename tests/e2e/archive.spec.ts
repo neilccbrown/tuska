@@ -94,3 +94,17 @@ test('archived tasks and their folded state persist across a reload', async ({ p
   await expect(archivedHeader(page)).toContainText('Archived (1)')
   await expect(taskRow(page, 'Task 1')).toBeHidden()
 })
+
+test('archiving a blank session removes it instead of keeping it in the archive', async ({ page }) => {
+  await newTask(page) // never sent a prompt
+  await expect(async () => { // the menu is built when opened, so reopen it until setup has finished
+    await page.keyboard.press('Escape')
+    await contextMenu(page, 'Task 1')
+    await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeEnabled({ timeout: 500 })
+  }).toPass()
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(archivedHeader(page)).toHaveCount(0)
+  await expect(page.locator('.task')).toHaveCount(0)
+})
