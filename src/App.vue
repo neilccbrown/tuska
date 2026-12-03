@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
+import SettingsDialog from './components/SettingsDialog.vue'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import TaskTypePicker from './components/TaskTypePicker.vue'
@@ -15,6 +16,7 @@ import {
 
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
 const projectDialog = ref<'new' | string | null>(null)
+const settingsOpen = ref(false)
 const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
 function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
@@ -27,11 +29,20 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
 <template>
   <SplitPane>
     <template #left>
+      <div class="side">
       <div class="toolbar">
         <button @click="projectDialog = 'new'">+ New project</button>
       </div>
       <UsageMeter />
+      <div class="side-list">
       <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" />
+      </div>
+      <div class="side-foot">
+        <button class="cog" aria-label="Settings" title="Settings" @click="settingsOpen = true">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0a1 1 0 0 1 1 1v.6a5.5 5.5 0 0 1 1.4.6l.4-.4a1 1 0 0 1 1.4 0l.8.8a1 1 0 0 1 0 1.4l-.4.4c.3.4.5.9.6 1.4h.6a1 1 0 0 1 1 1v1.2a1 1 0 0 1-1 1h-.6a5.5 5.5 0 0 1-.6 1.4l.4.4a1 1 0 0 1 0 1.4l-.8.8a1 1 0 0 1-1.4 0l-.4-.4a5.5 5.5 0 0 1-1.4.6v.6a1 1 0 0 1-1 1H6.8a1 1 0 0 1-1-1v-.6a5.5 5.5 0 0 1-1.4-.6l-.4.4a1 1 0 0 1-1.4 0l-.8-.8a1 1 0 0 1 0-1.4l.4-.4a5.5 5.5 0 0 1-.6-1.4H1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.6c.1-.5.3-1 .6-1.4l-.4-.4a1 1 0 0 1 0-1.4l.8-.8a1 1 0 0 1 1.4 0l.4.4c.4-.3.9-.5 1.4-.6V1a1 1 0 0 1 1-1zm-.6 5.2a2.4 2.4 0 1 0 1.2 0z" fill-rule="evenodd" transform="translate(.4 0)"/></svg>
+        </button>
+      </div>
+      </div>
     </template>
     <template #right>
       <template v-if="selected">
@@ -61,6 +72,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined) {
     @confirm="confirmArchive($event)"
     @cancel="cancelArchive"
   />
+  <SettingsDialog :open="settingsOpen" @close="settingsOpen = false" />
   <ProjectDialog
     :open="projectDialog !== null"
     :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl }"
@@ -88,6 +100,11 @@ body { font: 13px system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 .toolbar button:hover { border-color: var(--c-running); }
+.side { display: flex; flex-direction: column; height: 100%; }
+.side-list { flex: 1; min-height: 0; overflow: auto; }
+.side-foot { flex: none; padding: 6px 10px; border-top: 1px solid var(--border); }
+.cog { display: inline-flex; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-dim); cursor: pointer; }
+.cog:hover { background: var(--bg-hover); color: var(--fg); }
 .detail { padding: 16px 20px; }
 .empty { color: var(--fg-dim); }
 </style>
