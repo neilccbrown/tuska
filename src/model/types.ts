@@ -114,6 +114,8 @@ export interface Task {
   reportedState?: AgentState
   /** Unset until the user picks a type for a newly created task. */
   type?: TaskTypeId
+  /** True while a "fix ticket" task is still choosing its ticket from the issue browser (before the chat opens). */
+  pickingIssue?: boolean
   /** How the checkout was prepared (dependencies installed, ...). */
   setup?: TaskSetup
   /** This task's own dev-server port, unique across all projects and tasks. Web apps only. */

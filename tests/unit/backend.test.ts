@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentRunner, cloneRepo, sessionExists, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
+import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
 import { loadState, saveState } from '../../electron/state'
 import { git, makeRepo, tmpDir } from './helpers'
 
@@ -241,5 +242,46 @@ describe('sessionExists', () => {
     expect(sessionExists('abc-123', { CLAUDE_CONFIG_DIR: cfg })).toBe(true)
     expect(sessionExists('other', { CLAUDE_CONFIG_DIR: cfg })).toBe(false)
     expect(sessionExists('abc-123', { CLAUDE_CONFIG_DIR: path.join(cfg, 'missing') })).toBe(false)
+  })
+})
+
+describe('issue trackers', () => {
+  const fake: IssueTracker = {
+    id: 'fake',
+    name: 'Fake',
+    supports: (u) => u.startsWith('https://fake.example/'),
+    list: async (q) => ({ tracker: 'fake', trackerName: 'Fake', project: JSON.stringify(q), issues: [], hasMore: false }),
+  }
+  it('builds a GitHub search limited to issues of one repository', () => {
+    expect(githubSearchQuery('o', 'r', 'open', '')).toBe('repo:o/r is:issue is:open')
+    expect(githubSearchQuery('o', 'r', 'all', 'crash on save')).toBe('repo:o/r is:issue crash on save')
+  })
+  it('does not let typed qualifiers escape the repository or the issues-only filter', () => {
+    expect(githubSearchQuery('o', 'r', 'closed', 'repo:evil/x is:pr crash org:big')).toBe('repo:o/r is:issue is:closed crash')
+  })
+  it('maps GitHub results to tracker-neutral issues and skips malformed ones', () => {
+    const issues = mapGitHubIssues({ items: [
+      { number: 5, title: 'Bug', html_url: 'https://github.com/o/r/issues/5', state: 'closed', labels: [{ name: 'bug', color: 'd73a4a' }, null], user: { login: 'ann' }, updated_at: '2026-01-02T00:00:00Z', comments: 3 },
+      { title: 'no number' },
+    ] })
+    expect(issues).toEqual([{ id: '5', key: '#5', title: 'Bug', url: 'https://github.com/o/r/issues/5', state: 'closed', labels: [{ name: 'bug', color: 'd73a4a' }], author: 'ann', updatedAt: '2026-01-02T00:00:00Z', comments: 3 }])
+    expect(() => mapGitHubIssues({})).toThrow('Unexpected response')
+  })
+  it('routes to the first tracker that supports the URL, with defaults applied', async () => {
+    const r = await listIssues({ repoUrl: ' https://fake.example/a/b ' }, [fake])
+    expect(r.tracker).toBe('fake')
+    expect(JSON.parse(r.project)).toEqual({ repoUrl: 'https://fake.example/a/b', state: 'open', page: 1, search: '' })
+  })
+  it('says so when no tracker supports the repository', async () => {
+    await expect(listIssues({ repoUrl: 'file:///tmp/x' }, [fake])).rejects.toThrow('not supported')
+  })
+  it('rejects hostile or malformed requests', async () => {
+    for (const bad of [null, {}, { repoUrl: 5 }, { repoUrl: 'https://fake.example/a', state: 'x' }, { repoUrl: 'https://fake.example/a', page: 0 }, { repoUrl: 'https://fake.example/a', page: '2' }, { repoUrl: 'https://fake.example/a', page: 1000 }, { repoUrl: 'https://fake.example/a', search: {} }]) {
+      await expect(listIssues(bad, [fake])).rejects.toThrow()
+    }
+  })
+  it('caps the search text length', async () => {
+    const r = await listIssues({ repoUrl: 'https://fake.example/a', search: 'x'.repeat(1000) }, [fake])
+    expect(JSON.parse(r.project).search).toHaveLength(256)
   })
 })

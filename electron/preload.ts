@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getRepoState: (cwd: string) => ipcRenderer.invoke('repo:state', cwd),
   removeCheckout: (cwd: string) => ipcRenderer.invoke('repo:remove', cwd),
   getRepoStats: (req: unknown) => ipcRenderer.invoke('repo:stats', req),
+  listIssues: (req: unknown) => ipcRenderer.invoke('issues:list', req),
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),
   onCloneProgress: (cb: (msg: { taskId: string; line: string }) => void) => {

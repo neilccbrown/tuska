@@ -122,6 +122,16 @@ none) and queued or running CI runs (on the origin), through `gh` when available
 pushes. A push is detected by comparing the checkout's remote-tracking refs before and after each run, so it works
 however the push was made. Runs queued for over a day are treated as stuck and not counted.
 
+## Issue browser
+
+Choosing "Fix ticket / issue" for a new task opens a ticket browser in the right pane (search, open/closed filter,
+paging). "Fix this one" puts the ticket's key, title and URL in the prompt box; the user reviews and sends it. Tickets
+come from [`electron/issues.ts`](../electron/issues.ts), where each tracker is one `IssueTracker` (`supports(url)` and
+`list(query)`) returning tracker-neutral `Issue`s, so the UI, the platform bridge (`listIssues`) and the dev backend
+(`POST /api/issues`) are unchanged when a tracker is added. Only GitHub exists so far; to add GitLab or Jira, implement
+the interface and append it to `trackers`. A GitHub page can't be embedded in the app (it forbids framing, and the
+browser build couldn't script it anyway), hence our own list.
+
 ## Security model
 
 - The browser dev backend binds to `127.0.0.1`, rejects unexpected `Host` and `Origin` headers, and requires a custom

@@ -47,6 +47,37 @@ export interface RepoStats {
   ciStale?: { name: string; status: 'queued' | 'in_progress'; createdAt: string; url: string }[]
 }
 
+/** A ticket from an issue tracker, in a shape that does not depend on which tracker it came from. */
+export interface Issue {
+  id: string
+  /** What people call it: "#123" on GitHub, "PROJ-45" on Jira. */
+  key: string
+  title: string
+  url: string
+  state: 'open' | 'closed'
+  labels: { name: string; color?: string }[]
+  author?: string
+  updatedAt: string
+  comments?: number
+}
+
+export interface IssueQuery {
+  repoUrl: string
+  search?: string
+  state?: 'open' | 'closed' | 'all'
+  /** 1-based. */
+  page?: number
+}
+
+export interface IssueList {
+  tracker: string
+  trackerName: string
+  project: string
+  issues: Issue[]
+  hasMore: boolean
+  authenticated?: boolean
+}
+
 export interface AppInfo {
   runtime: 'electron' | 'web'
   version: string
@@ -77,6 +108,8 @@ export interface Platform {
   removeCheckout(cwd: string): Promise<void>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
+  /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
+  listIssues(req: IssueQuery): Promise<IssueList>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */

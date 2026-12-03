@@ -8,7 +8,6 @@ test.beforeEach(async ({ page, request }) => {
 
 test('each task type pre-fills the prompt differently', async ({ page }) => {
   const cases: [string, RegExp | string][] = [
-    ['Fix ticket / issue', 'Please fix the following issue: '],
     ['Free text prompt', ''],
     ['Address CI failure', /^The CI build is failing/],
   ]
@@ -18,7 +17,7 @@ test('each task type pre-fills the prompt differently', async ({ page }) => {
     if (typeof expected === 'string') await expect(prompt(page)).toHaveValue(expected)
     else await expect(prompt(page)).toHaveValue(expected)
   }
-  await expect(page.locator('.task')).toHaveCount(3)
+  await expect(page.locator('.task')).toHaveCount(2)
 })
 
 test('a new task clones the project and shows progress until it is ready', async ({ page }) => {

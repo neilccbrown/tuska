@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { platform, type Issue, type IssueList } from '../platform'
+
+const props = defineProps<{ repoUrl: string; projectName: string }>()
+const emit = defineEmits<{ pick: [issue: Issue]; skip: [] }>()
+
+type State = 'open' | 'closed' | 'all'
+const search = ref('')
+const state = ref<State>('open')
+const issues = ref<Issue[]>([])
+const meta = ref<Pick<IssueList, 'trackerName' | 'project' | 'authenticated'>>()
+const hasMore = ref(false)
+const page = ref(1)
+const loading = ref(false)
+const error = ref('')
+
+// A newer request makes older ones irrelevant (typing quickly, switching filters).
+let generation = 0
+async function load(reset: boolean) {
+  const mine = ++generation
+  if (reset) { page.value = 1; issues.value = []; hasMore.value = false }
+  loading.value = true
+  error.value = ''
+  try {
+    const list = await platform.listIssues({ repoUrl: props.repoUrl, search: search.value, state: state.value, page: page.value })
+    if (mine !== generation) return
+    issues.value = reset ? list.issues : [...issues.value, ...list.issues]
+    hasMore.value = list.hasMore
+    meta.value = list
+  } catch (e: any) {
+    if (mine !== generation) return
+    error.value = String(e?.message ?? e)
+  } finally {
+    if (mine === generation) loading.value = false
+  }
+}
+function more() { page.value++; void load(false) }
+
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(search, () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300) })
+watch(state, () => load(true))
+onMounted(() => load(true))
+onUnmounted(() => { clearTimeout(timer); generation++ })
+
+const ago = (iso: string) => {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  const d = Math.max(0, Math.floor((Date.now() - t) / 60000))
+  if (d < 60) return `${d}m ago`
+  if (d < 1440) return `${Math.floor(d / 60)}h ago`
+  if (d < 43200) return `${Math.floor(d / 1440)}d ago`
+  return new Date(t).toLocaleDateString()
+}
+const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColor: `#${c}` } : {})
+</script>
+
+<template>
+  <div class="issues">
+    <div class="head">
+      <h2>Choose a ticket to fix</h2>
+      <p class="sub">
+        {{ projectName }}<template v-if="meta"> · {{ meta.trackerName }} {{ meta.project }}</template>
+        <template v-if="meta && meta.authenticated === false"> · anonymous (rate-limited; sign in with <code>gh auth login</code>)</template>
+      </p>
+      <div class="controls">
+        <input v-model="search" type="search" placeholder="Search tickets" aria-label="Search tickets" />
+        <select v-model="state" aria-label="Ticket state">
+          <option value="open">Open</option>
+          <option value="closed">Closed</option>
+          <option value="all">All</option>
+        </select>
+        <button class="plain" @click="emit('skip')">Describe it myself</button>
+      </div>
+    </div>
+    <div class="list" role="list">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div v-for="i in issues" :key="i.id" class="issue" role="listitem">
+        <div class="main">
+          <a :href="i.url" target="_blank" rel="noopener noreferrer" class="title">
+            <span class="key">{{ i.key }}</span> {{ i.title }}
+          </a>
+          <div class="meta">
+            <span v-if="i.state === 'closed'" class="closed">closed</span>
+            <span v-for="l in i.labels" :key="l.name" class="label" :style="labelStyle(l.color)">{{ l.name }}</span>
+            <span>{{ i.author ? `${i.author} · ` : '' }}updated {{ ago(i.updatedAt) }}<template v-if="i.comments"> · {{ i.comments }} comments</template></span>
+          </div>
+        </div>
+        <button class="fix" @click="emit('pick', i)">Fix this one</button>
+      </div>
+      <p v-if="loading" class="empty">Loading…</p>
+      <p v-else-if="!error && !issues.length" class="empty">No tickets found.</p>
+      <button v-if="hasMore && !loading" class="plain more" @click="more">Load more</button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.issues { display: flex; flex-direction: column; height: 100%; }
+.head { flex: none; padding: 16px 20px 10px; border-bottom: 1px solid var(--border); }
+h2 { margin: 0 0 4px; font-size: 15px; }
+.sub { margin: 0 0 10px; color: var(--fg-dim); font-size: 12px; }
+.controls { display: flex; gap: 8px; }
+input, select, button { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+input { flex: 1; min-width: 0; }
+button { cursor: pointer; background: var(--bg-hover); }
+button:hover { border-color: var(--c-running); }
+.list { flex: 1; min-height: 0; overflow: auto; padding: 6px 20px 16px; }
+.issue { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.main { flex: 1; min-width: 0; }
+.title { color: var(--fg); font-weight: 600; text-decoration: none; }
+.title:hover { color: var(--c-running); text-decoration: underline; }
+.key { color: var(--fg-dim); font-weight: 400; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--fg-dim); }
+.label { padding: 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--fg); }
+.closed { color: var(--c-error); }
+.fix { flex: none; border-color: var(--c-running); color: var(--c-running); }
+.more { margin-top: 10px; }
+.empty { color: var(--fg-dim); }
+.error { color: var(--c-error); }
+</style>

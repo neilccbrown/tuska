@@ -60,7 +60,7 @@ function run(file: string, args: string[]): Promise<string> {
 }
 
 /** GET from the GitHub API: via the `gh` CLI when available (uses the user's own login), else unauthenticated. */
-async function ghGet(apiPath: string, query: Record<string, string>, via?: { gh: boolean }): Promise<any> {
+export async function ghGet(apiPath: string, query: Record<string, string>, via?: { gh: boolean }): Promise<any> {
   const gh = resolveBinary('gh')
   if (gh) {
     try {

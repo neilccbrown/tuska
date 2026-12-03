@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
+import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import SplitPane from './components/SplitPane.vue'
@@ -10,7 +11,7 @@ import TaskTypePicker from './components/TaskTypePicker.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { taskLabel } from './model/taskLabel'
 import {
-  addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive,
+  addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, confirmArchive, pickIssue, skipIssuePicker,
   projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
@@ -46,8 +47,16 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     </template>
     <template #right>
       <template v-if="selected">
+        <IssueBrowser
+          v-if="selected.task.type === 'fix-issue' && selected.task.pickingIssue"
+          :key="selected.task.id"
+          :repo-url="selected.project.upstreamUrl || selected.project.gitUrl"
+          :project-name="selected.project.name"
+          @pick="pickIssue(selected.task, $event)"
+          @skip="skipIssuePicker(selected.task)"
+        />
         <ChatView
-          v-if="selected.task.type"
+          v-else-if="selected.task.type"
           :project="selected.project"
           :task="selected.task"
           v-model:draft="selected.task.draft"

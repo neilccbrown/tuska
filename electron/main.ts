@@ -3,6 +3,7 @@ import path from 'node:path'
 import { ApprovalBroker, type Decision } from './approvals'
 import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getRepoStats } from './github'
+import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
@@ -104,6 +105,8 @@ ipcMain.handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(
 ipcMain.handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
 
 ipcMain.handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) => getRepoStats(req?.issuesUrl, req?.ciUrl))
+
+ipcMain.handle('issues:list', (_e, req: unknown) => listIssues(req))
 
 ipcMain.handle('state:load', () => loadState(stateFile()))
 ipcMain.handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))

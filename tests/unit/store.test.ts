@@ -763,3 +763,34 @@ describe('losing contact with the agents', () => {
     expect(task('idle').status).toBe('awaiting-input')
   })
 })
+
+describe('choosing a ticket to fix', () => {
+  let S: Awaited<ReturnType<typeof loadStore>>
+  const issue = { id: '7', key: '#7', title: 'Crash on save', url: 'https://github.com/o/r/issues/7', state: 'open' as const, labels: [], updatedAt: '2026-01-01T00:00:00Z' }
+  beforeEach(async () => {
+    S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [makeTask({ id: 't', status: 'idle' }), makeTask({ id: 'f', status: 'idle' })] }]
+  })
+  it('opens the issue browser for a fix-ticket task only', () => {
+    const [t, f] = S.projects.value[0].tasks
+    S.chooseType(t, 'fix-issue')
+    S.chooseType(f, 'prompt')
+    expect(t.pickingIssue).toBe(true)
+    expect(f.pickingIssue).toBeFalsy()
+  })
+  it('puts the picked ticket in the prompt box without sending it', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-issue')
+    S.pickIssue(t, issue)
+    expect(t.pickingIssue).toBeFalsy()
+    expect(t.draft).toBe('Please fix the following issue: #7 Crash on save\nhttps://github.com/o/r/issues/7\n')
+    expect(sent).toEqual([])
+  })
+  it('keeps the plain prefix when the user skips the browser', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-issue')
+    S.skipIssuePicker(t)
+    expect(t.pickingIssue).toBeFalsy()
+    expect(t.draft).toBe('Please fix the following issue: ')
+  })
+})

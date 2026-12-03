@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { platform, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { deserialize, serialize } from './persist'
@@ -226,6 +226,21 @@ function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string
 export function chooseType(task: Task, type: TaskTypeId) {
   task.type = type
   task.draft = taskTypeById(type).promptPrefix
+  task.pickingIssue = type === 'fix-issue' || undefined
+}
+
+/** The prompt text that asks the agent to fix a ticket. Includes the URL so the agent can read the full discussion. */
+export const issuePrompt = (prefix: string, issue: Pick<Issue, 'key' | 'title' | 'url'>) => `${prefix}${issue.key} ${issue.title}\n${issue.url}\n`
+
+/** The user picked a ticket in the issue browser: put it in the prompt box (to review and send) and open the chat. */
+export function pickIssue(task: Task, issue: Issue) {
+  task.draft = issuePrompt(taskTypeById('fix-issue').promptPrefix, issue)
+  task.pickingIssue = undefined
+}
+
+/** The user would rather describe the ticket themselves. */
+export function skipIssuePicker(task: Task) {
+  task.pickingIssue = undefined
 }
 
 // ---- Archiving ----
