@@ -26,7 +26,7 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
 export const project = (page: Page, name: string) => page.locator('.project', { hasText: name })
 /** A task's row by its internal name ("Task 1"), which stays put while its visible label changes to the agent's title. */
 export const taskRow = (page: Page, name: string) => page.locator(`.task[title="${name}"], .task[title^="${name}: "]`)
-export const prompt = (page: Page) => page.locator('textarea')
+export const prompt = (page: Page) => page.locator('form.input textarea')
 
 /** On the task-type picker: types into the free text box, which opens the chat, then empties the prompt again. */
 export async function chooseFreeText(page: Page) {

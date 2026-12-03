@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
+import { instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { canResend, isBusy } from './taskState'
@@ -353,6 +354,12 @@ export function sendPrompt(task: Task) {
   dispatchPrompt(task, text)
 }
 
+/** The Upload button: sends the (configurable) upload prompt, leaving whatever is in the prompt box alone. */
+export function uploadTask(project: Project, task: Task) {
+  if (isBusy(task) || task.checkout?.state !== 'ready') return
+  dispatchPrompt(task, uploadPromptFor(project))
+}
+
 /** Sends the task's last prompt again, leaving whatever is in the prompt box alone. */
 export function resendLastPrompt(task: Task) {
   if (!canResend(task)) return
@@ -361,6 +368,7 @@ export function resendLastPrompt(task: Task) {
 }
 
 function dispatchPrompt(task: Task, text: string) {
+  const project = projects.value.find((p) => p.tasks.includes(task))
   if (task.checkout?.state !== 'ready') return
   task.messages.push({ kind: 'user', text })
   // Until the agent supplies a proper title/description, derive them from the first prompt.
@@ -374,7 +382,7 @@ function dispatchPrompt(task: Task, text: string) {
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort })
+    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, extraInstructions: instructionsFor(project) || undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }

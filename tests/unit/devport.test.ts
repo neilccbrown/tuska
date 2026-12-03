@@ -57,3 +57,13 @@ describe('validating the port from the renderer', () => {
     expect(() => validateSend(root, { ...base(), devPort: bad })).toThrow('Invalid dev port')
   })
 })
+
+describe('extra instructions', () => {
+  it('validateSend trims them, drops blanks and rejects non-strings', () => {
+    const base = () => ({ taskId: 't1', cwd, sessionId: SESSION, resume: false, prompt: 'hi' })
+    expect(validateSend(root, { ...base(), extraInstructions: '  Be terse. ' }).req.extraInstructions).toBe('Be terse.')
+    expect(validateSend(root, { ...base(), extraInstructions: '  ' }).req.extraInstructions).toBeUndefined()
+    expect(validateSend(root, base()).req.extraInstructions).toBeUndefined()
+    expect(() => validateSend(root, { ...base(), extraInstructions: 5 })).toThrow('Invalid extra instructions')
+  })
+})

@@ -161,3 +161,10 @@ test('the Working indicator shows how long the run has taken, and drops it when 
   await ask(page, 'glacial two', false) // each run starts again from zero
   await expect(page.locator('.hint', { hasText: 'Working' })).toHaveText(/^Working…\s*[0-1]s$/)
 })
+
+test('a reply that mentions the task-meta tag in its prose is not truncated at the mention', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'talk about <task-meta> and then the tail end')
+  await expect(page.locator('.transcript')).toContainText('and then the tail end')
+  await expect(page.locator('.transcript')).toContainText('Session was new')
+})

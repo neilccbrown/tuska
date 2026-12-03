@@ -70,6 +70,8 @@ export interface SendRequest {
   allowRules?: string[]
   /** This task's own dev-server port (web apps only); see setup.ts. */
   devPort?: number
+  /** The user's own extra instructions, appended to the system prompt after ours. */
+  extraInstructions?: string
 }
 
 /** Resolves `cwd` and checks it is an existing directory inside our checkouts folder. */
@@ -139,7 +141,12 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
     if (!Number.isInteger(req.devPort) || (req.devPort as number) < 1024 || (req.devPort as number) > 65535) throw new Error('Invalid dev port')
     devPort = req.devPort as number
   }
-  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort } }
+  let extraInstructions: string | undefined
+  if (req.extraInstructions !== undefined && req.extraInstructions !== null) {
+    if (typeof req.extraInstructions !== 'string' || req.extraInstructions.length > 20000) throw new Error('Invalid extra instructions')
+    extraInstructions = req.extraInstructions.trim() || undefined
+  }
+  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, extraInstructions } }
 }
 
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
@@ -164,7 +171,7 @@ export class AgentRunner {
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-mode', permissionMode(),
-      '--append-system-prompt', [APPENDED_SYSTEM_PROMPT, req.devPort ? devServerNote(req.cwd, req.devPort) : ''].filter(Boolean).join('\n\n'),
+      '--append-system-prompt', [APPENDED_SYSTEM_PROMPT, req.devPort ? devServerNote(req.cwd, req.devPort) : '', req.extraInstructions ? `Additional instructions from the user:\n${req.extraInstructions}` : ''].filter(Boolean).join('\n\n'),
       // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
       req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,
     ]

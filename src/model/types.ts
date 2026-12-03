@@ -151,5 +151,7 @@ export interface Project {
    * task's own port. Undefined until the user has been asked; '' means they chose not to start one automatically.
    */
   devCommand?: string
+  /** Prompt texts that override the central ones in Settings, for this project only. */
+  prompts?: { upload?: string; instructions?: string }
   tasks: Task[]
 }

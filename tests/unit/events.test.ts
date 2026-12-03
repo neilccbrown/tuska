@@ -158,6 +158,16 @@ describe('extractTaskMeta', () => {
     for (const s of ['resolved', 'needs-input', 'incomplete']) expect(extractTaskMeta(block({ state: s })).meta?.state).toBe(s)
     expect(extractTaskMeta(block({ state: 'finished' })).meta?.state).toBeUndefined()
   })
+  it('a prose mention of the tag does not swallow the text up to the real block (regression)', () => {
+    const prose = 'Mention <task-meta> in passing, then more text about the Verification and so on.'
+    const real = '## Verification\nran tests\n\n<task-meta>{"state":"resolved"}</task-meta>'
+    const r2 = extractTaskMeta(`${prose}\n\n${real}`)
+    expect(r2.meta?.state).toBe('resolved')
+    expect(r2.text).toBe(`${prose}\n\n## Verification\nran tests`)
+  })
+  it('keeps text when a reply only mentions the tag and has no real block', () => {
+    expect(extractTaskMeta('Use the <task-meta> line.').text).toBe('Use the <task-meta> line.')
+  })
   it('drops a malformed block without leaking it into the text', () => {
     const r = extractTaskMeta('Hello <task-meta>{not json</task-meta> there')
     expect(r.text).toBe('Hello  there')

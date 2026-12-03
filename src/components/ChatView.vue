@@ -9,7 +9,7 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ send: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ send: []; upload: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -43,6 +43,7 @@ const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task
 const transcript = ref<HTMLElement>()
 const box = ref<HTMLTextAreaElement>()
 
+const canUpload = () => props.task.checkout?.state === 'ready' && !isBusy(props.task)
 const canSend = () => props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
 function submit() { if (canSend()) emit('send') }
@@ -159,7 +160,10 @@ watch(() => props.task.id, async () => {
     <form class="input" @submit.prevent="submit">
       <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey"
         :placeholder="task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
-      <button type="submit" :disabled="!canSend()">Send</button>
+      <div class="actions">
+        <button type="button" :disabled="!canUpload()" title="Send the upload prompt (configurable in Settings)" @click="emit('upload')">Upload</button>
+        <button type="submit" :disabled="!canSend()">Send</button>
+      </div>
     </form>
   </div>
 </template>
@@ -200,6 +204,7 @@ code { font-size: 11px; }
 .log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { color: var(--fg-dim); margin: 0; }
 .input { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+.actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: #fff; cursor: pointer; }

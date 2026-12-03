@@ -11,6 +11,8 @@ export interface SendPromptRequest {
   allowRules?: string[]
   /** The task's own dev-server port; the agent is given it and its dev servers are moved onto it. */
   devPort?: number
+  /** The user's own extra system-prompt instructions (central setting or the project's override). */
+  extraInstructions?: string
 }
 
 /** The outcome of preparing a new checkout: dependencies installed, and a dev-server port for web apps. */

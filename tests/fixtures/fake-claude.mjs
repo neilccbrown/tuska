@@ -15,6 +15,7 @@
  *   "[cost:0.5]"  - sets what the run costs (default 0.01), which also moves the account-wide 5-hour meter
  *   "which port" - also reports the dev-server environment it was started with (PORT, whether the port guard is
  *                  loaded, whether its system prompt mentions the port)
+ *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
@@ -122,11 +123,14 @@ process.stdin.on('end', async () => {
   const portReport = /which port/i.test(prompt)
     ? `\n\nDev server: PORT=${process.env.PORT ?? 'unset'} TUSKA_PORT=${process.env.TUSKA_PORT ?? 'unset'} guard=${/port-guard\.cjs/.test(process.env.NODE_OPTIONS ?? '') ? 'loaded' : 'absent'} note=${/own dev-server port: \d+/.exec(flag('--append-system-prompt') ?? '')?.[0] ?? 'absent'}`
     : ''
+  const instrReport = /which instructions/i.test(prompt)
+    ? `\n\nInstructions: ${/Additional instructions from the user:\n([^\n]*)/.exec(flag('--append-system-prompt') ?? '')?.[1] ?? 'none'}`
+    : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

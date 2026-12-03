@@ -50,7 +50,9 @@ export interface TaskMeta {
   description?: string
 }
 
-const META_BLOCK = /<task-meta>([\s\S]*?)<\/task-meta>/g
+// The body may not contain another opening tag: if the reply merely *mentions* "<task-meta>" in its prose and later has
+// the real block, a plain lazy match would run from the mention to the real closing tag and swallow everything between.
+const META_BLOCK = /<task-meta>((?:(?!<task-meta>)[\s\S])*?)<\/task-meta>/g
 const STATES: AgentState[] = ['resolved', 'needs-input', 'incomplete']
 
 /** Removes <task-meta> blocks from a reply and returns the last valid one. Malformed blocks are dropped silently. */

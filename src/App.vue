@@ -13,7 +13,7 @@ import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodUpdate, initDogfoo
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
+  projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, uploadTask, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -78,6 +78,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           :task="selected.task"
           v-model:draft="selected.task.draft"
           @send="sendPrompt(selected.task)"
+          @upload="uploadTask(selected.project, selected.task)"
           @resend="resendLastPrompt(selected.task)"
           @start-dev="startDevServer(selected.task)"
           @stop-dev="stopDevServer(selected.task)"
@@ -101,7 +102,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     @confirm="confirmArchive($event)"
     @cancel="cancelArchive"
   />
-  <SettingsDialog :open="settingsOpen" @close="settingsOpen = false" />
+  <SettingsDialog :open="settingsOpen" :project="selected?.project" @close="settingsOpen = false" />
   <ProjectDialog
     :open="projectDialog !== null"
     :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand }"
