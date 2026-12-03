@@ -1,4 +1,4 @@
-import type { IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CommitCi, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
@@ -10,6 +10,7 @@ interface ElectronAPI {
   getRepoState(cwd: string): Promise<RepoState>
   removeCheckout(cwd: string): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
+  getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
   listIssues(req: IssueQuery): Promise<IssueList>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
@@ -38,6 +39,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     getRepoState: (cwd) => api.getRepoState(cwd),
     removeCheckout: (cwd) => api.removeCheckout(cwd),
     getRepoStats: (req) => api.getRepoStats(req),
+    getCommitCi: (req) => api.getCommitCi(req),
     listIssues: (req) => api.listIssues(req),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),

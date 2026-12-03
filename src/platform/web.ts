@@ -99,6 +99,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/repo-stats', JSON.stringify(req))
   },
+  async getCommitCi(req) {
+    await needBackend()
+    return api('POST', '/api/commit-ci', JSON.stringify(req))
+  },
   async listIssues(req) {
     await needBackend()
     return api('POST', '/api/issues', JSON.stringify(req))

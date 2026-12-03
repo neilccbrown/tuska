@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
+import { decideFinish, loadFinishTiming } from './finish'
 import { instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
@@ -165,6 +166,12 @@ export async function refreshRepoState(task: Task) {
   } catch { /* checkout gone or no backend */ }
 }
 
+/** False only when the checkout is known to hold nothing that isn't already pushed; unknown counts as "might have some". */
+export function hasUnsavedWork(task: Task): boolean {
+  const r = repoStates.value[task.id]
+  return !r || r.uncommitted > 0 || r.unpushed > 0
+}
+
 function startStatsPolling() {
   const all = () => projects.value.forEach((p) => void refreshStats(p.id))
   all()
@@ -216,6 +223,7 @@ function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string
   if (r?.devPort) task.devPort = r.devPort
   task.checkout = { state: 'ready', path }
   task.status = 'idle'
+  void refreshRepoState(task)
   // A web app gets its dev server going: with the project's remembered command, or by asking for one (once per project).
   const project = projectOf(task)
   if (task.devPort && project) {
@@ -357,7 +365,70 @@ export function sendPrompt(task: Task) {
 /** The Upload button: sends the (configurable) upload prompt, leaving whatever is in the prompt box alone. */
 export function uploadTask(project: Project, task: Task) {
   if (isBusy(task) || task.checkout?.state !== 'ready') return
-  dispatchPrompt(task, uploadPromptFor(project))
+  dispatchPrompt(task, uploadPromptFor(project), true)
+}
+
+// ---- Done: archive once CI has passed for the pushed commit ----
+
+const finishBusy = new Set<string>()
+const finishNextCheck = new Map<string, number>()
+
+/** "Done": once the upload has finished and its commit has passed CI (or has no CI), the task is archived. */
+export function markDone(task: Task) {
+  if (!task.uploaded || task.finish || task.archived) return
+  task.finish = { startedAt: Date.now() }
+  task.finishError = undefined
+  finishNextCheck.delete(task.id)
+  void advanceFinish(task)
+}
+
+export function cancelFinish(task: Task) {
+  task.finish = undefined
+}
+
+function abandonFinish(task: Task, why: string) {
+  task.finish = undefined
+  task.uploaded = undefined // back to "Upload", so the work can be tried again
+  task.finishError = why
+}
+
+/** One step of waiting: find the pushed commit, ask CI about it, and archive, give up or keep waiting. Safe to call often. */
+async function advanceFinish(task: Task) {
+  const f = task.finish
+  if (!f || task.archived || isBusy(task) || task.checkout?.state !== 'ready' || finishBusy.has(task.id)) return
+  if (Date.now() < (finishNextCheck.get(task.id) ?? 0)) return
+  const project = projectOf(task)
+  if (!project) return
+  const timing = loadFinishTiming()
+  finishBusy.add(task.id)
+  try {
+    if (!f.sha) {
+      const state = await platform.getRepoState(task.checkout.path)
+      if (task.finish !== f) return // cancelled meanwhile
+      if (state.uncommitted || state.unpushed) return abandonFinish(task, 'Not archived: some work is still uncommitted or unpushed.')
+      if (!state.head) return abandonFinish(task, 'Not archived: could not tell which commit was pushed.')
+      f.sha = state.head
+      f.shaSeenAt = Date.now()
+    }
+    const short = f.sha.slice(0, 7)
+    const ci = await platform.getCommitCi({ ciUrl: project.gitUrl, sha: f.sha })
+    if (task.finish !== f) return
+    const decision = decideFinish(ci, Date.now() - (f.shaSeenAt ?? Date.now()), timing)
+    if (decision === 'fail') return abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`)
+    if (decision === 'archive') {
+      task.finish = undefined
+      task.uploaded = undefined
+      finishNextCheck.delete(task.id)
+      return await requestArchive(task)
+    }
+    f.note = ci.state === 'none' ? `checking whether CI starts for ${short}…` : `waiting for CI on ${short}…`
+    finishNextCheck.set(task.id, Date.now() + timing.pollMs)
+  } catch (e: any) {
+    if (task.finish === f) f.note = `could not check CI (${String(e?.message ?? e)}); will retry`
+    finishNextCheck.set(task.id, Date.now() + timing.pollMs)
+  } finally {
+    finishBusy.delete(task.id)
+  }
 }
 
 /** Sends the task's last prompt again, leaving whatever is in the prompt box alone. */
@@ -367,10 +438,14 @@ export function resendLastPrompt(task: Task) {
   if (last?.kind === 'user') dispatchPrompt(task, last.text)
 }
 
-function dispatchPrompt(task: Task, text: string) {
+function dispatchPrompt(task: Task, text: string, isUpload = false) {
   const project = projects.value.find((p) => p.tasks.includes(task))
   if (task.checkout?.state !== 'ready') return
   task.messages.push({ kind: 'user', text })
+  // Any new prompt ends a pending "Done"; only the Upload prompt itself turns the button into "Done".
+  task.uploaded = isUpload || undefined
+  task.finish = undefined
+  task.finishError = undefined
   // Until the agent supplies a proper title/description, derive them from the first prompt.
   if (!task.description) {
     task.title = provisionalTitle(text)
@@ -429,7 +504,7 @@ function handleAgentEvent(taskId: string, ev: unknown) {
     if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
   }
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
-  if (type === 'process_exit' || type === 'result') void refreshRepoState(task)
+  if (type === 'process_exit' || type === 'result') { void refreshRepoState(task); void advanceFinish(task) }
 }
 
 // Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer
@@ -533,5 +608,6 @@ export async function init() {
   watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
   startStatsPolling()
+  setInterval(() => { for (const p of projects.value) for (const t of p.tasks) if (t.finish) void advanceFinish(t) }, 1000)
   for (const p of projects.value) for (const t of p.tasks) if (!t.archived) void refreshRepoState(t)
 }

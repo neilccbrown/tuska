@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { classifyCommitRuns, getCommitCi } from '../../electron/github'
+import { decideFinish, DEFAULT_FINISH_TIMING } from '../../src/model/finish'
+
+const run = (status: string, conclusion: string | null = null, name = 'ci') => ({ status, conclusion, name })
+
+describe('classifyCommitRuns', () => {
+  it('no runs means no CI (yet)', () => expect(classifyCommitRuns([])).toEqual({ state: 'none', runs: 0 }))
+  it('is pending while any run has not completed', () => {
+    expect(classifyCommitRuns([run('completed', 'success'), run('in_progress')]).state).toBe('pending')
+    expect(classifyCommitRuns([run('queued')]).state).toBe('pending')
+  })
+  it('passes only when every run succeeded (skipped and neutral count as fine)', () => {
+    expect(classifyCommitRuns([run('completed', 'success'), run('completed', 'skipped'), run('completed', 'neutral')]).state).toBe('passed')
+  })
+  it('fails as soon as one run failed, even while others are still going, and names it', () => {
+    expect(classifyCommitRuns([run('in_progress'), run('completed', 'failure', 'build')])).toEqual({ state: 'failed', runs: 2, failedName: 'build' })
+    for (const c of ['cancelled', 'timed_out', 'startup_failure']) expect(classifyCommitRuns([run('completed', c)]).state).toBe('failed')
+  })
+})
+
+describe('getCommitCi', () => {
+  it('rejects anything that is not a commit id', async () => {
+    for (const bad of [undefined, '', 'main', '--help', 'abc', 'g'.repeat(40), 5]) await expect(getCommitCi('https://github.com/a/b.git', bad)).rejects.toThrow('Invalid commit')
+  })
+  it('reports no CI for a repository that is not on GitHub, without asking anyone', async () => {
+    expect(await getCommitCi('file:///tmp/some/repo', 'abcdef1234567')).toEqual({ state: 'none', runs: 0 })
+  })
+})
+
+describe('decideFinish', () => {
+  const t = DEFAULT_FINISH_TIMING
+  it('archives when CI passed and gives up when it failed, whatever the time', () => {
+    expect(decideFinish({ state: 'passed' }, 0, t)).toBe('archive')
+    expect(decideFinish({ state: 'failed' }, 0, t)).toBe('fail')
+  })
+  it('waits while CI is pending, however long', () => expect(decideFinish({ state: 'pending' }, 10 * t.noCiGraceMs, t)).toBe('wait'))
+  it('treats "no runs" as no CI only after the grace period', () => {
+    expect(decideFinish({ state: 'none' }, t.noCiGraceMs - 1, t)).toBe('wait')
+    expect(decideFinish({ state: 'none' }, t.noCiGraceMs, t)).toBe('archive')
+  })
+})

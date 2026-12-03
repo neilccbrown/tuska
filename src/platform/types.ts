@@ -33,6 +33,15 @@ export interface RepoState {
   uncommitted: number
   unpushed: number
   stashes: number
+  /** The commit currently checked out. */
+  head?: string
+}
+
+/** CI's verdict on one commit. */
+export interface CommitCi {
+  state: 'none' | 'pending' | 'passed' | 'failed'
+  runs: number
+  failedName?: string
 }
 
 /** Open-issue and CI-queue counts for a project (GitHub only). A figure is absent if it couldn't be fetched. */
@@ -123,6 +132,8 @@ export interface Platform {
   removeCheckout(cwd: string): Promise<void>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
+  /** CI's verdict on a pushed commit in the CI repo (rejects if it can't be fetched). */
+  getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */

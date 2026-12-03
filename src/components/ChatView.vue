@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { taskTypeById, type TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
+import { hasUnsavedWork } from '../model/store'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { groupTranscript } from '../model/transcript'
@@ -10,7 +11,7 @@ import TranscriptItem from './transcript/TranscriptItem.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; upload: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; upload: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -44,7 +45,7 @@ const root = computed(() => (props.task.checkout?.state === 'ready' ? props.task
 const transcript = ref<HTMLElement>()
 const box = ref<HTMLTextAreaElement>()
 
-const canUpload = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task)
+const canUpload = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && hasUnsavedWork(props.task)
 const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
 // On a task with no type yet the first keystroke turns it into a free text task.
@@ -163,11 +164,18 @@ watch(() => props.task.id, async () => {
       <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">Resend last prompt</button>
     </div>
 
+    <div v-if="task.finish" class="finish" role="status">
+      <span>Will archive once CI passes<template v-if="task.finish.note"> — {{ task.finish.note }}</template></span>
+      <button type="button" class="link" @click="emit('cancelDone')">Cancel</button>
+    </div>
+    <div v-else-if="task.finishError" class="finish failed" role="alert">{{ task.finishError }}</div>
+
     <form class="input" @submit.prevent="submit">
       <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
         :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
-        <button type="button" :disabled="!canUpload()" title="Send the upload prompt (configurable in Settings)" @click="emit('upload')">Upload</button>
+        <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? 'Waiting to archive once CI passes' : 'Archive this task once CI has passed for the pushed commit'" @click="emit('done')">Done</button>
+        <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? 'Send the upload prompt (configurable in Settings)' : 'Nothing to upload: everything is committed and pushed'" @click="emit('upload')">Upload</button>
         <button type="submit" :disabled="!canSend()">Send</button>
       </div>
     </form>
@@ -210,6 +218,9 @@ code { font-size: 0.846rem; }
 .log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 0.923rem ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { color: var(--fg-dim); margin: 0; }
 .input { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+.finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
+.finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
+.finish .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
 .actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }

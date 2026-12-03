@@ -121,3 +121,31 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
   if (jobs.length) stats.authenticated = via.gh
   return stats
 }
+
+/** CI's verdict on one commit: no runs at all, some still going, all passed, or at least one failed. */
+export interface CommitCi {
+  state: 'none' | 'pending' | 'passed' | 'failed'
+  runs: number
+  /** Name of a failed workflow, when state is 'failed'. */
+  failedName?: string
+}
+
+const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
+
+export function classifyCommitRuns(runs: any[]): CommitCi {
+  if (!runs.length) return { state: 'none', runs: 0 }
+  const failed = runs.find((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion))
+  if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow') }
+  if (runs.some((r) => r.status !== 'completed')) return { state: 'pending', runs: runs.length }
+  return { state: 'passed', runs: runs.length }
+}
+
+/** The workflow runs for one commit in `ciUrl`'s repo. A repo that is not on GitHub has no CI we can see ('none'). */
+export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi> {
+  if (typeof sha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(sha)) throw new Error('Invalid commit')
+  const repo = parseGitHubRepo(ciUrl)
+  if (!repo) return { state: 'none', runs: 0 }
+  const body = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { head_sha: sha, per_page: '100' })
+  if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
+  return classifyCommitRuns(body.workflow_runs)
+}

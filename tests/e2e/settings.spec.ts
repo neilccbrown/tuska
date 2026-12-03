@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { addProject, ask, freshApp, newTask } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { addProject, ask, freshApp, newTask, taskRow } from './helpers'
 
 test.beforeEach(async ({ page, request }) => { await freshApp(page, request) })
 
@@ -49,6 +49,7 @@ test('the Prompts tab configures the Upload button centrally, with an optional p
   await addProject(page)
   await newTask(page)
   const upload = page.getByRole('button', { name: 'Upload' })
+  await ask(page, 'dirty') // leaves uncommitted work, which is what enables Upload
   const send = page.getByRole('button', { name: 'Send' })
   const sendBox = await send.boundingBox()
   const uploadBox = await upload.boundingBox()
@@ -68,7 +69,7 @@ test('the Prompts tab configures the Upload button centrally, with an optional p
   await dialog.getByRole('button', { name: 'Close' }).click()
 
   await upload.click()
-  await expect(page.getByText('Ship it here').first()).toBeVisible()
+  await expect(page.getByText('You said: Ship it here')).toBeVisible()
 })
 
 test('additional instructions are added to the agent system prompt, centrally or per project', async ({ page }) => {
@@ -93,4 +94,97 @@ test('additional instructions are added to the agent system prompt, centrally or
   await dialog.getByRole('button', { name: 'Close' }).click()
   await ask(page, 'which instructions once more')
   await expect(reply).toContainText('Instructions: Be terse.')
+})
+
+test('Upload is only enabled while there is uncommitted or unpushed work', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  const upload = page.getByRole('button', { name: 'Upload' })
+  await expect(upload).toBeDisabled() // a fresh clone has nothing to upload
+  await ask(page, 'dirty')
+  await expect(upload).toBeEnabled()
+  await ask(page, 'just commit it') // committed but not pushed
+  await expect(upload).toBeEnabled()
+  await ask(page, 'push it') // everything is now on the remote
+  await expect(upload).toBeDisabled()
+})
+
+// ---- Done: archive once CI has passed ----
+
+/** Mocks the CI lookup for a pushed commit; the test chooses what it reports. */
+async function mockCi(page: Page, reply: { state: string; runs?: number; failedName?: string }) {
+  const s = { calls: 0, reply }
+  await page.route('**/api/commit-ci', async (route) => {
+    s.calls++
+    await route.fulfill({ json: { runs: 1, ...s.reply } })
+  })
+  return s
+}
+
+/** Makes Upload really push (the fake agent pushes on the word "push") and quickens the CI waiting. */
+async function setUpUploadThatPushes(page: Page, timing = { pollMs: 300, noCiGraceMs: 0 }) {
+  await page.evaluate((t) => localStorage.setItem('tuska.ci-timing', JSON.stringify(t)), timing)
+  await page.evaluate(() => localStorage.setItem('tuska.prompts', JSON.stringify({ upload: 'push it' })))
+  await page.reload()
+  await newTask(page)
+  await ask(page, 'dirty') // uncommitted work, so that Upload is enabled
+}
+
+test('Upload turns into Done; once CI passes the task archives, with a banner and an icon meanwhile', async ({ page }) => {
+  await addProject(page)
+  const ci = await mockCi(page, { state: 'pending' })
+  await setUpUploadThatPushes(page)
+
+  await page.getByRole('button', { name: 'Upload' }).click()
+  const done = page.getByRole('button', { name: 'Done', exact: true })
+  await expect(done).toBeEnabled() // immediately, even while the upload is still running
+  await done.click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Will archive once CI passes' })).toBeVisible()
+  await expect(taskRow(page, 'Task 1').getByRole('img', { name: 'Will archive once CI passes' })).toBeVisible()
+  await expect.poll(() => ci.calls).toBeGreaterThan(0)
+  await expect(page.getByRole('status')).toContainText('waiting for CI on')
+  await expect(page.locator('.archived-head')).toHaveCount(0) // not archived while CI is pending
+
+  ci.reply = { state: 'passed' }
+  await expect(page.locator('.archived-head')).toContainText('Archived (1)')
+  await expect(page.getByText('Select a task')).toBeVisible()
+})
+
+test('with no CI for the commit, Done archives straight away', async ({ page }) => {
+  await addProject(page)
+  await mockCi(page, { state: 'none', runs: 0 })
+  await setUpUploadThatPushes(page)
+  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.locator('.archived-head')).toContainText('Archived (1)')
+})
+
+test('if CI fails the task is not archived, and the button goes back to Upload', async ({ page }) => {
+  await addProject(page)
+  await mockCi(page, { state: 'failed', failedName: 'build' })
+  await setUpUploadThatPushes(page)
+  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('CI failed')
+  await expect(page.getByRole('alert')).toContainText('build')
+  await expect(page.locator('.archived-head')).toHaveCount(0)
+  await expect(taskRow(page, 'Task 1').getByRole('img', { name: 'Will archive once CI passes' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+})
+
+test('cancelling a pending Done keeps the task, and sending another prompt turns Done back into Upload', async ({ page }) => {
+  await addProject(page)
+  await mockCi(page, { state: 'pending' })
+  await setUpUploadThatPushes(page)
+  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Will archive once CI passes')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeEnabled()
+
+  await ask(page, 'one more thing')
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
 })

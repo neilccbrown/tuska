@@ -26,6 +26,10 @@ const unsaved = computed(() => {
   <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
     <StatusIcon :status="task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
+    <svg v-if="task.finish" class="finishing" viewBox="0 0 16 16" width="14" height="14" role="img" aria-label="Will archive once CI passes">
+      <title>Will archive once CI passes</title>
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+    </svg>
     <span v-if="unsaved" class="unsaved" :title="`${unsaved}: this work exists only in the task's working copy`" aria-label="Unsaved work">●</span>
     <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
@@ -37,6 +41,7 @@ const unsaved = computed(() => {
 .task.selected { background: var(--bg-selected); }
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finishing { flex: none; color: var(--c-await); }
 .unsaved { flex: none; font-size: 0.769rem; color: var(--c-await); }
 .cost { flex: none; font-size: 0.846rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 </style>

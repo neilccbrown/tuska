@@ -10,6 +10,7 @@
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
+ *   POST /api/commit-ci { ciUrl, sha } -> { state: 'none'|'pending'|'passed'|'failed', runs, failedName? }
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/issues { repoUrl, search?, state?, page? } -> IssueList (tracker-neutral issues; see electron/issues.ts)
  *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
@@ -29,7 +30,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
-import { getRepoStats } from '../electron/github'
+import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { requestRestart, updateSelf } from '../electron/dogfood'
@@ -156,6 +157,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
     const { issuesUrl, ciUrl } = JSON.parse(await readBody(req))
     return json(res, 200, await getRepoStats(issuesUrl, ciUrl))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/commit-ci') {
+    const { ciUrl, sha } = JSON.parse(await readBody(req))
+    return json(res, 200, await getCommitCi(ciUrl, sha))
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))

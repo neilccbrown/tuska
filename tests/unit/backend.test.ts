@@ -47,14 +47,14 @@ describe('cloneRepo', () => {
 describe('getRepoState', () => {
   it('detects uncommitted files, unpushed commits and stashes', async () => {
     const dest = await cloneRepo(root, 'state1', `file://${origin}`)
-    expect(await getRepoState(dest)).toEqual({ uncommitted: 0, unpushed: 0, stashes: 0 })
+    expect(await getRepoState(dest)).toMatchObject({ uncommitted: 0, unpushed: 0, stashes: 0, head: expect.stringMatching(/^[0-9a-f]{40}$/) })
 
     fs.appendFileSync(path.join(dest, 'README.md'), 'x\n')
     fs.writeFileSync(path.join(dest, 'new.txt'), 'y')
     expect((await getRepoState(dest)).uncommitted).toBe(2) // modified + untracked
 
     git(dest, 'add -A'); git(dest, 'commit -qm c')
-    expect(await getRepoState(dest)).toEqual({ uncommitted: 0, unpushed: 1, stashes: 0 })
+    expect(await getRepoState(dest)).toMatchObject({ uncommitted: 0, unpushed: 1, stashes: 0, head: expect.stringMatching(/^[0-9a-f]{40}$/) })
 
     git(dest, 'checkout -q -b side'); fs.writeFileSync(path.join(dest, 'z.txt'), 'z'); git(dest, 'add -A'); git(dest, 'commit -qm c2'); git(dest, 'checkout -q -')
     expect((await getRepoState(dest)).unpushed).toBe(2) // commits on other branches count too

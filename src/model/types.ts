@@ -112,6 +112,12 @@ export interface Task {
   allowedActions?: string[]
   /** State reported in the current reply, applied when the run finishes. */
   reportedState?: AgentState
+  /** True once the Upload button was used (and no other prompt sent since): the button is then "Done". */
+  uploaded?: boolean
+  /** Set once "Done" is clicked: the task is archived when CI has passed for the pushed commit. */
+  finish?: { startedAt: number; sha?: string; shaSeenAt?: number; note?: string }
+  /** Why a pending "Done" was abandoned (CI failed, or work was left unpushed). */
+  finishError?: string
   /** Unset until the user picks a type for a newly created task. */
   type?: TaskTypeId
   /** True while a "fix ticket" task is still choosing its ticket from the issue browser (before the chat opens). */

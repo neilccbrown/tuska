@@ -89,6 +89,8 @@ export interface RepoState {
   /** Commits on any local branch that exist on no remote. */
   unpushed: number
   stashes: number
+  /** The commit currently checked out (absent in a repository with no commits). */
+  head?: string
 }
 
 const git = (cwd: string, args: string[]): Promise<string> =>
@@ -113,12 +115,13 @@ const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
 
 /** Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. */
 export async function getRepoState(cwd: string): Promise<RepoState> {
-  const [status, unpushed, stash] = await Promise.all([
+  const [status, unpushed, stash, head] = await Promise.all([
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),
     git(cwd, ['stash', 'list']),
+    git(cwd, ['rev-parse', 'HEAD']).catch(() => ''),
   ])
-  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash) }
+  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), head: head.trim() || undefined }
 }
 
 /** Deletes a task's working copy. The shared planet it borrows from is left alone. */

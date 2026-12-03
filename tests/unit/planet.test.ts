@@ -69,8 +69,8 @@ describe('creating checkouts from a shared planet', () => {
     fs.writeFileSync(path.join(a, 'work.txt'), 'w'); git(a, 'add -A'); git(a, 'commit -qm work')
     fs.appendFileSync(path.join(a, 'README.md'), 'edit\n'); git(a, 'stash -q')
 
-    expect(await getRepoState(a)).toEqual({ uncommitted: 0, unpushed: 1, stashes: 1 })
-    expect(await getRepoState(b)).toEqual({ uncommitted: 0, unpushed: 0, stashes: 0 })
+    expect(await getRepoState(a)).toMatchObject({ uncommitted: 0, unpushed: 1, stashes: 1, head: expect.stringMatching(/^[0-9a-f]{40}$/) })
+    expect(await getRepoState(b)).toMatchObject({ uncommitted: 0, unpushed: 0, stashes: 0, head: expect.stringMatching(/^[0-9a-f]{40}$/) })
     expect(out(b, 'branch --list')).not.toContain('work')
   })
 
