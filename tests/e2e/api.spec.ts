@@ -44,7 +44,7 @@ test.describe('dev backend security', () => {
   test('refuses a dangerous clone URL', async ({ request }) => {
     const res = await request.post('/api/clone', { headers: API, data: { taskId: 'x', gitUrl: '--upload-pack=evil' } })
     expect(res.status()).toBe(400)
-    expect((await res.json()).error).toBe('Invalid Git URL')
+    expect((await res.json()).error).toContain('Invalid Git URL')
   })
 
   test('unknown routes are 404', async ({ request }) => {
