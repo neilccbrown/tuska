@@ -82,6 +82,35 @@ test('the choice survives switching to another task and back', async ({ page }) 
   await expect(page.getByText('Choose a ticket to fix')).toBeVisible()
 })
 
+test('with an upstream, tickets come from upstream by default and a dropdown switches to origin', async ({ page }) => {
+  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+  const requests: any[] = []
+  await page.route('**/api/issues', (route) => {
+    const q = route.request().postDataJSON()
+    requests.push(q)
+    return route.fulfill({ json: list([issue(1, q.repoUrl.includes('/up/') ? 'Upstream ticket' : 'Fork ticket')]) })
+  })
+  await page.getByRole('button', { name: 'New task' }).last().click({ force: true })
+  await page.getByRole('button', { name: /Fix ticket \/ issue/ }).click()
+
+  await expect(page.getByText('Upstream ticket')).toBeVisible()
+  expect(requests[0].repoUrl).toBe('https://github.com/up/stream.git')
+  const source = page.getByLabel('Ticket source')
+  await expect(source).toHaveValue('0')
+  await expect(source.locator('option')).toHaveText(['Upstream', 'Origin'])
+
+  await source.selectOption({ label: 'Origin' })
+  await expect(page.getByText('Fork ticket')).toBeVisible()
+  expect(requests.at(-1).repoUrl).toBe('https://github.com/me/fork.git')
+})
+
+test('no source dropdown when the project has no upstream', async ({ page }) => {
+  await page.route('**/api/issues', (route) => route.fulfill({ json: list([issue(1, 'Only one')]) }))
+  await openBrowser(page)
+  await expect(page.getByText('Only one')).toBeVisible()
+  await expect(page.getByLabel('Ticket source')).toHaveCount(0)
+})
+
 test.describe('backend', () => {
   test('says the repository is unsupported when no tracker handles it', async ({ request }) => {
     const res = await request.post('/api/issues', { headers: API, data: { repoUrl: 'file:///tmp/x' } })

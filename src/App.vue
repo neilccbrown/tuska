@@ -15,6 +15,12 @@ import {
   projects, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
+/** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
+const issueSources = (p: { gitUrl: string; upstreamUrl?: string }) =>
+  p.upstreamUrl && p.upstreamUrl !== p.gitUrl
+    ? [{ label: 'Upstream', url: p.upstreamUrl }, { label: 'Origin', url: p.gitUrl }]
+    : [{ label: 'Origin', url: p.gitUrl }]
+
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
 const projectDialog = ref<'new' | string | null>(null)
 const settingsOpen = ref(false)
@@ -50,7 +56,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <IssueBrowser
           v-if="selected.task.type === 'fix-issue' && selected.task.pickingIssue"
           :key="selected.task.id"
-          :repo-url="selected.project.upstreamUrl || selected.project.gitUrl"
+          :sources="issueSources(selected.project)"
           :project-name="selected.project.name"
           @pick="pickIssue(selected.task, $event)"
           @skip="skipIssuePicker(selected.task)"

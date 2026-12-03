@@ -2,10 +2,12 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { platform, type Issue, type IssueList } from '../platform'
 
-const props = defineProps<{ repoUrl: string; projectName: string }>()
+/** Repositories whose tickets can be browsed, default first (upstream when the project has one, else origin). */
+const props = defineProps<{ sources: { label: string; url: string }[]; projectName: string }>()
 const emit = defineEmits<{ pick: [issue: Issue]; skip: [] }>()
 
 type State = 'open' | 'closed' | 'all'
+const sourceIndex = ref(0)
 const search = ref('')
 const state = ref<State>('open')
 const issues = ref<Issue[]>([])
@@ -23,7 +25,7 @@ async function load(reset: boolean) {
   loading.value = true
   error.value = ''
   try {
-    const list = await platform.listIssues({ repoUrl: props.repoUrl, search: search.value, state: state.value, page: page.value })
+    const list = await platform.listIssues({ repoUrl: props.sources[sourceIndex.value].url, search: search.value, state: state.value, page: page.value })
     if (mine !== generation) return
     issues.value = reset ? list.issues : [...issues.value, ...list.issues]
     hasMore.value = list.hasMore
@@ -39,7 +41,7 @@ function more() { page.value++; void load(false) }
 
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(search, () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300) })
-watch(state, () => load(true))
+watch([state, sourceIndex], () => load(true))
 onMounted(() => load(true))
 onUnmounted(() => { clearTimeout(timer); generation++ })
 
@@ -64,6 +66,9 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
         <template v-if="meta && meta.authenticated === false"> · anonymous (rate-limited; sign in with <code>gh auth login</code>)</template>
       </p>
       <div class="controls">
+        <select v-if="sources.length > 1" v-model="sourceIndex" aria-label="Ticket source">
+          <option v-for="(s, i) in sources" :key="s.url" :value="i">{{ s.label }}</option>
+        </select>
         <input v-model="search" type="search" placeholder="Search tickets" aria-label="Search tickets" />
         <select v-model="state" aria-label="Ticket state">
           <option value="open">Open</option>
