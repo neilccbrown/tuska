@@ -8,7 +8,7 @@ import StatusIcon from './StatusIcon.vue'
 
 const props = defineProps<{ task: Task; selected: boolean }>()
 
-// "~3%" of a 5-hour window once the conversion is calibrated; until then its dollars, dimmed.
+// "~3%" of a 5-hour window once the conversion is calibrated; until then nothing is shown.
 const cost = computed(() => taskCost(props.task))
 const label = computed(() => taskUsageLabel(cost.value, usage.value))
 </script>
@@ -17,7 +17,7 @@ const label = computed(() => taskUsageLabel(cost.value, usage.value))
   <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
     <StatusIcon :status="task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
-    <span v-if="cost.prompts" class="cost" :class="{ calibrating: label.calibrating }" :title="costTooltip(cost, usage)">{{ label.text }}</span>
+    <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
 </template>
 
@@ -28,5 +28,4 @@ const label = computed(() => taskUsageLabel(cost.value, usage.value))
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cost { flex: none; font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
-.cost.calibrating { opacity: .6; font-style: italic; }
 </style>

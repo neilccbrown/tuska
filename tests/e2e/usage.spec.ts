@@ -47,19 +47,15 @@ test('the tooltip explains the reading and warns that it covers the whole accoun
   await expect(meter(page)).toHaveAttribute('title', /Pace: 16% per hour/)
 })
 
-test('a task shows a dimmed placeholder, with dollars only in the tooltip, while calibrating', async ({ page }) => {
+test('a task shows nothing beside it while calibrating', async ({ page }) => {
   await ask(page, 'calibrating')
-  await expect(cost(page)).toHaveText('…%')
-  await expect(cost(page)).toHaveAttribute('title', /^\$0\.0100 over/)
-  await expect(cost(page)).toHaveClass(/calibrating/)
-  await expect(cost(page)).toHaveAttribute('title', /Calibrating: showing …%/)
+  await expect(cost(page)).toHaveCount(0)
 })
 
 test('once calibrated, tasks show an estimated share of the 5-hour window instead of dollars', async ({ page }) => {
   // The fake window is worth $100, so each [cost:1] run moves the meter exactly 1 point.
   for (let i = 1; i <= 7; i++) await ask(page, `step ${i} [cost:1]`)
 
-  await expect(cost(page)).not.toHaveClass(/calibrating/)
   await expect(cost(page)).toHaveText('~7.0%') // 7 runs x $1 at 1 point per dollar
   await expect(cost(page)).toHaveAttribute('title', /Estimated at ~7\.0% of a 5-hour window \(about 1\.0 points per dollar/)
   await expect(cost(page)).toHaveAttribute('title', /Only an estimate/)
@@ -74,7 +70,6 @@ test('the conversion is shared: a second task is estimated with what the first o
   await page.getByRole('button', { name: /Free text prompt/ }).click()
   await ask(page, 'second task [cost:2]')
   await expect(taskRow(page, 'Task 2').locator('.cost')).toHaveText('~2.0%')
-  await expect(taskRow(page, 'Task 2').locator('.cost')).not.toHaveClass(/calibrating/)
 })
 
 test('calibration survives a reload', async ({ page }) => {
