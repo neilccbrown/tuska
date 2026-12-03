@@ -182,6 +182,15 @@ export function applyAgentEvent(task: Task, ev: any) {
     case 'process_exit':
       // Anything still waiting for an answer can never be answered now.
       for (const m of task.messages) if (m.kind === 'approval' && m.state === 'pending') m.state = 'cancelled'
+      for (const m of task.messages) if (m.kind === 'note' && m.pending) { m.pending = false; m.text = 'The run ended before this was answered.' }
+      if (ev.interrupted && task.status !== 'done') {
+        // The user cut the run short on purpose: nothing failed, and the session is intact, so they can simply carry on.
+        for (const m of task.messages) if (m.kind === 'tool' && m.status === 'running') m.status = 'error'
+        task.messages.push({ kind: 'note', label: 'Interrupted', text: 'You interrupted the agent. Its work so far is kept: send another prompt to carry on.' })
+        task.status = 'awaiting-input'
+        task.reportedState = undefined
+        break
+      }
       // Exit without a `result` event means the run died abnormally.
       if (task.status === 'running') fail(task, ev.stderr?.trim() || `Agent exited unexpectedly (code ${ev.code})`)
       break

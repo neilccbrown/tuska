@@ -1,12 +1,13 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getCommitCi, getRepoStats } from './github'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
+import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
@@ -113,6 +114,12 @@ ipcMain.handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) =
 ipcMain.handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
 
 ipcMain.handle('agent:summarize', async (_e, req: unknown) => ({ summary: await summarizeCommand(validateSummarize(req)) }))
+
+ipcMain.handle('agent:progress', async (_e, req: unknown) => ({ answer: await askProgress(validateProgress(req)) }))
+ipcMain.handle('agent:interrupt', (_e, taskId: string) => {
+  if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
+  return runner.interrupt(String(taskId))
+})
 
 ipcMain.handle('issues:list', (_e, req: unknown) => listIssues(req))
 

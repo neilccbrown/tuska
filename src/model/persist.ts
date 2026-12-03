@@ -44,6 +44,8 @@ function repairTask(t: Task, orphanedApprovals: string[]): Task {
   for (const m of task.messages) {
     if (m.kind === 'approval' && m.state === 'pending') { m.state = 'cancelled'; orphanedApprovals.push(m.id) }
   }
+  // A progress check that was still waiting for its answer when the app closed will never get one.
+  for (const m of task.messages) if (m.kind === 'note' && m.pending) { m.pending = false; m.text = 'No answer: the app was closed first.' }
   // Early versions saved Claude's cumulative session cost as each prompt's cost. Convert to per-prompt.
   let prevTotal = 0
   for (const m of task.messages) {

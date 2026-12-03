@@ -163,6 +163,8 @@ export function sessionExists(sessionId: string, env: NodeJS.ProcessEnv = proces
 
 export class AgentRunner {
   private running = new Map<string, ChildProcess>()
+  /** Runs the user cut short with Interrupt, so their end is reported as deliberate rather than as a crash. */
+  private interrupted = new Set<string>()
   /** `broker` enables interactive approval of actions the agent isn't automatically allowed to take. */
   constructor(private emit: Emit, private broker?: ApprovalBroker, private opts: { portGuardPath?: string } = {}) {}
 
@@ -202,6 +204,7 @@ export class AgentRunner {
     child.on('error', (e) => {
       approval?.end()
       this.running.delete(taskId)
+      this.interrupted.delete(taskId)
       this.emit(taskId, { type: 'process_exit', code: -1, stderr: e.message })
     })
     child.on('close', async (code) => {
@@ -210,11 +213,21 @@ export class AgentRunner {
       // If the run changed what the remote has, say so: CI is probably about to start.
       const [before, after] = await Promise.all([refsBefore, remoteRefsSnapshot(req.cwd)])
       if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated' })
-      this.emit(taskId, { type: 'process_exit', code, stderr })
+      const deliberate = this.interrupted.delete(taskId)
+      this.emit(taskId, { type: 'process_exit', code, stderr, ...(deliberate ? { interrupted: true } : {}) })
     })
 
     // Prompt goes via stdin so it can never be mistaken for a CLI flag.
     child.stdin.end(req.prompt)
+  }
+
+  /** Stops the task's agent mid-run (the session stays on disk, so the next prompt continues it). False if nothing was running. */
+  interrupt(taskId: string): boolean {
+    const child = this.running.get(taskId)
+    if (!child) return false
+    this.interrupted.add(taskId)
+    child.kill()
+    return true
   }
 
   /** Ids of the tasks whose agent process is running now. */

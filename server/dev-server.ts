@@ -19,6 +19,8 @@
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
  *   POST /api/summarize { command, description?, output?, failed? } -> { summary } (asks a small tool-less Claude run what the command was for; only called when the user opens a call)
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
+ *   POST /api/progress { context, elapsedSeconds } -> { answer } (a small tool-less Claude run describes what the agent is doing; only called when the user presses Progress?)
+ *   POST /api/interrupt { taskId } -> { interrupted } (kills the task's running agent; the next prompt resumes its session)
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
  *
  * SECURITY: this can clone repos and run an agent, so it must not be reachable by other web pages.
@@ -30,9 +32,10 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
+import { askProgress, validateProgress } from '../electron/progress'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { requestRestart, updateSelf } from '../electron/dogfood'
@@ -166,6 +169,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/summarize') {
     return json(res, 200, { summary: await summarizeCommand(validateSummarize(JSON.parse(await readBody(req)))) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/progress') {
+    return json(res, 200, { answer: await askProgress(validateProgress(JSON.parse(await readBody(req)))) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/interrupt') {
+    const { taskId } = JSON.parse(await readBody(req))
+    if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
+    return json(res, 200, { interrupted: runner.interrupt(String(taskId)) })
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))

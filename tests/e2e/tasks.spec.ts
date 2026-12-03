@@ -93,12 +93,13 @@ test('a second prompt resumes the same session', async ({ page }) => {
   await expect(page.getByText('Session was resumed')).toBeVisible()
 })
 
-test('send is disabled while the agent works, and the task shows as running', async ({ page }) => {
+test('send is replaced by Progress?/Interrupt while the agent works, and the task shows as running', async ({ page }) => {
   await newTask(page)
   await ask(page, 'slow one', false)
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/running/)
   await prompt(page).fill('another')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Progress?' })).toBeVisible()
   await expect(page.getByText('You said: slow one')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
 })

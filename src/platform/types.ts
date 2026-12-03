@@ -138,6 +138,10 @@ export interface Platform {
   listIssues(req: IssueQuery): Promise<IssueList>
   /** A one-line, high-level account of what a shell command was for, from a small tool-less Claude run. Costs a model call, so only ask when the user wants to see it. */
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
+  /** A short plain-language status of what the agent is doing, from a small tool-less Claude run over a digest of the transcript. Doesn't disturb the running agent. */
+  askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
+  /** Stops the task's running agent (its session is kept). Resolves false if nothing was running. */
+  interruptAgent(taskId: string): Promise<boolean>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */

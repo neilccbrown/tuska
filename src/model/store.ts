@@ -6,6 +6,7 @@ import { decideFinish, loadFinishTiming } from './finish'
 import { instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
+import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
@@ -353,6 +354,24 @@ export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | '
   platform
     .respondApproval(item.id, mode === 'deny' ? { allow: false, message: 'The user declined this action.' } : { allow: true, remember: mode === 'task' })
     .catch(() => { item.state = 'cancelled' }) // the run had already ended
+}
+
+/** The "Progress?" button: asks a small side run what the agent is up to. The agent itself is not disturbed. */
+export function askProgress(task: Task) {
+  if (!isBusy(task) || task.messages.some((m) => m.kind === 'note' && m.pending)) return
+  task.messages.push({ kind: 'note', label: 'Progress', text: '', pending: true })
+  const note = task.messages[task.messages.length - 1] as Extract<Task['messages'][number], { kind: 'note' }>
+  const now = Date.now()
+  platform
+    .askProgress({ context: progressContext(task, now), elapsedSeconds: task.runStartedAt ? (now - task.runStartedAt) / 1000 : 0 })
+    .then((r) => { if (note.pending) note.text = r.answer }, (e) => { if (note.pending) note.text = `Could not check progress: ${String(e?.message ?? e)}` })
+    .finally(() => { note.pending = false })
+}
+
+/** The "Interrupt" button: stops the running agent. Its exit arrives as a `process_exit` event, which frees the task up again. */
+export function interruptTask(task: Task) {
+  if (!isBusy(task)) return
+  platform.interruptAgent(task.id).catch((e) => task.messages.push({ kind: 'error', text: `Could not interrupt: ${String(e?.message ?? e)}` }))
 }
 
 export function sendPrompt(task: Task) {

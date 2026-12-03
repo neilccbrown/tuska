@@ -272,3 +272,18 @@ describe('approval requests', () => {
     expect(task.messages[0]).toMatchObject({ state: 'allowed' })
   })
 })
+
+describe('an interrupted run', () => {
+  it('is not a failure: the task waits for the next prompt and its unfinished tool calls are closed', () => {
+    const t = makeTask()
+    t.status = 'running'
+    t.messages.push({ kind: 'tool', id: 'a', name: 'Bash', input: { command: 'sleep 99' }, status: 'running' })
+    t.messages.push({ kind: 'note', label: 'Progress', text: '', pending: true })
+    applyAgentEvent(t, { type: 'process_exit', code: null, stderr: '', interrupted: true })
+    expect(t.status).toBe('awaiting-input')
+    expect(t.messages.some((m) => m.kind === 'error')).toBe(false)
+    expect(t.messages.find((m) => m.kind === 'tool')).toMatchObject({ status: 'error' })
+    expect(t.messages.find((m) => m.kind === 'note' && m.label === 'Progress')).toMatchObject({ pending: false })
+    expect(t.messages[t.messages.length - 1]).toMatchObject({ kind: 'note', label: 'Interrupted' })
+  })
+})

@@ -12,6 +12,8 @@ interface ElectronAPI {
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
   listIssues(req: IssueQuery): Promise<IssueList>
+  askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
+  interruptAgent(taskId: string): Promise<boolean>
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
@@ -42,6 +44,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     getRepoStats: (req) => api.getRepoStats(req),
     getCommitCi: (req) => api.getCommitCi(req),
     listIssues: (req) => api.listIssues(req),
+    askProgress: (req) => api.askProgress(req),
+    interruptAgent: (taskId) => api.interruptAgent(taskId),
     summarizeCommand: (req) => api.summarizeCommand(req),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),

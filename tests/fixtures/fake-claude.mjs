@@ -17,6 +17,8 @@
  *                  loaded, whether its system prompt mentions the port)
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   "question"   - reports state needs-input (it is waiting for an answer)
+ *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
+ *                  and whether a tool was running; "progress-fail" in the log makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
@@ -66,6 +68,12 @@ process.stdin.on('data', (d) => (prompt += d))
 process.stdin.on('end', async () => {
   // The command summarizer runs as `claude -p --output-format text`: answer with a canned one-liner (or fail), no session.
   if (flag('--output-format') === 'text') {
+    if (prompt.includes('<activity_log>')) {
+      if (/progress-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
+      const request = /REQUEST: ([^\n]*)/.exec(prompt)?.[1] ?? 'unknown'
+      process.stdout.write(`The agent is ${/No tool call is running/.test(prompt) ? 'thinking' : 'running a tool'}. The request was: ${request}\n`)
+      return
+    }
     fs.appendFileSync(process.env.FAKE_CLAUDE_SUMMARY_LOG ?? path.join(os.tmpdir(), 'fake-claude-summaries.log'), prompt.length + '\n')
     if (/summarizer-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
     const cmd = /<command>\n([^\n]*)/.exec(prompt)?.[1] ?? ''

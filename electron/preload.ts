@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getRepoStats: (req: unknown) => ipcRenderer.invoke('repo:stats', req),
   getCommitCi: (req: unknown) => ipcRenderer.invoke('repo:commit-ci', req),
   summarizeCommand: (req: unknown) => ipcRenderer.invoke('agent:summarize', req),
+  askProgress: (req: unknown) => ipcRenderer.invoke('agent:progress', req),
+  interruptAgent: (taskId: string) => ipcRenderer.invoke('agent:interrupt', taskId),
   listIssues: (req: unknown) => ipcRenderer.invoke('issues:list', req),
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),

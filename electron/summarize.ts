@@ -39,25 +39,31 @@ export function summaryPrompt(r: SummarizeRequest): string {
   ].join('\n')
 }
 
-/** Asks a small, tool-less Claude run for a one-line, high-level account of a command. Never touches the checkout. */
-export function summarizeCommand(req: SummarizeRequest, timeoutMs = 60_000): Promise<string> {
+/** Runs a small, tool-less, session-less Claude call and returns its trimmed text. Never touches any checkout. */
+export function runClaudeText(prompt: string, model: string, what: string, timeoutMs = 60_000): Promise<string> {
   const bin = process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
-  const args = ['-p', '--output-format', 'text', '--model', MODEL(), '--tools', '', '--no-session-persistence']
+  const args = ['-p', '--output-format', 'text', '--model', model, '--tools', '', '--no-session-persistence']
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'] })
     let out = ''
     let err = ''
-    const timer = setTimeout(() => { child.kill(); reject(new Error('Timed out summarizing the command')) }, timeoutMs)
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`Timed out ${what}`)) }, timeoutMs)
     child.stdout.on('data', (c: Buffer) => { out += c.toString('utf8') })
     child.stderr.on('data', (c: Buffer) => { err = (err + c.toString('utf8')).slice(-1000) })
     child.stdin.on('error', () => {})
     child.on('error', (e) => { clearTimeout(timer); reject(e) })
     child.on('close', (code) => {
       clearTimeout(timer)
-      const text = out.trim().split('\n')[0]?.trim().replace(/^["']|["']$/g, '').replace(/\.$/, '')
-      if (code === 0 && text) resolve(text.slice(0, 200))
-      else reject(new Error(err.trim() || `Summarizer exited with code ${code}`))
+      if (code === 0 && out.trim()) resolve(out.trim())
+      else reject(new Error(err.trim() || `Claude exited with code ${code}`))
     })
-    child.stdin.end(summaryPrompt(req))
+    child.stdin.end(prompt)
   })
+}
+
+/** Asks a small, tool-less Claude run for a one-line, high-level account of a command. Never touches the checkout. */
+export async function summarizeCommand(req: SummarizeRequest, timeoutMs = 60_000): Promise<string> {
+  const text = (await runClaudeText(summaryPrompt(req), MODEL(), 'summarizing the command', timeoutMs)).split('\n')[0].trim().replace(/^["']|["']$/g, '').replace(/\.$/, '')
+  if (!text) throw new Error('Summarizer returned nothing')
+  return text.slice(0, 200)
 }

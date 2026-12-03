@@ -11,7 +11,7 @@ import TranscriptItem from './transcript/TranscriptItem.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; upload: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; progress: []; interrupt: []; upload: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -46,6 +46,7 @@ const transcript = ref<HTMLElement>()
 const box = ref<HTMLTextAreaElement>()
 
 const canUpload = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && hasUnsavedWork(props.task)
+const progressPending = computed(() => props.task.messages.some((m) => m.kind === 'note' && m.pending))
 const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
 // On a task with no type yet the first keystroke turns it into a free text task.
@@ -176,7 +177,11 @@ watch(() => props.task.id, async () => {
       <div class="actions">
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? 'Waiting to archive once CI passes' : 'Archive this task once CI has passed for the pushed commit'" @click="emit('done')">Done</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? 'Send the upload prompt (configurable in Settings)' : 'Nothing to upload: everything is committed and pushed'" @click="emit('upload')">Upload</button>
-        <button type="submit" :disabled="!canSend()">Send</button>
+        <template v-if="isBusy(task) && task.checkout?.state === 'ready'">
+          <button type="button" class="secondary" :disabled="progressPending" title="Ask what the agent is doing now and why it is taking a while, without disturbing it" @click="emit('progress')">Progress?</button>
+          <button type="button" class="danger" title="Stop the agent now. Its work so far is kept and your next prompt carries on from it" @click="emit('interrupt')">Interrupt</button>
+        </template>
+        <button v-else type="submit" :disabled="!canSend()">Send</button>
       </div>
     </form>
   </div>
@@ -226,4 +231,5 @@ textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: #fff; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
+button.danger { background: var(--c-error); }
 </style>

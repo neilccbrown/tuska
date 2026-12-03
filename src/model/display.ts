@@ -14,6 +14,7 @@ export const kindDisplay: Record<MessageKind, DisplayMode> = {
   user: 'shown',
   assistant: 'shown',
   error: 'shown',
+  note: 'shown',
   verification: 'shown',
   approval: 'shown',
   thinking: 'collapsed',

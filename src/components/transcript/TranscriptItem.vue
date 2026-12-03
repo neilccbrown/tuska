@@ -23,7 +23,7 @@ const firstLine = (s: string) => {
 }
 
 /** User/assistant/error text has no header when shown; every other kind always has one. */
-const isText = computed(() => ['user', 'assistant', 'error'].includes(props.item.kind))
+const isText = computed(() => ['user', 'assistant', 'error', 'note'].includes(props.item.kind))
 const hasHeader = computed(() => !isText.value || mode.value !== 'shown')
 
 const headline = computed(() => {
@@ -66,6 +66,7 @@ const isChip = computed(() => props.item.kind === 'tool' && !open.value)
     <div v-if="!isChip && (!hasHeader || open)" class="content">
       <div v-if="item.kind === 'user'" class="plain user-bubble">{{ item.text }}</div>
       <div v-else-if="item.kind === 'error'" class="plain error">{{ item.text }}</div>
+      <div v-else-if="item.kind === 'note'" class="note"><b>{{ item.label }}</b><span v-if="item.pending" class="dim"> — checking…</span><Markdown v-else :source="item.text" /></div>
       <Markdown v-else-if="item.kind === 'assistant'" :source="item.text" />
       <Markdown v-else-if="item.kind === 'thinking'" class="dim" :source="item.text" />
       <Markdown v-else-if="item.kind === 'verification'" class="pad" :source="item.text" />
@@ -95,6 +96,8 @@ const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 .user-bubble { background: var(--bg-selected); padding: 8px 12px; border-radius: 10px; }
 .plain { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .error { color: var(--c-error); }
+.note { border-left: 3px solid var(--c-running); padding: 2px 10px; color: var(--fg-dim); }
+.note :deep(p) { margin: 2px 0; }
 .dim { color: var(--fg-dim); }
 .pad { padding: 8px 10px; }
 .boxed.pending { border-color: var(--c-await); }
