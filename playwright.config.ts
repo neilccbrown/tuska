@@ -57,6 +57,7 @@ const env = {
   TUSKA_RESTART_FILE: DOGFOOD_RESTART_FILE,
   // Canaries for the environment allow-list (electron/env.ts): the first two must NOT reach the agent, the third is let through.
   TUSKA_CANARY_NPM_TOKEN: 'canary', TUSKA_CANARY_AWS_SECRET: 'canary', TUSKA_CANARY_PASSED: 'canary',
+  CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', // as if inherited from a Claude session: it forces `default` permission mode, so the app must drop it
   TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*,TUSKA_CANARY_PASSED', // the fake claude's own settings, and one canary
   CLAUDE_BIN: FAKE_CLAUDE, // the fake claude: no network, no cost, deterministic
   FAKE_CLAUDE_STATE: FAKE_ACCOUNT, // the fake's account-wide 5-hour meter (wiped with TMP each run)

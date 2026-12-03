@@ -50,12 +50,15 @@ describe('buildEnv', () => {
 })
 
 describe('agentEnv', () => {
-  it('asks Claude Code to scrub its credentials from the commands it runs, and adds the dev-server port', () => {
+  it('adds the dev-server port', () => {
     const e = agentEnv(5415, undefined, { PATH: '/bin', NPM_TOKEN: 'x' })
-    expect(e).toMatchObject({ PATH: '/bin', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', PORT: '5415', TUSKA_PORT: '5415' })
+    expect(e).toMatchObject({ PATH: '/bin', PORT: '5415', TUSKA_PORT: '5415' })
     expect(e).not.toHaveProperty('NPM_TOKEN')
   })
+  it('never sets CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, even if it was inherited: it makes Claude Code drop out of auto permission mode', () => {
+    expect(agentEnv(undefined, undefined, { PATH: '/bin', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', CLAUDE_CONFIG_DIR: '/c' })).toEqual({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/c' })
+  })
   it('has no port variables without a dev-server port', () => {
-    expect(agentEnv(undefined, undefined, { PATH: '/bin' })).toEqual({ PATH: '/bin', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' })
+    expect(agentEnv(undefined, undefined, { PATH: '/bin' })).toEqual({ PATH: '/bin' })
   })
 })

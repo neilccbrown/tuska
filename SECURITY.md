@@ -36,8 +36,9 @@ product, not a bug, but it means the following are in scope and worth reporting:
   configuration disables them. Only add repositories you trust.
 - A repository you add can contain anything; the app does not sandbox it.
 - The agent itself is signed in (`ANTHROPIC_*`, `AWS_*`, `GH_*`/`GITHUB_TOKEN` and similar are passed to it), so a
-  command it runs can use those credentials; Claude Code is asked to scrub its own provider credentials from the commands
-  it runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`). Dependency installs and dev servers do not get them.
+  command it runs can use those credentials. (Claude Code's `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` would hide them, but it also
+  forces Claude out of `auto` permission mode, so the app does not use it and removes it if it was inherited.) Dependency
+  installs and dev servers do not get these credentials.
 - The approval token is written to a private (0600) config file that Claude reads at startup and that is deleted when it
   first connects, so it is not in the environment or on the command line. A program running as the same user could still
   read it in that brief window, or read the agent's memory with debugger privileges; that is the same level of access as

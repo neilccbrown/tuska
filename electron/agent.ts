@@ -47,11 +47,13 @@ export { resolveBinary } from './bin'
 
 /**
  * What Claude Code (and so every command it runs) gets: the agent allow-list from env.ts, this task's dev-server port, and
- * CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, which makes Claude Code strip its own provider credentials from the commands it runs.
+ * the dev-server port. CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is always removed: when it is set, Claude Code forces its permission
+ * mode back to `default`, so `auto` stops working and every action asks (it can be inherited from a launching Claude session).
  */
 export function agentEnv(devPort: number | undefined, guardPath: string | undefined, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const base = buildEnv('agent', source)
-  return { ...base, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', ...(devPort ? devServerEnv(devPort, guardPath, base) : {}) }
+  delete base.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
+  return { ...base, ...(devPort ? devServerEnv(devPort, guardPath, base) : {}) }
 }
 
 function resolveClaude(): string {

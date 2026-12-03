@@ -16,7 +16,7 @@
  *   "which port" - also reports the dev-server environment it was started with (PORT, whether the port guard is
  *                  loaded, whether its system prompt mentions the port)
  *   "which env" - also reports which of a few canary environment variables it can see (secrets the app must not pass on,
- *                  a variable the user passed through, the approval token, Claude's own subprocess-scrub switch)
+ *                  a variable the user passed through, the approval token, and whether the inherited CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which breaks auto mode, was removed)
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
