@@ -66,3 +66,10 @@ Use the issue templates. For anything security-related, **do not open a public i
 ## License
 
 By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
+
+## Translations
+
+User-visible text lives in `src/i18n/`. `en.ts` is the source of truth; other languages (for example `fr.ts`) may be
+partial and fall back to English. In components use `t('some.key', { name })` instead of a literal string; to add a
+language, create `src/i18n/<code>.ts` and list it in `LOCALES` in `src/i18n/index.ts`. Only the Settings dialog is
+converted so far; prompts sent to the agent stay in English.

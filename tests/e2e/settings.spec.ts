@@ -190,3 +190,25 @@ test('cancelling a pending Done keeps the task, and sending another prompt turns
   await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
 })
+
+test('the Interface tab switches the language live, falls back to English for untranslated text, and remembers it', async ({ page }) => {
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('lang', 'en')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('combobox', { name: 'Language' }).selectOption('fr')
+
+  await expect(html).toHaveAttribute('lang', 'fr')
+  const frDialog = page.getByRole('dialog', { name: 'Paramètres' })
+  await expect(frDialog).toBeVisible()
+  await expect(frDialog.getByRole('radio', { name: 'Mode sombre' })).toBeVisible()
+  await frDialog.getByRole('tab', { name: 'Invites' }).click()
+  await expect(frDialog.getByText('Upload button prompt')).toBeVisible() // not yet translated: English fallback
+
+  await page.reload()
+  await expect(html).toHaveAttribute('lang', 'fr')
+  await expect(page.getByRole('button', { name: 'Paramètres' })).toBeVisible()
+  await page.getByRole('button', { name: 'Paramètres' }).click()
+  await frDialog.getByRole('combobox', { name: 'Langue' }).selectOption('en')
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+})
