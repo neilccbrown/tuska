@@ -82,11 +82,24 @@ export interface AppInfo {
   runtime: 'electron' | 'web'
   version: string
   details: string
+  /** True when started with `npm run dogfood`: the app can pull its own repository and restart itself. */
+  dogfood?: boolean
+}
+
+/** What a dogfood update did (the app restarts right after). */
+export interface DogfoodResult {
+  before: string
+  after: string
+  updated: boolean
+  installed: boolean
+  output: string
 }
 
 /** Everything the UI needs from the host environment. Add native features here. */
 export interface Platform {
   getAppInfo(): Promise<AppInfo>
+  /** Dogfood mode only: git pull the app's own repo, reinstall dependencies if needed, and restart. Rejects (without restarting) if the pull fails. */
+  dogfoodUpdate?(): Promise<DogfoodResult>
   /** Clones a repository into a fresh per-task checkout; resolves to its path. */
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   /**

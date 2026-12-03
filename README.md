@@ -65,9 +65,16 @@ cd tuska
 npm ci
 
 npm run dev            # in a browser: http://localhost:5173 (starts a local backend on 127.0.0.1:8787 too)
+npm run dogfood        # like `dev`, plus a "Dogfood" button that git-pulls Tuska's own checkout and restarts it
 npm run dev:electron   # in Electron, with hot reload
 npm start              # build, then run the production build in Electron
 ```
+
+**Dogfooding.** If you run Tuska from a checkout of its own repository, start it with `npm run dogfood`. The sidebar then
+has a **Dogfood** button: it runs `git pull --ff-only` (never merging or discarding anything; a diverged branch shows
+git's error and leaves the app running), reinstalls dependencies if `package.json` or the lockfile changed, and
+restarts the backend and Vite so the new code is picked up. A restart stops any agents that are mid-run, so you are asked
+first if there are any.
 
 Then in the app:
 

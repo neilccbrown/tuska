@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentRunner, cloneRepo, sessionExists, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { requestRestart, updateSelf } from '../../electron/dogfood'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
 import { loadState, saveState } from '../../electron/state'
@@ -283,5 +284,49 @@ describe('issue trackers', () => {
   it('caps the search text length', async () => {
     const r = await listIssues({ repoUrl: 'https://fake.example/a', search: 'x'.repeat(1000) }, [fake])
     expect(JSON.parse(r.project).search).toHaveLength(256)
+  })
+})
+
+describe('updateSelf (dogfood)', () => {
+  const commit = (repo: string, file: string, text: string) => { fs.writeFileSync(path.join(repo, file), text); git(repo, 'add -A'); git(repo, `commit -qm ${file}`) }
+  const clone = () => { const d = path.join(tmpDir('tuska-self-'), 'self'); git(origin, `clone -q ${origin} ${d}`); return d }
+
+  it('fast-forwards to the upstream and reports both commits', async () => {
+    const self = clone()
+    commit(origin, 'a.txt', 'a')
+    const r = await updateSelf(self)
+    expect(r.updated).toBe(true)
+    expect(r.installed).toBe(false) // no dependency files changed
+    expect(r.before).not.toBe(r.after)
+    expect(fs.readFileSync(path.join(self, 'a.txt'), 'utf8')).toBe('a')
+  })
+
+  it('reports no change when already current', async () => {
+    const r = await updateSelf(clone())
+    expect(r.updated).toBe(false)
+    expect(r.before).toBe(r.after)
+  })
+
+  it('refuses to merge a diverged history and leaves the local commit alone', async () => {
+    const self = clone()
+    commit(origin, 'up.txt', 'u')
+    commit(self, 'mine.txt', 'm')
+    const mine = git(self, 'rev-parse HEAD').toString().trim()
+    await expect(updateSelf(self)).rejects.toThrow(/git pull --ff-only failed/)
+    expect(git(self, 'rev-parse HEAD').toString().trim()).toBe(mine)
+  })
+
+  it('reinstalls dependencies only when package.json or the lockfile changed', async () => {
+    const self = clone()
+    commit(origin, 'package.json', JSON.stringify({ name: 'x', version: '1.0.0', private: true }))
+    commit(origin, 'package-lock.json', JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'x', version: '1.0.0' } } }))
+    expect((await updateSelf(self)).installed).toBe(true)
+  })
+
+  it('asks for a restart by touching the file, and refuses without a supervisor', () => {
+    const file = path.join(tmpDir(), 'restart')
+    requestRestart(file)
+    expect(fs.existsSync(file)).toBe(true)
+    expect(() => requestRestart(undefined)).toThrow(/npm run dogfood/)
   })
 })

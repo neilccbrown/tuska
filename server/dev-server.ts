@@ -6,6 +6,7 @@
  *   GET  /api/info    -> { version, details }
  *   GET  /api/state   -> saved state JSON text, or 204 if none
  *   PUT  /api/state   -> saves the request body
+ *   POST /api/dogfood/update -> DogfoodResult (dogfood mode only: git pull --ff-only on the app's own repo, npm ci if dependencies changed, then asks scripts/dev.mjs to restart everything)
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
@@ -31,6 +32,7 @@ import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, 
 import { getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
+import { requestRestart, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
 
@@ -39,6 +41,9 @@ const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
 const DATA_DIR = process.env.TUSKA_DATA ?? path.join(os.homedir(), '.tuska-dev')
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
+/** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
+const DOGFOOD = process.env.TUSKA_DOGFOOD === '1'
+const SELF_DIR = process.env.TUSKA_DOGFOOD_REPO ?? fileURLToPath(new URL('..', import.meta.url))
 const MAX_BODY = 64 * 1024 * 1024
 
 const hosts = new Set(['localhost', '127.0.0.1'].flatMap((h) => [PORT, WEB_PORT].map((p) => `${h}:${p}`)))
@@ -90,7 +95,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return
   }
   if (req.method === 'GET' && url.pathname === '/api/info') {
-    return json(res, 200, { version: '0.1.0', details: `dev server, data in ${DATA_DIR}` })
+    return json(res, 200, { version: '0.1.0', details: `dev server, data in ${DATA_DIR}`, dogfood: DOGFOOD })
   }
   if (req.method === 'GET' && url.pathname === '/api/state') {
     const text = loadState(STATE_FILE)
@@ -99,6 +104,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'PUT' && url.pathname === '/api/state') {
     saveState(STATE_FILE, await readBody(req))
     return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/dogfood/update') {
+    if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
+    const result = await updateSelf(SELF_DIR)
+    requestRestart(process.env.TUSKA_RESTART_FILE) // after the pull: a failed pull leaves the running app alone
+    return json(res, 200, result)
   }
   if (req.method === 'POST' && url.pathname === '/api/clone') {
     const { taskId, gitUrl } = JSON.parse(await readBody(req))

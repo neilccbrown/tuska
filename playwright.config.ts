@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { BROKEN_REPO, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
+import { BROKEN_REPO, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
 
 // Build a clean fixture repo and data dir once, in the main process (workers re-load this file).
 if (!process.env.PW_TEST_WORKER_INDEX) {
@@ -31,6 +31,11 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
     if (breakLock) write('package.json', JSON.stringify({ name, version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep', 'not-in-lock': 'file:./local-dep' }, devDependencies: { vite: 'file:./fake-vite' }, scripts: { 'serve:app': 'vite --port 8081' } }, null, 2))
     sh('git add -A'); sh('git commit -qm init')
   }
+  // The "app's own repository" for the dogfood tests: a clone with an upstream to pull from.
+  fs.mkdirSync(DOGFOOD_ORIGIN, { recursive: true })
+  const inOrigin = (cmd: string, cwd = DOGFOOD_ORIGIN) => execSync(cmd, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+  inOrigin('git init -q'); fs.writeFileSync(`${DOGFOOD_ORIGIN}/README.md`, 'v1\n'); inOrigin('git add -A'); inOrigin('git commit -qm v1')
+  execSync(`git clone -q "${DOGFOOD_ORIGIN}" "${DOGFOOD_REPO}"`, { stdio: 'pipe' })
   nodeProject(WEB_REPO, 'webapp')
   nodeProject(WEB2_REPO, 'webapp-two')
   nodeProject(BROKEN_REPO, 'broken-install', {}, true)
@@ -46,6 +51,9 @@ const env = {
   TUSKA_WEB_PORT: String(WEB_PORT),
   TUSKA_SERVER_PORT: String(SERVER_PORT),
   TUSKA_DATA: DATA_DIR,
+  TUSKA_DOGFOOD: '1', // dogfood mode, pointed at fixtures so a test can never touch this checkout or restart anything
+  TUSKA_DOGFOOD_REPO: DOGFOOD_REPO,
+  TUSKA_RESTART_FILE: DOGFOOD_RESTART_FILE,
   CLAUDE_BIN: FAKE_CLAUDE, // the fake claude: no network, no cost, deterministic
   FAKE_CLAUDE_STATE: FAKE_ACCOUNT, // the fake's account-wide 5-hour meter (wiped with TMP each run)
   FAKE_CLAUDE_RESETS_IN_MIN: '150', // so the window is 2.5h old: an even 16%/h at the fake's 40%

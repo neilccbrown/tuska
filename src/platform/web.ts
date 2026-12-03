@@ -62,10 +62,14 @@ function ensureEvents() {
 export const webPlatform: Platform = {
   async getAppInfo() {
     if (await backend) {
-      const i = await api<{ version: string; details: string }>('GET', '/api/info')
-      return { runtime: 'web', version: i.version, details: i.details }
+      const i = await api<{ version: string; details: string; dogfood?: boolean }>('GET', '/api/info')
+      return { runtime: 'web', version: i.version, details: i.details, dogfood: i.dogfood }
     }
     return { runtime: 'web', version: '0.1.0', details: navigator.userAgent }
+  },
+  async dogfoodUpdate() {
+    await needBackend()
+    return api('POST', '/api/dogfood/update')
   },
   async cloneRepo(taskId, gitUrl) {
     await needBackend()

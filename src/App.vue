@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
@@ -9,6 +9,7 @@ import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import TaskTypePicker from './components/TaskTypePicker.vue'
 import UsageMeter from './components/UsageMeter.vue'
+import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
@@ -26,6 +27,14 @@ const projectDialog = ref<'new' | string | null>(null)
 const settingsOpen = ref(false)
 const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
+onMounted(initDogfood)
+
+function onDogfood() {
+  const busy = busyAgentCount()
+  if (busy && !window.confirm(`${busy === 1 ? 'An agent is' : `${busy} agents are`} still working, and restarting will stop ${busy === 1 ? 'it' : 'them'}. You can resume ${busy === 1 ? 'its' : 'their'} session afterwards, but the current turn will be lost. Update and restart anyway?`)) return
+  void dogfoodUpdate()
+}
+
 function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string) {
   if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand)
   else addProject(gitUrl, upstreamUrl, devCommand)
@@ -39,6 +48,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <div class="toolbar">
         <button @click="projectDialog = 'new'">+ New project</button>
+        <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
+        <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       </div>
       <UsageMeter />
       <div class="side-list">
@@ -116,6 +127,9 @@ html, body, #app { height: 100%; margin: 0; }
 body { font: 13px system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
 .toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
+.toolbar .dogfood { margin-left: 6px; }
+.dogfood-note { margin: 6px 0 0; font-size: 12px; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
+.dogfood-note.error { color: var(--c-error); }
 .toolbar button:hover { border-color: var(--c-running); }
 .side { display: flex; flex-direction: column; height: 100%; }
 .side-list { flex: 1; min-height: 0; overflow: auto; }

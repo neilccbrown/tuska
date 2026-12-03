@@ -1,0 +1,37 @@
+import { ref } from 'vue'
+import { platform } from '../platform'
+import { projects } from './store'
+import { isBusy } from './taskState'
+
+/** Dogfood mode: the app runs from its own checkout and can update and restart itself (see electron/dogfood.ts). */
+export const dogfoodEnabled = ref(false)
+export const dogfoodState = ref<{ phase: 'idle' | 'working' | 'restarting' | 'error'; message?: string }>({ phase: 'idle' })
+
+export async function initDogfood() {
+  dogfoodEnabled.value = !!(await platform.getAppInfo().catch(() => undefined))?.dogfood && !!platform.dogfoodUpdate
+}
+
+/**
+ * Agent processes a restart would kill: working, or paused on an approval. A task still cloning or setting up is
+ * 'running' too but has no agent yet, so it doesn't count. (Their sessions can be resumed afterwards.)
+ */
+export const busyAgentCount = () => projects.value.reduce((n, p) => n + p.tasks.filter((t) => !t.archived && t.checkout?.state === 'ready' && isBusy(t)).length, 0)
+
+const short = (sha: string) => sha.slice(0, 7)
+
+export async function dogfoodUpdate() {
+  if (dogfoodState.value.phase === 'working' || dogfoodState.value.phase === 'restarting') return
+  dogfoodState.value = { phase: 'working', message: 'Pulling the latest version…' }
+  try {
+    const r = await platform.dogfoodUpdate!()
+    const what = r.updated ? `Updated ${short(r.before)} → ${short(r.after)}${r.installed ? ' (reinstalled dependencies)' : ''}` : `Already up to date at ${short(r.after)}`
+    dogfoodState.value = { phase: 'restarting', message: `${what}. Restarting…` }
+    // The page comes back by itself: the event stream reconnects, and Vite reloads the page if the interface changed.
+    const off = platform.onAgentsSync?.(() => {
+      off?.()
+      dogfoodState.value = { phase: 'idle', message: `${what}. Restarted.` }
+    })
+  } catch (e) {
+    dogfoodState.value = { phase: 'error', message: e instanceof Error ? e.message : String(e) }
+  }
+}
