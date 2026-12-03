@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   removeCheckout: (cwd: string) => ipcRenderer.invoke('repo:remove', cwd),
   getRepoStats: (req: unknown) => ipcRenderer.invoke('repo:stats', req),
   getCommitCi: (req: unknown) => ipcRenderer.invoke('repo:commit-ci', req),
+  summarizeCommand: (req: unknown) => ipcRenderer.invoke('agent:summarize', req),
   listIssues: (req: unknown) => ipcRenderer.invoke('issues:list', req),
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),

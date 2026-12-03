@@ -136,6 +136,8 @@ export interface Platform {
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
+  /** A one-line, high-level account of what a shell command was for, from a small tool-less Claude run. Costs a model call, so only ask when the user wants to see it. */
+  summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */

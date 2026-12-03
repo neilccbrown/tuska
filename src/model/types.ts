@@ -27,6 +27,8 @@ export type ChatMessage =
       output?: string
       /** Unified-diff lines, for edits. */
       patch?: string[]
+      /** A high-level one-liner of what a Bash call was for, written on demand the first time the user opens it. */
+      summary?: string
       /** Set when issued by a sub-agent rather than the main agent. */
       parentId?: string
     }

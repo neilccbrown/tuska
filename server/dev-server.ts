@@ -17,6 +17,7 @@
  *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
  *   POST /api/devserver/stop { taskId } -> 204
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
+ *   POST /api/summarize { command, description?, output?, failed? } -> { summary } (asks a small tool-less Claude run what the command was for; only called when the user opens a call)
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
  *
@@ -32,6 +33,7 @@ import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { AgentRunner, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
+import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { requestRestart, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
@@ -161,6 +163,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/commit-ci') {
     const { ciUrl, sha } = JSON.parse(await readBody(req))
     return json(res, 200, await getCommitCi(ciUrl, sha))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/summarize') {
+    return json(res, 200, { summary: await summarizeCommand(validateSummarize(JSON.parse(await readBody(req)))) })
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))

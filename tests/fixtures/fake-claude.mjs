@@ -17,6 +17,7 @@
  *                  loaded, whether its system prompt mentions the port)
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   "question"   - reports state needs-input (it is waiting for an answer)
+ *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
  */
@@ -63,6 +64,14 @@ let prompt = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (d) => (prompt += d))
 process.stdin.on('end', async () => {
+  // The command summarizer runs as `claude -p --output-format text`: answer with a canned one-liner (or fail), no session.
+  if (flag('--output-format') === 'text') {
+    fs.appendFileSync(process.env.FAKE_CLAUDE_SUMMARY_LOG ?? path.join(os.tmpdir(), 'fake-claude-summaries.log'), prompt.length + '\n')
+    if (/summarizer-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
+    const cmd = /<command>\n([^\n]*)/.exec(prompt)?.[1] ?? ''
+    process.stdout.write(`Checking what ${cmd.split(' ')[0]} reports\n`)
+    return
+  }
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
   const cwd = process.cwd()
   const costTag = /\[cost:([\d.]+)\]/.exec(prompt)
@@ -91,7 +100,7 @@ process.stdin.on('end', async () => {
 
   const toolUse = (id, name, input) => out({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] }, parent_tool_use_id: null })
   const toolResult = (id, content, extra = {}) => out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...extra }] }, parent_tool_use_id: null })
-  toolUse('tool_1', 'Bash', { command: 'ls', description: 'List the files in the working directory' })
+  toolUse('tool_1', 'Bash', { command: 'ls' })
   toolResult('tool_1', fs.readdirSync(cwd).filter((f) => f !== '.git').join('\n'))
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')

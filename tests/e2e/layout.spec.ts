@@ -20,7 +20,7 @@ test('opened tool boxes keep their height when the transcript overflows the pane
   await firstBash.locator('.chip').click()
   const opened = page.locator('.item.tool.wide').first()
   await expect(opened).toContainText('$ ls')
-  await expect(opened.locator('.summary')).toHaveText('List the files in the working directory')
+  await expect(opened.locator('.summary')).toHaveText('Checking what ls reports')
   expect((await opened.boundingBox())!.height).toBeGreaterThan(40)
   await expect(opened.locator('pre')).toBeVisible()
   expect((await opened.locator('pre').boundingBox())!.height).toBeGreaterThan(20)
