@@ -19,8 +19,12 @@ test('after a prompt the meter shows the account’s 5-hour usage, its reset cou
   await ask(page, 'first prompt')
   const five = meter(page).locator('.five')
   await expect(five.locator('.pct')).toHaveText('40%') // the fake account starts at 40%
-  await expect(five.locator('.bar')).toHaveAttribute('aria-valuenow', '40')
-  await expect(five).toContainText('resets in 2h')                  // window set to reset in 150 minutes
+  await expect(five.locator('.bars')).toHaveAttribute('aria-valuenow', '40')
+  await expect(five.locator('.bars')).toHaveAttribute('title', /resets in 2h/) // window set to reset in 150 minutes
+  await expect(five).not.toContainText('resets in')                 // the countdown lives in the tooltip only
+  await expect(five.locator('.track')).toHaveCount(2)               // usage bar above the time bar
+  await expect(five.locator('.time .fill')).toHaveCSS('width', /.+/)
+  await expect(five.locator('.bars')).toHaveClass(/\bok\b/)          // 40% used after 50% of the time: under pace
   await expect(five.locator('.rate')).toHaveText('· 16%/h')          // 40% over the 2.5h elapsed
   await expect(five.locator('.rate.fast')).toHaveCount(0)            // 16%/h is slower than an even 20%/h pace
 })
@@ -29,7 +33,12 @@ test('shows the 7-day window as well', async ({ page }) => {
   await ask(page, 'weekly')
   const week = meter(page).locator('.week')
   await expect(week.locator('.pct')).toHaveText('32%')
-  await expect(week).toContainText('resets')
+  await expect(week.locator('.bars')).toHaveAttribute('aria-valuenow', '32')
+  await expect(week.locator('.bars')).toHaveAttribute('title', /^resets \w{3}/) // absolute end, e.g. "resets Sun, 18:00"
+  await expect(week).not.toContainText('resets')
+  await expect(week.locator('.track')).toHaveCount(2)
+  await expect(week.locator('.bars')).toHaveClass(/\bok\b/) // 32% used after ~57% of the week: under pace
+  await expect(week.locator('.rate')).toHaveText(/· \d+%\/d/)
 })
 
 test('the meter keeps its last reading across a reload', async ({ page }) => {

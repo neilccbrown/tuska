@@ -25,6 +25,10 @@ export interface UsageState {
   sevenDay?: UsageWindow
   /** The 5-hour reading at the end of the previous run: the baseline for measuring the next run. */
   lastRunEnd?: UsageWindow
+  /** Recent 5-hour readings (oldest first, at most an hour and a bit old), used to measure the recent pace. */
+  history?: UsageWindow[]
+  /** Recent 7-day readings (oldest first, about a day and a bit), thinned to one per few minutes. */
+  weekHistory?: UsageWindow[]
   /** Totals behind the dollars-to-points conversion. */
   calibration: { costUsd: number; points: number }
 }
@@ -51,9 +55,29 @@ export function readingFromEvent(ev: any, now: number): Reading | undefined {
   return fiveHour || sevenDay ? { fiveHour, sevenDay } : undefined
 }
 
+/** How far back the recent pace looks. */
+export const RATE_WINDOW_MS = 3_600_000
+/** How far back the weekly pace looks. */
+export const WEEK_RATE_WINDOW_MS = 24 * 3_600_000
+const WEEK_HISTORY_MS = WEEK_RATE_WINDOW_MS + 2 * 3_600_000
+const WEEK_THIN_MS = 5 * 60_000
+export const SEVEN_DAYS_S = 7 * 86400
+const HISTORY_MS = RATE_WINDOW_MS + 15 * 60_000
+
 export function recordReading(state: UsageState, r: Reading) {
-  if (r.fiveHour) state.fiveHour = r.fiveHour
-  if (r.sevenDay) state.sevenDay = r.sevenDay
+  if (r.fiveHour) {
+    state.fiveHour = r.fiveHour
+    const at = r.fiveHour.at
+    state.history = [...(state.history ?? []), r.fiveHour].filter((h) => at - h.at <= HISTORY_MS)
+  }
+  if (r.sevenDay) {
+    state.sevenDay = r.sevenDay
+    const at = r.sevenDay.at
+    const kept = (state.weekHistory ?? []).filter((h) => at - h.at <= WEEK_HISTORY_MS)
+    // Several events arrive per prompt: keep one reading per few minutes so a day of use stays small.
+    if (kept.length && at - kept[kept.length - 1].at < WEEK_THIN_MS) kept.pop()
+    state.weekHistory = [...kept, r.sevenDay]
+  }
 }
 
 export interface RunSummary {
@@ -103,14 +127,33 @@ export function formatPoints(points: number): string {
 export const windowExpired = (w: UsageWindow | undefined, nowMs: number) => !!w && nowMs / 1000 >= w.resetsAt
 
 /**
- * How fast the 5-hour window is being used, in percentage points per hour since the window began. An even pace is 20.
- * Undefined very early in a window, where it would be mostly noise.
+ * How fast the 5-hour window is being used, in percentage points per hour: over the last hour at most (using the
+ * oldest reading of this window within that hour), or since the window began if there is nothing suitable. An even
+ * pace is 20. Undefined very early in a window, where it would be mostly noise.
  */
-export function burnRate(w: UsageWindow | undefined): number | undefined {
-  if (!w) return undefined
-  const elapsedHours = (w.at / 1000 - (w.resetsAt - FIVE_HOURS_S)) / 3600
-  return elapsedHours >= 0.25 && w.utilization > 0 ? (w.utilization * 100) / elapsedHours : undefined
+export function burnRate(w: UsageWindow | undefined, history: UsageWindow[] = []): number | undefined {
+  return paceRate(w, history, FIVE_HOURS_S, RATE_WINDOW_MS, 10 * 60_000, 3_600_000, 0.25)
 }
+
+/** The same for the 7-day window, in percentage points per day over the last day at most. An even pace is about 14.3. */
+export function dayRate(w: UsageWindow | undefined, history: UsageWindow[] = []): number | undefined {
+  return paceRate(w, history, SEVEN_DAYS_S, WEEK_RATE_WINDOW_MS, 30 * 60_000, 86_400_000, 0.25)
+}
+
+function paceRate(w: UsageWindow | undefined, history: UsageWindow[], windowS: number, lookbackMs: number, minGapMs: number, unitMs: number, minElapsedUnits: number): number | undefined {
+  if (!w) return undefined
+  const base = history.find((h) => h.resetsAt === w.resetsAt && w.at - h.at <= lookbackMs && w.at - h.at >= minGapMs && h.utilization <= w.utilization)
+  if (base) {
+    const rate = ((w.utilization - base.utilization) * 100) / ((w.at - base.at) / unitMs)
+    return rate > 0 ? rate : undefined
+  }
+  const elapsedUnits = (w.at - (w.resetsAt - windowS) * 1000) / unitMs
+  return elapsedUnits >= minElapsedUnits && w.utilization > 0 ? (w.utilization * 100) / elapsedUnits : undefined
+}
+
+/** How far through its 5 hours the window is at `nowMs`, 0..1. */
+export const windowProgress = (w: UsageWindow, nowMs: number, windowS = FIVE_HOURS_S) =>
+  Math.min(1, Math.max(0, (nowMs / 1000 - (w.resetsAt - windowS)) / windowS))
 
 /** "2h 47m", "12m", "<1m". */
 export function formatDuration(ms: number): string {

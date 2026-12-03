@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  burnRate, emptyUsage, estimatePoints, finishRun, FIVE_HOURS_S, formatDuration, formatPoints, MAX_PAIR_GAP_MS,
+  burnRate, dayRate, emptyUsage, estimatePoints, finishRun, FIVE_HOURS_S, formatDuration, formatPoints, MAX_PAIR_GAP_MS,
   pointsPerDollar, readingFromEvent, recordReading, windowExpired, type UsageWindow,
 } from '../../src/model/usage'
 
@@ -93,6 +93,12 @@ describe('burn rate', () => {
     expect(burnRate(w(0.5, (start + 2.5 * 3600) * 1000))).toBeCloseTo(20) // 50% after 2.5h = an even pace
     expect(burnRate(w(0.62, (start + 2.2 * 3600) * 1000))).toBeCloseTo(28.18, 1)
   })
+  it('is measured over the last hour when there are readings from it', () => {
+    const now = (start + 3 * 3600) * 1000
+    const hist = [w(0.2, now - 2 * 3600_000), w(0.3, now - 1800_000), w(0.4, now)]
+    expect(burnRate(hist[2], hist)).toBeCloseTo(20) // 10 points in half an hour; the 2h-old reading is ignored
+    expect(burnRate(hist[2], [hist[2]])).toBeCloseTo(13.33, 1) // no history: since the window began
+  })
   it('is withheld early in a window, or with nothing used', () => {
     expect(burnRate(w(0.05, (start + 600) * 1000))).toBeUndefined() // 10 minutes in
     expect(burnRate(w(0, (start + 3 * 3600) * 1000))).toBeUndefined()
@@ -111,5 +117,26 @@ describe('formatting', () => {
     expect(windowExpired(w(0.5, 0), RESET * 1000 - 1)).toBe(false)
     expect(windowExpired(w(0.5, 0), RESET * 1000)).toBe(true)
     expect(windowExpired(undefined, 0)).toBe(false)
+  })
+})
+
+describe('weekly pace and history', () => {
+  const WEEK_RESET = RESET + 3 * 86400
+  const start = WEEK_RESET - 7 * 86400
+  const ww = (u: number, at: number): UsageWindow => ({ utilization: u, resetsAt: WEEK_RESET, at })
+  it('is points per day over the last day when there are readings from it', () => {
+    const now = (start + 4 * 86400) * 1000
+    const hist = [ww(0.2, now - 3 * 86400_000), ww(0.3, now - 12 * 3600_000), ww(0.36, now)]
+    expect(dayRate(hist[2], hist)).toBeCloseTo(12) // 6 points in half a day
+    expect(dayRate(hist[2], [hist[2]])).toBeCloseTo(9) // no history: 36% over 4 days
+  })
+  it('thins the stored history to one reading per few minutes and drops old ones', () => {
+    const s = emptyUsage(); const t0 = start * 1000
+    for (let i = 0; i < 10; i++) recordReading(s, { sevenDay: ww(0.1 + i / 100, t0 + i * 60_000) })
+    expect(s.weekHistory!.length).toBe(1) // a burst of readings collapses to the latest
+    recordReading(s, { sevenDay: ww(0.3, t0 + 20 * 60_000) })
+    expect(s.weekHistory!.length).toBe(2)
+    recordReading(s, { sevenDay: ww(0.5, t0 + 2 * 86400_000) })
+    expect(s.weekHistory!.length).toBe(1)
   })
 })

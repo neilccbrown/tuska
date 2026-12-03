@@ -84,6 +84,8 @@ function repairUsage(u: UsageState | undefined): UsageState {
   if (ok(u.fiveHour)) out.fiveHour = u.fiveHour
   if (ok(u.sevenDay)) out.sevenDay = u.sevenDay
   if (ok(u.lastRunEnd)) out.lastRunEnd = u.lastRunEnd
+  if (Array.isArray(u.history)) { const h = u.history.filter(ok); if (h.length) out.history = h }
+  if (Array.isArray(u.weekHistory)) { const h = u.weekHistory.filter(ok); if (h.length) out.weekHistory = h }
   const c = u.calibration
   if (c && Number.isFinite(c.costUsd) && Number.isFinite(c.points) && c.costUsd >= 0 && c.points >= 0) out.calibration = { costUsd: c.costUsd, points: c.points }
   return out
