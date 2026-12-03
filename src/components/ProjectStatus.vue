@@ -40,7 +40,7 @@ const title = computed(() => {
 </template>
 
 <style scoped>
-.status { padding: 0 10px 4px 30px; font-size: 13.2px; color: var(--fg-dim); display: flex; gap: 5px; flex-wrap: wrap; }
+.status { padding: 0 10px 4px 30px; font-size: 0.846rem; color: var(--fg-dim); display: flex; gap: 5px; flex-wrap: wrap; }
 .stale { opacity: .7; }
 .ci-link { color: inherit; text-decoration: none; }
 .ci-link:hover { text-decoration: underline; }

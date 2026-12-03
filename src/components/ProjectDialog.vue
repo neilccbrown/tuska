@@ -80,13 +80,13 @@ function submit() {
 dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 500px; max-width: 90vw; }
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
 form { padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }
-h2 { margin: 0 0 4px; font-size: 18px; }
+h2 { margin: 0 0 4px; font-size: 1.154rem; }
 label { display: flex; flex-direction: column; gap: 6px; color: var(--fg); }
-.opt, .help { color: var(--fg-dim); font-size: 14.4px; }
+.opt, .help { color: var(--fg-dim); font-size: 0.923rem; }
 p.help { margin: 0; }
 input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 input:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
-.error { margin: 0; min-height: 1.2em; color: var(--c-error); font-size: 14.4px; }
+.error { margin: 0; min-height: 1.2em; color: var(--c-error); font-size: 0.923rem; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 button.primary { background: var(--c-running); border-color: var(--c-running); color: #fff; }

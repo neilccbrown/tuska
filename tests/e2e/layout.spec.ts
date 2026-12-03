@@ -52,6 +52,11 @@ test('Enter sends and Shift+Enter inserts a newline', async ({ page }) => {
 })
 
 // The base font was 13px; it is now 20% larger.
-test('the base font size is 15.6px', async ({ page }) => {
-  expect(await page.evaluate(() => getComputedStyle(document.body).fontSize)).toBe('15.6px')
+test('the base font size is set once on the root and everything scales from it', async ({ page }) => {
+  const size = (sel: string) => page.evaluate((s) => parseFloat(getComputedStyle(document.querySelector(s)!).fontSize), sel)
+  expect(await size('html')).toBe(15.6)
+  expect(await size('body')).toBe(15.6)
+  const before = await size('.toolbar button')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '31.2px' })
+  expect(await size('.toolbar button')).toBeCloseTo(before * 2, 1) // sizes follow the root
 })

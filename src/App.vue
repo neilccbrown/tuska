@@ -124,12 +124,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   --bg-hover: #161b22; --bg-selected: #1f3a5f;
   --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-error: #f85149; --c-done: #3fb950;
 }
+html { font-size: 15.6px; } /* the one place the base font size is set; every other size is in rem */
 html, body, #app { height: 100%; margin: 0; }
-body { font: 15.6px system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
+body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
 .toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 .toolbar .dogfood { margin-left: 6px; }
-.dogfood-note { margin: 6px 0 0; font-size: 14.4px; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
+.dogfood-note { margin: 6px 0 0; font-size: 0.923rem; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
 .dogfood-note.error { color: var(--c-error); }
 .toolbar button:hover { border-color: var(--c-running); }
 .side { display: flex; flex-direction: column; height: 100%; }

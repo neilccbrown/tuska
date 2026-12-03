@@ -86,9 +86,9 @@ const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 .item { flex: none; }
 /* An opened tool call takes its own line even inside the wrapping row of chips. */
 .item.wide { width: 100%; min-width: 0; }
-.chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border: 1px solid var(--border); border-radius: 999px; font: 14.4px ui-monospace, monospace; color: var(--fg-dim); cursor: pointer; }
+.chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border: 1px solid var(--border); border-radius: 999px; font: 0.923rem ui-monospace, monospace; color: var(--fg-dim); cursor: pointer; }
 .chip:hover, .chip:focus-visible { background: var(--bg-hover); color: var(--fg); border-color: var(--c-running); }
-.play { font-size: 9.6px; color: var(--c-running); }
+.play { font-size: 0.615rem; color: var(--c-running); }
 .chip.running .play { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .2; } }
 .item.user { align-self: flex-end; max-width: 80%; }
@@ -99,7 +99,7 @@ const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 .pad { padding: 8px 10px; }
 .boxed.pending { border-color: var(--c-await); }
 .boxed { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px; cursor: pointer; font-size: 14.4px; color: var(--fg-dim); }
+.head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 8px; cursor: pointer; font-size: 0.923rem; color: var(--fg-dim); }
 .boxed .head:hover { background: var(--bg-hover); }
 .item:not(.boxed) .head { padding: 0; }
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; }
@@ -107,6 +107,6 @@ const isChip = computed(() => props.item.kind === 'tool' && !open.value)
 .chev { display: inline-block; width: 10px; transition: transform .12s; }
 .chev.closed { transform: rotate(-90deg); }
 .boxed .content { border-top: 1px solid var(--border); }
-.denials { margin: 0; padding: 6px 10px 6px 26px; font-size: 14.4px; }
+.denials { margin: 0; padding: 6px 10px 6px 26px; font-size: 0.923rem; }
 .content { min-width: 0; }
 </style>

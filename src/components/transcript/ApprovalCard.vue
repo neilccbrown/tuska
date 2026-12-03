@@ -38,7 +38,7 @@ p { margin: 0; }
 .ask { font-weight: 600; }
 .dim { color: var(--fg-dim); font-weight: 400; }
 .desc { color: var(--fg-dim); }
-.cmd { margin: 0; padding: 8px 10px; font: 14.4px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; }
+.cmd { margin: 0; padding: 8px 10px; font: 0.923rem ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; }
 .cmd span { color: var(--c-running); }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }

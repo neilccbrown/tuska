@@ -34,7 +34,7 @@ const html = computed(() => md.render(props.source))
 .md :deep(li > p) { margin: 0.2em 0; }
 .md :deep(code) { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg-hover); padding: 0.1em 0.35em; border-radius: 4px; }
 .md :deep(pre) { background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; overflow-x: auto; }
-.md :deep(pre code) { background: none; padding: 0; font-size: 14.4px; }
+.md :deep(pre code) { background: none; padding: 0; font-size: 0.923rem; }
 .md :deep(blockquote) { border-left: 3px solid var(--border); padding-left: 10px; color: var(--fg-dim); }
 .md :deep(a) { color: var(--c-running); }
 .md :deep(hr) { border: 0; border-top: 1px solid var(--border); }

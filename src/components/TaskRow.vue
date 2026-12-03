@@ -37,6 +37,6 @@ const unsaved = computed(() => {
 .task.selected { background: var(--bg-selected); }
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.unsaved { flex: none; font-size: 12px; color: var(--c-await); }
-.cost { flex: none; font-size: 13.2px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.unsaved { flex: none; font-size: 0.769rem; color: var(--c-await); }
+.cost { flex: none; font-size: 0.846rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 </style>

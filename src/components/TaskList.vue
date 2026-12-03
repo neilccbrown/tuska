@@ -86,12 +86,12 @@ ul { list-style: none; margin: 0; padding: 0; }
 button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; cursor: pointer; }
 .project-row { display: flex; align-items: center; }
 .project-row:hover { background: var(--bg-hover); }
-.project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 14.4px; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
-.add-task { width: 22px; height: 22px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 19.2px; color: var(--fg-dim); opacity: 0; }
+.project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
+.add-task { width: 22px; height: 22px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: var(--fg-dim); opacity: 0; }
 .project-row:hover .add-task, .add-task:focus-visible { opacity: 1; }
 .add-task:hover { background: var(--border); color: var(--fg); }
 .chevron { display: inline-block; width: 10px; transition: transform .12s; }
 .chevron.closed { transform: rotate(-90deg); }
-.archived-head { padding: 4px 10px 4px 30px; font-size: 14.4px; color: var(--fg-dim); }
+.archived-head { padding: 4px 10px 4px 30px; font-size: 0.923rem; color: var(--fg-dim); }
 .archived-head:hover { background: var(--bg-hover); }
 </style>
