@@ -129,6 +129,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 }
 html { font-size: 15.6px; } /* the one place the base font size is set; every other size is in rem */
 html, body, #app { height: 100%; margin: 0; }
+.tooltip { position: fixed; z-index: 10000; max-width: 360px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-size: 1rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity 0.1s; }
+.tooltip.visible { opacity: 1; }
 body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
 .toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
