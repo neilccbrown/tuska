@@ -101,9 +101,9 @@ const bashKind = computed(() => {
 .chip.kind-search { --kind: var(--c-await); }
 .chip.kind-write { --kind: var(--c-error); }
 .chip.kind-run { --kind: var(--c-done); }
-.chip[class*='kind-'] { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); }
+.chip[class*='kind-'] { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); background: color-mix(in srgb, var(--kind) 12%, transparent); }
 .chip[class*='kind-'] .play { color: var(--kind); }
-.chip[class*='kind-']:hover, .chip[class*='kind-']:focus-visible { border-color: var(--kind); }
+.chip[class*='kind-']:hover, .chip[class*='kind-']:focus-visible { border-color: var(--kind); background: color-mix(in srgb, var(--kind) 22%, transparent); }
 .play { font-size: 0.615rem; color: var(--c-running); }
 .chip.running .play { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .2; } }
