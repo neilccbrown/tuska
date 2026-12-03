@@ -31,4 +31,5 @@ test('the summary is kept, so it survives a reload', async ({ page, request }) =
 test('a Bash chip is colour-coded by what the command does', async ({ page }) => {
   await expect(chip(page)).toHaveAttribute('data-kind', 'search') // the fake agent runs `ls`
   await expect(chip(page)).toHaveClass(/kind-search/)
+  await expect(chip(page)).toHaveAttribute('title', 'search') // hovering names the kind, not the command
 })

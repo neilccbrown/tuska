@@ -61,7 +61,7 @@ const bashKind = computed(() => {
 
 <template>
   <div class="item" :class="[item.kind, { pending: item.kind === 'approval' && item.state === 'pending', boxed: !isText && !isChip, wide: item.kind === 'tool' && open }]">
-    <button v-if="isChip && item.kind === 'tool'" class="chip" :class="[{ running: item.status === 'running' }, bashKind && `kind-${bashKind}`]" :data-kind="bashKind" :title="headline" @click="open = true">
+    <button v-if="isChip && item.kind === 'tool'" class="chip" :class="[{ running: item.status === 'running' }, bashKind && `kind-${bashKind}`]" :data-kind="bashKind" :title="bashKind || headline" @click="open = true">
       <span class="play">▶</span>{{ item.name }}
     </button>
 
