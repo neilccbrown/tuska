@@ -179,6 +179,18 @@ export async function refreshRepoState(task: Task) {
   } catch { /* checkout gone or no backend */ }
 }
 
+/** After the user saves a file in the task's file view: updates the +/- counts, and the description if nothing else has happened. */
+export function noteManualEdit(task: Task, path: string) {
+  void refreshRepoState(task)
+  if (task.description && !task.manualEdit) return
+  const name = path.split('/').pop() || path
+  const done = task.manualEdit ? (task.description ?? '').replace(/^Manually edited /, '').split(', ') : []
+  if (!done.includes(name)) done.push(name)
+  task.description = `Manually edited ${done.join(', ')}`
+  task.title ||= `Edited ${name}`
+  task.manualEdit = true
+}
+
 /** Re-measures a project's checkouts after its target branch changes (called once the user stops typing). */
 const targetTimers = new Map<string, ReturnType<typeof setTimeout>>()
 export function gitTargetChanged(project: Project) {
@@ -619,7 +631,8 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.finishFailedSha = undefined
   task.finishCiFailed = undefined // a stale CI failure would keep the red cross over the running icon
   // Until the agent supplies a proper title/description, derive them from the first prompt.
-  if (!task.description) {
+  if (!task.description || task.manualEdit) {
+    task.manualEdit = undefined
     task.title = provisionalTitle(text)
     task.description = text.length > 400 ? text.slice(0, 400).trimEnd() + '…' : text
   }

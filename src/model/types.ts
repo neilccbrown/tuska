@@ -120,6 +120,8 @@ export interface Task {
   customTitle?: string
   /** What the task is trying to achieve; shown at the top of the task's pane. */
   description?: string
+  /** True while `description` only records the user's own edits in the file view (no agent prompt yet). */
+  manualEdit?: boolean
   /** Actions the user allowed for the rest of this task (keys from approval requests). */
   allowedActions?: string[]
   /** Estimate for the current/latest reply; reset on each prompt. Not shown in the UI (yet). */

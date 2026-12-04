@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import fs from 'node:fs'
-import { addProject, API, freshApp, taskRow } from './helpers'
+import { addProject, API, chooseFreeText, freshApp, taskRow } from './helpers'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
@@ -177,6 +177,29 @@ test('Files… on a task opens its working copy, writable straight away, and Ctr
   await page.keyboard.press('ControlOrMeta+s')
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   expect(fs.readFileSync(`${dir}/brand-new.txt`, 'utf8')).toBe('made by the agent\nmore')
+})
+
+test('saving a file edit updates the task row’s +/- count and describes the task as manually edited', async ({ page, request }) => {
+  await addProject(page)
+  await page.getByRole('button', { name: 'New task' }).click()
+  await checkoutPath(request)
+  await chooseFreeText(page) // a task shows its description once it has a type
+  await taskRow(page, 'Task 1').click({ button: 'right' })
+  await page.getByRole('menu').getByText('Files…').click()
+  await tree(page).getByRole('treeitem', { name: 'README.md' }).click()
+  await expect(editorText(page)).toHaveAttribute('contenteditable', 'true')
+  await expect(taskRow(page, 'Task 1').getByTestId('task-diffstat')).toHaveCount(0)
+
+  await editorText(page).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('\nextra line')
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+  await expect(taskRow(page, 'Task 1').getByTestId('task-diffstat')).toContainText('+')
+
+  // Back to the chat: the description records the manual edit.
+  await page.getByRole('button', { name: 'Close file view' }).click()
+  await expect(page.locator('p.desc')).toHaveText('Manually edited README.md')
 })
 
 test('a content search result line opens the file at that line', async ({ page }) => {

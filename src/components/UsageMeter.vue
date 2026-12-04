@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
 import { usage } from '../model/store'
-import { burnRate, dayRate, formatDuration, SEVEN_DAYS_S, windowExpired, windowProgress, type UsageWindow } from '../model/usage'
+import { burnRate, dayRate, formatDuration, paceLevel, SEVEN_DAYS_S, windowExpired, windowProgress, type UsageWindow } from '../model/usage'
 
 // A clock that ticks, so the countdown stays current without any new readings.
 const now = ref(Date.now())
@@ -19,9 +19,9 @@ const pct = (u: number) => Math.round(u * 100)
 const resetIn = computed(() => (five.value && !fiveExpired.value ? formatDuration(five.value.resetsAt * 1000 - now.value) : undefined))
 const rate = computed(() => (fiveExpired.value ? undefined : burnRate(five.value, usage.value.history)))
 /** An even pace uses 20% of the 5-hour window each hour. */
-const fast = computed(() => (rate.value ?? 0) > 20)
+const fast = computed(() => paceLevel(rate.value) !== undefined)
 /** Well past an even pace (over 25% faster): shown red rather than yellow. */
-const veryFast = computed(() => (rate.value ?? 0) > 25)
+const veryFast = computed(() => paceLevel(rate.value) === 'very-fast')
 /** Share of the 5 hours that has passed, in whole percent. */
 const elapsed = computed(() => (five.value ? Math.round(windowProgress(five.value, now.value) * 100) : 0))
 /** Usage against time: under the time bar is fine, about level is borderline, ahead of it is burning too fast. */

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch
 import { t } from '../i18n'
 import { setLeaveSaver, unsavedFile } from '../model/fileEditing'
 import { ancestors, likelyBinary, matchFileNames, treeRows } from '../model/fileTree'
+import { noteManualEdit } from '../model/store'
 import { taskLabel } from '../model/taskLabel'
 import type { Project, Task } from '../model/types'
 import { platform, type ContentSearchResult, type FileRead } from '../platform'
@@ -196,7 +197,7 @@ async function save(force = false): Promise<boolean> {
   saveError.value = ''
   try {
     const r = await platform.writeCheckoutFile({ cwd: cwd.value, path: openPath.value, text: editor.value.getText(), baseVersion: version.value, force })
-    if (r.ok) { version.value = r.version; dirty.value = false; saved.value = true; conflict.value = false }
+    if (r.ok) { version.value = r.version; dirty.value = false; saved.value = true; conflict.value = false; if (props.task) noteManualEdit(props.task, openPath.value) }
     else conflict.value = true
     return r.ok
   } catch (e: any) {

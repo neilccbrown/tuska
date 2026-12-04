@@ -4,6 +4,9 @@
   `tests/e2e/` in the same change (extend `tests/fixtures/fake-claude.mjs` if it needs new canned behaviour), plus unit
   tests where useful. Bug fixes get a regression test. If a feature truly can't be covered end to end, say why in the
   commit message.
+- **Test all new or changed behaviour, edge cases included, unless the change is trivial.** Cover the awkward inputs
+  and states too (empty, repeated, already-set, failure paths), not just the happy path. Only skip tests for changes
+  with no behaviour worth asserting (typos, copy tweaks, pure renames).
 - **Releases are made by tagging, never by editing `package.json`'s version.** Versions are `YYYY.MMDD.N` (MMDD
   unpadded, N counts releases that day). When asked to "make a release candidate", make sure the work is committed and
   pushed to `main`, then run `node scripts/release.mjs rc` (add `--dry-run` to preview). When asked to "release this

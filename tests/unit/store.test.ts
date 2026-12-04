@@ -254,6 +254,40 @@ describe('sending a prompt', () => {
   })
 })
 
+describe('manually editing a file in the task', () => {
+  const setup = async (over = {}) => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1', { status: 'idle', ...over })] }]
+    return { S, t: S.projects.value[0].tasks[0] }
+  }
+  it('recalculates the +/- counts after a save', async () => {
+    const { S, t } = await setup()
+    repoState = { uncommitted: 1, unpushed: 0, stashes: 0, added: 3, removed: 1 } as typeof repoState
+    S.noteManualEdit(t, 'src/a.ts')
+    await vi.waitFor(() => expect(S.repoStates.value.t1).toMatchObject({ added: 3, removed: 1 }))
+  })
+  it('describes a task that only has manual edits, naming each file once', async () => {
+    const { S, t } = await setup()
+    S.noteManualEdit(t, 'src/a.ts')
+    expect(t.description).toBe('Manually edited a.ts')
+    S.noteManualEdit(t, 'docs/b.md')
+    S.noteManualEdit(t, 'src/a.ts')
+    expect(t.description).toBe('Manually edited a.ts, b.md')
+  })
+  it('leaves a description the agent or a prompt already set', async () => {
+    const { S, t } = await setup({ description: 'Stop the redirect.' })
+    S.noteManualEdit(t, 'src/a.ts')
+    expect(t.description).toBe('Stop the redirect.')
+  })
+  it('lets the first prompt replace the manual-edit description', async () => {
+    const { S, t } = await setup()
+    S.noteManualEdit(t, 'src/a.ts')
+    t.draft = 'Fix the login redirect'
+    S.sendPrompt(t)
+    expect(t).toMatchObject({ description: 'Fix the login redirect', manualEdit: undefined })
+  })
+})
+
 describe('approving agent actions', () => {
   const pending = (id: string, key = 'Bash\n{"command":"make deploy"}') => ({ kind: 'approval' as const, id, toolName: 'Bash', input: { command: 'make deploy' }, key, state: 'pending' as const })
   async function withTask(over = {}) {

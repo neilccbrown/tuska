@@ -162,3 +162,9 @@ export function formatDuration(ms: number): string {
   const h = Math.floor(mins / 60)
   return h ? `${h}h ${String(mins % 60).padStart(2, '0')}m` : `${mins}m`
 }
+
+/** How the 5-hour pace figure is flagged: over an even pace (20%/h) is "fast" (yellow), over 25%/h "very-fast" (red). */
+export function paceLevel(rate: number | undefined): 'fast' | 'very-fast' | undefined {
+  const r = rate ?? 0
+  return r > 25 ? 'very-fast' : r > 20 ? 'fast' : undefined
+}

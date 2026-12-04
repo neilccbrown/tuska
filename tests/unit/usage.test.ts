@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   burnRate, dayRate, emptyUsage, estimatePoints, finishRun, FIVE_HOURS_S, formatDuration, formatPoints, MAX_PAIR_GAP_MS,
-  pointsPerDollar, readingFromEvent, recordReading, windowExpired, type UsageWindow,
+  paceLevel, pointsPerDollar, readingFromEvent, recordReading, windowExpired, type UsageWindow,
 } from '../../src/model/usage'
 
 const RESET = 1_800_000_000 // epoch seconds
@@ -138,5 +138,21 @@ describe('weekly pace and history', () => {
     expect(s.weekHistory!.length).toBe(2)
     recordReading(s, { sevenDay: ww(0.5, t0 + 2 * 86400_000) })
     expect(s.weekHistory!.length).toBe(1)
+  })
+})
+
+describe('paceLevel', () => {
+  it('flags nothing at or below an even pace of 20%/h, or with no rate', () => {
+    expect(paceLevel(undefined)).toBeUndefined()
+    expect(paceLevel(0)).toBeUndefined()
+    expect(paceLevel(20)).toBeUndefined()
+  })
+  it('is "fast" above 20%/h up to and including 25%/h', () => {
+    expect(paceLevel(20.1)).toBe('fast')
+    expect(paceLevel(25)).toBe('fast')
+  })
+  it('is "very-fast" (red) above 25%/h', () => {
+    expect(paceLevel(25.1)).toBe('very-fast')
+    expect(paceLevel(100)).toBe('very-fast')
   })
 })
