@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readCommandDescriptions, readDescription } from '../../electron/commands'
-import { commandsFromInit, matchCommands } from '../../src/model/slashCommands'
+import { FALLBACK_COMMANDS, commandsFromInit, matchCommands } from '../../src/model/slashCommands'
 
 describe('commandsFromInit', () => {
   const init = {
@@ -22,6 +22,14 @@ describe('commandsFromInit', () => {
   it('tolerates events without a list', () => {
     expect(commandsFromInit({})).toEqual([])
     expect(commandsFromInit(undefined)).toEqual([])
+  })
+})
+
+describe('before Claude has reported a list', () => {
+  it('offers the headless built-ins, so "/" works on a task that has not run yet', () => {
+    const names = matchCommands(FALLBACK_COMMANDS, '/').map((c) => c.name)
+    expect(names).toContain('model')
+    expect(names).not.toContain('clear')
   })
 })
 

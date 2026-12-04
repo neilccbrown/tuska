@@ -5,9 +5,15 @@ test('"/" completes commands Claude reported, hiding ones that do not work headl
   await freshApp(page, request)
   await addProject(page)
   await newTask(page)
-  await ask(page, 'hello') // the first run reports the list of commands
 
+  // Before anything has run there is no list from Claude yet, but the built-ins are already offered.
   const list = page.getByTestId('slash-completions')
+  await prompt(page).fill('/')
+  await expect(list.getByText('/model')).toBeVisible()
+  await expect(list.getByText('/my-skill')).toHaveCount(0)
+  await prompt(page).fill('')
+
+  await ask(page, 'hello') // the first run reports the list of commands
   await prompt(page).fill('/')
   await expect(list).toBeVisible()
   await expect(list.getByText('/model')).toBeVisible()

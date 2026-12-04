@@ -50,7 +50,7 @@ export function commandsFromInit(ev: any): SlashCommand[] {
 }
 
 /** The commands to complete for a prompt box: nothing unless the whole draft is a "/word" with no space yet. Prefix matches first. */
-export function matchCommands(commands: SlashCommand[], draft: string, limit = 8): SlashCommand[] {
+export function matchCommands(commands: SlashCommand[], draft: string, limit = 50): SlashCommand[] {
   const m = /^\/(\S*)$/.exec(draft)
   if (!m) return []
   const q = m[1].toLowerCase()
@@ -59,12 +59,16 @@ export function matchCommands(commands: SlashCommand[], draft: string, limit = 8
   return [...starts, ...rest].slice(0, limit)
 }
 
+/** What to offer before Claude has reported its own list (a new install, or a task that has not run yet): the built-ins that work headlessly. */
+export const FALLBACK_COMMANDS: SlashCommand[] = Object.entries(BUILTIN_DESCRIPTIONS).map(([name, description]) => ({ name, description }))
+
 const KEY = 'tuska.slashCommands'
 function load(): SlashCommand[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string') : []
-  } catch { return [] }
+    const saved = Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string') : []
+    return saved.length ? saved : FALLBACK_COMMANDS
+  } catch { return FALLBACK_COMMANDS }
 }
 
 /** The commands Claude last reported. Kept across restarts so even a task that has not run yet can complete them. */
