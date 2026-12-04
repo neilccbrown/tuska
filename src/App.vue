@@ -11,7 +11,7 @@ import TaskList from './components/TaskList.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { t } from './i18n'
 import { confirmLeave } from './model/fileEditing'
-import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodUpdate, initDogfood } from './model/dogfood'
+import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { taskLabel } from './model/taskLabel'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
@@ -94,6 +94,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="settingsOpen = true">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0a1 1 0 0 1 1 1v.6a5.5 5.5 0 0 1 1.4.6l.4-.4a1 1 0 0 1 1.4 0l.8.8a1 1 0 0 1 0 1.4l-.4.4c.3.4.5.9.6 1.4h.6a1 1 0 0 1 1 1v1.2a1 1 0 0 1-1 1h-.6a5.5 5.5 0 0 1-.6 1.4l.4.4a1 1 0 0 1 0 1.4l-.8.8a1 1 0 0 1-1.4 0l-.4-.4a5.5 5.5 0 0 1-1.4.6v.6a1 1 0 0 1-1 1H6.8a1 1 0 0 1-1-1v-.6a5.5 5.5 0 0 1-1.4-.6l-.4.4a1 1 0 0 1-1.4 0l-.8-.8a1 1 0 0 1 0-1.4l.4-.4a5.5 5.5 0 0 1-.6-1.4H1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.6c.1-.5.3-1 .6-1.4l-.4-.4a1 1 0 0 1 0-1.4l.8-.8a1 1 0 0 1 1.4 0l.4.4c.4-.3.9-.5 1.4-.6V1a1 1 0 0 1 1-1zm-.6 5.2a2.4 2.4 0 1 0 1.2 0z" fill-rule="evenodd" transform="translate(.4 0)"/></svg>
         </button>
+        <span v-if="dogfoodEnabled && dogfoodStatus" class="dogfood-status" :title="`Last updated ${new Date(dogfoodStatus.updatedAt).toLocaleString()}`">Updated {{ new Date(dogfoodStatus.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) }}<template v-if="dogfoodStatus.behind"> ({{ dogfoodStatus.behind }} behind)</template></span>
         <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
       </div>
       </div>
@@ -187,6 +188,8 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .side { display: flex; flex-direction: column; height: 100%; }
 .side-list { flex: 1; min-height: 0; overflow: auto; }
 .side-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-top: 1px solid var(--border); }
+.side-foot .dogfood-status { margin-left: auto; font-size: 0.846rem; color: var(--fg-dim); white-space: nowrap; }
+.side-foot .dogfood-status + .dogfood { margin-left: 8px; }
 .side-foot .dogfood { margin-left: auto; font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 .side-foot .dogfood:hover:not(:disabled) { border-color: var(--c-running); }
 .cog { display: inline-flex; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-dim); cursor: pointer; }

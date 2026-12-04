@@ -85,6 +85,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/dogfood/update')
   },
+  async dogfoodStatus() {
+    await needBackend()
+    return api('GET', '/api/dogfood/status')
+  },
   async cloneRepo(taskId, gitUrl) {
     await needBackend()
     return (await api<{ path: string }>('POST', '/api/clone', JSON.stringify({ taskId, gitUrl }))).path

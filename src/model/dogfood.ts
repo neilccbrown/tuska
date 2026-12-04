@@ -7,6 +7,13 @@ import { isBusy } from './taskState'
 export const dogfoodEnabled = ref(false)
 export const dogfoodState = ref<{ phase: 'idle' | 'working' | 'restarting' | 'error'; message?: string }>({ phase: 'idle' })
 
+/** When the checkout was last updated and how many commits it is behind upstream (null until known). */
+export const dogfoodStatus = ref<{ updatedAt: string; behind: number | null } | null>(null)
+
+export async function refreshDogfoodStatus() {
+  try { dogfoodStatus.value = (await platform.dogfoodStatus?.()) ?? null } catch { /* keep the last known status */ }
+}
+
 export async function initDogfood() {
   // After a restart the page can reload while the server is still coming back up, so a failed lookup is retried
   // rather than treated as "not dogfood mode" (which would hide the button for good).
@@ -14,6 +21,7 @@ export async function initDogfood() {
     try {
       const info = await platform.getAppInfo()
       dogfoodEnabled.value = !!info?.dogfood && !!platform.dogfoodUpdate
+      if (dogfoodEnabled.value) { void refreshDogfoodStatus(); setInterval(refreshDogfoodStatus, 5 * 60_000) }
       return
     } catch {
       await new Promise((r) => setTimeout(r, 1000))
@@ -40,6 +48,7 @@ export async function dogfoodUpdate() {
     const off = platform.onAgentsSync?.(() => {
       off?.()
       dogfoodState.value = { phase: 'idle', message: `${what}. Restarted.` }
+      void refreshDogfoodStatus()
     })
   } catch (e) {
     dogfoodState.value = { phase: 'error', message: e instanceof Error ? e.message : String(e) }

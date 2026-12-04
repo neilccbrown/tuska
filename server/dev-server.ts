@@ -6,6 +6,7 @@
  *   GET  /api/info    -> { version, details }
  *   GET  /api/state   -> saved state JSON text, or 204 if none
  *   PUT  /api/state   -> saves the request body
+ *   GET  /api/dogfood/status -> { updatedAt, behind } (dogfood mode only: HEAD commit time, and commits behind upstream after a git fetch)
  *   POST /api/dogfood/update -> DogfoodResult (dogfood mode only: git pull --ff-only on the app's own repo, npm ci if dependencies changed, then asks scripts/dev.mjs to restart everything)
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/project-search { gitUrl, query, matchCase } -> { matches: { path, line, text }[], truncated } (literal text search of the file contents in the project's planet)
@@ -51,7 +52,7 @@ import { askProgress, validateProgress } from '../electron/progress'
 import { explainChanges, validateExplain } from '../electron/explain'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
-import { requestRestart, updateSelf } from '../electron/dogfood'
+import { requestRestart, selfStatus, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
 
@@ -123,6 +124,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'PUT' && url.pathname === '/api/state') {
     saveState(STATE_FILE, await readBody(req))
     return void res.writeHead(204).end()
+  }
+  if (req.method === 'GET' && url.pathname === '/api/dogfood/status') {
+    if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
+    return json(res, 200, await selfStatus(SELF_DIR))
   }
   if (req.method === 'POST' && url.pathname === '/api/dogfood/update') {
     if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })

@@ -45,6 +45,21 @@ export async function updateSelf(repoDir: string): Promise<DogfoodResult> {
   return { before, after, updated, installed, output }
 }
 
+export interface DogfoodStatus {
+  /** When the checked-out commit was made (ISO 8601). */
+  updatedAt: string
+  /** Commits the upstream has that this checkout doesn't, or null if there is no upstream to compare with. */
+  behind: number | null
+}
+
+/** Fetches the upstream (best effort, so an offline machine still gets a last-known answer) and reports how far behind we are. */
+export async function selfStatus(repoDir: string): Promise<DogfoodStatus> {
+  await run(repoDir, 'git', ['fetch', '--quiet']).catch(() => undefined)
+  const updatedAt = (await run(repoDir, 'git', ['log', '-1', '--format=%cI', 'HEAD'])).trim()
+  const behind = await run(repoDir, 'git', ['rev-list', '--count', 'HEAD..@{upstream}']).then((n) => Number(n), () => null)
+  return { updatedAt, behind }
+}
+
 /** Asks the supervisor (scripts/dev.mjs) to restart everything. Throws if this server isn't running under one. */
 export function requestRestart(restartFile: string | undefined) {
   if (!restartFile) throw new Error('Not running under a supervisor: start it with `npm run dogfood` to enable restarts.')

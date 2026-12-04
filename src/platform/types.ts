@@ -110,6 +110,12 @@ export interface AppInfo {
   dogfood?: boolean
 }
 
+/** Where a dogfood checkout stands: when it was last updated and how far behind its upstream it is. */
+export interface DogfoodStatus {
+  updatedAt: string
+  behind: number | null
+}
+
 /** What a dogfood update did (the app restarts right after). */
 export interface DogfoodResult {
   before: string
@@ -139,6 +145,8 @@ export interface Platform {
   getAppInfo(): Promise<AppInfo>
   /** Dogfood mode only: git pull the app's own repo, reinstall dependencies if needed, and restart. Rejects (without restarting) if the pull fails. */
   dogfoodUpdate?(): Promise<DogfoodResult>
+  /** Dogfood mode only: time of the checked-out commit and commits behind upstream. */
+  dogfoodStatus?(): Promise<DogfoodStatus>
   /** Clones a repository into a fresh per-task checkout; resolves to its path. */
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   /**
