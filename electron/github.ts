@@ -216,6 +216,73 @@ export function classifyCommitRuns(runs: any[], branchRuns: any[] = [], movedOn:
   return { state: 'passed', runs: runs.length }
 }
 
+/** What the default branch's head says about a set of commits whose own CI failed. */
+export interface DefaultBranchCi {
+  /** CI's verdict on the default branch's head. */
+  ci: CommitCi
+  /** The asked-about commits that the head includes (so a green head vouches for them). */
+  contained: string[]
+  /** False if this was answered through the (heavily rate-limited) anonymous API rather than the user's `gh` login. */
+  authenticated?: boolean
+}
+
+/**
+ * One look at the default branch for many commits at once: its head's CI, and (only when that has passed, since otherwise
+ * it vouches for nothing) which of `shas` it includes. A failed commit that a later green main contains was fixed or flaky.
+ */
+export async function getDefaultBranchCi(ciUrl: string | undefined, shas: unknown): Promise<DefaultBranchCi | undefined> {
+  if (!Array.isArray(shas) || shas.length > 200 || shas.some((s) => typeof s !== 'string' || !/^[0-9a-f]{7,64}$/i.test(s))) throw new Error('Invalid commit')
+  const repo = parseGitHubRepo(ciUrl)
+  if (!repo || !shas.length) return undefined
+  const via = { gh: false }
+  const info = await ghGet(`repos/${repo.owner}/${repo.repo}`, {}, via)
+  if (typeof info?.default_branch !== 'string') throw new Error('Unexpected response from GitHub')
+  const head = await ghGet(`repos/${repo.owner}/${repo.repo}/commits/${encodeURIComponent(info.default_branch)}`, {}, via)
+  if (typeof head?.sha !== 'string') throw new Error('Unexpected response from GitHub')
+  const ci = await getCommitCi(ciUrl, head.sha)
+  if (ci.state !== 'passed') return { ci, contained: [], authenticated: via.gh }
+  const contained: string[] = []
+  for (const sha of new Set(shas as string[])) {
+    // 'ahead' / 'identical': the head has everything `sha` has. 'diverged' or 'behind' (or an unknown commit): it does not.
+    const cmp = await ghGet(`repos/${repo.owner}/${repo.repo}/compare/${sha}...${head.sha}`, { per_page: '1' }, via).catch(() => undefined)
+    if (cmp?.status === 'ahead' || cmp?.status === 'identical') contained.push(sha)
+  }
+  return { ci, contained, authenticated: via.gh }
+}
+
+const RUNS_PAGE = 100
+
+/**
+ * CI's verdict on several commits of one repo with a single listing of its recent workflow runs, however many commits
+ * are asked about. A commit is answered from that listing only when the listing certainly holds all of its runs and none
+ * of them failed; otherwise (no runs seen, runs possibly cut off, or a failure that may be superseded) it gets the full
+ * per-commit lookup, so a missing run is never mistaken for "no CI".
+ */
+export async function getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>> {
+  if (!Array.isArray(shas) || shas.length > 200 || shas.some((s) => typeof s !== 'string' || !/^[0-9a-f]{7,64}$/i.test(s))) throw new Error('Invalid commit')
+  const unique = [...new Set(shas as string[])]
+  const out: Record<string, CommitCi> = {}
+  const repo = parseGitHubRepo(ciUrl)
+  if (!repo) { for (const sha of unique) out[sha] = { state: 'none', runs: 0 }; return out }
+  const via = { gh: false }
+  const body = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { per_page: String(RUNS_PAGE) }, via)
+  if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
+  const runs: any[] = body.workflow_runs
+  const oldest = Math.min(...runs.map((r) => Date.parse(r.created_at)).filter(Number.isFinite))
+  const cutOff = runs.length >= RUNS_PAGE
+  for (const sha of unique) {
+    const mine = runs.filter((r) => typeof r.head_sha === 'string' && r.head_sha.toLowerCase().startsWith(sha.toLowerCase()))
+    // A commit's runs are created together; if the listing is full, any run as old as its oldest entry may have siblings beyond it.
+    const complete = mine.length > 0 && (!cutOff || mine.every((r) => Date.parse(r.created_at) > oldest))
+    if (complete) {
+      const ci = classifyCommitRuns(mine)
+      if (ci.state !== 'failed') { out[sha] = { ...ci, authenticated: via.gh }; continue }
+    }
+    out[sha] = await getCommitCi(ciUrl, sha)
+  }
+  return out
+}
+
 /** The workflow runs for one commit in `ciUrl`'s repo. A repo that is not on GitHub has no CI we can see ('none'). */
 export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi> {
   if (typeof sha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(sha)) throw new Error('Invalid commit')

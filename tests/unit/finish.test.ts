@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyCommitRuns, getCommitCi } from '../../electron/github'
+import { classifyCommitRuns, getCommitCi, getCommitsCi } from '../../electron/github'
 import { decideFinish, DEFAULT_FINISH_TIMING } from '../../src/model/finish'
 
 const run = (status: string, conclusion: string | null = null, name = 'ci') => ({ status, conclusion, name })
@@ -54,6 +54,15 @@ describe('getCommitCi', () => {
   })
   it('reports no CI for a repository that is not on GitHub, without asking anyone', async () => {
     expect(await getCommitCi('file:///tmp/some/repo', 'abcdef1234567')).toEqual({ state: 'none', runs: 0 })
+  })
+})
+
+describe('getCommitsCi', () => {
+  it('rejects anything that is not a list of commit ids', async () => {
+    for (const bad of [undefined, 'abcdef1234567', ['main'], ['abcdef1234567', 5]]) await expect(getCommitsCi('https://github.com/a/b.git', bad)).rejects.toThrow('Invalid commit')
+  })
+  it('reports no CI for each commit of a repository that is not on GitHub, without asking anyone', async () => {
+    expect(await getCommitsCi('file:///tmp/some/repo', ['abcdef1234567', 'abcdef1234567', '1234567abcdef'])).toEqual({ abcdef1234567: { state: 'none', runs: 0 }, '1234567abcdef': { state: 'none', runs: 0 } })
   })
 })
 

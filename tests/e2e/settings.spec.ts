@@ -122,9 +122,10 @@ test('Upload is only enabled while there is uncommitted or unpushed work', async
 /** Mocks the CI lookup for a pushed commit; the test chooses what it reports. */
 async function mockCi(page: Page, reply: { state: string; runs?: number; failedName?: string }) {
   const s = { calls: 0, reply }
-  await page.route('**/api/commit-ci', async (route) => {
+  await page.route('**/api/commits-ci', async (route) => {
     s.calls++
-    await route.fulfill({ json: { runs: 1, ...s.reply } })
+    const shas: string[] = route.request().postDataJSON().shas
+    await route.fulfill({ json: Object.fromEntries(shas.map((sha) => [sha, { runs: 1, ...s.reply }])) })
   })
   return s
 }

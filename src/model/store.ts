@@ -1,5 +1,5 @@
 import { computed, ref, toRaw, watch } from 'vue'
-import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
@@ -472,6 +472,7 @@ export function markDone(task: Task) {
   task.finishError = undefined
   task.finishErrorUrl = undefined
   task.finishCiFailed = undefined
+  task.finishFailedSha = undefined
   finishNextCheck.delete(task.id)
   void advanceFinish(task)
 }
@@ -481,6 +482,7 @@ export function cancelFinish(task: Task) {
 }
 
 function abandonFinish(task: Task, why: string, ci?: { url?: string }) {
+  task.finishFailedSha = ci ? task.finish?.sha : undefined
   task.finish = undefined
   task.finishErrorUrl = ci?.url
   task.finishCiFailed = ci ? true : undefined
@@ -488,43 +490,114 @@ function abandonFinish(task: Task, why: string, ci?: { url?: string }) {
   task.finishError = why
 }
 
-/** One step of waiting: find the pushed commit, ask CI about it, and archive, give up or keep waiting. Safe to call often. */
-async function advanceFinish(task: Task) {
-  const f = task.finish
-  if (!f || task.archived || isBusy(task) || task.checkout?.state !== 'ready' || finishBusy.has(task.id)) return
-  if (Date.now() < (finishNextCheck.get(task.id) ?? 0)) return
+/** One step of waiting for every task in the task's project. Safe to call often. */
+function advanceFinish(task: Task) {
   const project = projectOf(task)
-  if (!project) return
+  if (project) void advanceFinishes(project)
+}
+
+const finishProjectBusy = new Set<string>()
+
+/**
+ * One step of waiting for a project's tasks that are due a check: find each one's pushed commit (locally), then ask CI
+ * about all of those commits in a single request, and archive, give up on or keep waiting for each. Safe to call often.
+ */
+async function advanceFinishes(project: Project) {
+  if (finishProjectBusy.has(project.id)) return
+  const due = project.tasks.filter((t) => t.finish && !t.archived && !isBusy(t) && t.checkout?.state === 'ready' && !finishBusy.has(t.id) && Date.now() >= (finishNextCheck.get(t.id) ?? 0))
+  if (!due.length) return
   const timing = loadFinishTiming()
-  finishBusy.add(task.id)
+  finishProjectBusy.add(project.id)
+  for (const t of due) finishBusy.add(t.id)
+  const retryLater = (t: Task, f: NonNullable<Task['finish']>, e: any) => {
+    if (t.finish === f) f.note = `could not check CI (${String(e?.message ?? e)}); will retry`
+    finishNextCheck.set(t.id, Date.now() + timing.pollMs)
+  }
   try {
-    if (!f.sha) {
-      const state = await platform.getRepoState(task.checkout.path)
-      if (task.finish !== f) return // cancelled meanwhile
-      if (state.uncommitted || state.unpushed) return abandonFinish(task, 'Not archived: some work is still uncommitted or unpushed.')
-      if (!state.head) return abandonFinish(task, 'Not archived: could not tell which commit was pushed.')
-      f.sha = state.head
-      f.shaSeenAt = Date.now()
+    const waiting: { task: Task; f: NonNullable<Task['finish']>; sha: string }[] = []
+    for (const task of due) {
+      const f = task.finish!
+      try {
+        if (!f.sha && task.checkout?.state === 'ready') {
+          const state = await platform.getRepoState(task.checkout.path)
+          if (task.finish !== f) continue // cancelled meanwhile
+          if (state.uncommitted || state.unpushed) { abandonFinish(task, 'Not archived: some work is still uncommitted or unpushed.'); continue }
+          if (!state.head) { abandonFinish(task, 'Not archived: could not tell which commit was pushed.'); continue }
+          f.sha = state.head
+          f.shaSeenAt = Date.now()
+        }
+        if (f.sha) waiting.push({ task, f, sha: f.sha })
+      } catch (e) { retryLater(task, f, e) }
     }
-    const short = f.sha.slice(0, 7)
-    const ci = await platform.getCommitCi({ ciUrl: project.gitUrl, sha: f.sha })
-    if (task.finish !== f) return
-    const decision = decideFinish(ci, Date.now() - (f.shaSeenAt ?? Date.now()), timing)
-    if (decision === 'fail') return abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`, { url: ci.failedUrl })
-    if (decision === 'archive') {
-      task.finish = undefined
-      task.uploaded = undefined
-      finishNextCheck.delete(task.id)
-      return await requestArchive(task)
+    if (!waiting.length) return
+    let results: Record<string, CommitCi>
+    try {
+      results = await platform.getCommitsCi({ ciUrl: project.gitUrl, shas: [...new Set(waiting.map((w) => w.sha))] })
+    } catch (e) {
+      for (const w of waiting) retryLater(w.task, w.f, e)
+      return
     }
-    f.pendingRuns = ci.pendingRuns
-    f.note = ci.state === 'none' ? `checking whether CI starts for ${short}…` : `waiting for CI on ${short}…`
-    finishNextCheck.set(task.id, Date.now() + (ci.authenticated === false ? Math.max(timing.pollMs, DEFAULT_POLL.anonymousFinishPollMs) : timing.pollMs))
-  } catch (e: any) {
-    if (task.finish === f) f.note = `could not check CI (${String(e?.message ?? e)}); will retry`
-    finishNextCheck.set(task.id, Date.now() + timing.pollMs)
+    for (const { task, f, sha } of waiting) {
+      if (task.finish !== f) continue
+      const ci = results[sha]
+      if (!ci) { retryLater(task, f, new Error('no answer for this commit')); continue }
+      const short = sha.slice(0, 7)
+      const decision = decideFinish(ci, Date.now() - (f.shaSeenAt ?? Date.now()), timing)
+      if (decision === 'fail') { abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`, { url: ci.failedUrl }); continue }
+      if (decision === 'archive') {
+        task.finish = undefined
+        task.uploaded = undefined
+        finishNextCheck.delete(task.id)
+        await requestArchive(task)
+        continue
+      }
+      f.pendingRuns = ci.pendingRuns
+      f.note = ci.state === 'none' ? `checking whether CI starts for ${short}…` : `waiting for CI on ${short}…`
+      finishNextCheck.set(task.id, Date.now() + (ci.authenticated === false ? Math.max(timing.pollMs, DEFAULT_POLL.anonymousFinishPollMs) : timing.pollMs))
+    }
   } finally {
-    finishBusy.delete(task.id)
+    for (const t of due) finishBusy.delete(t.id)
+    finishProjectBusy.delete(project.id)
+  }
+}
+
+const recoverNextCheck = new Map<string, number>()
+const recoverBusy = new Set<string>()
+const RECOVER_POLL_MS = 60_000
+
+/**
+ * Tasks whose Done was abandoned for failing CI are archived after all if the default branch has since moved on to a
+ * commit that includes the failed one and passes CI (fixed upstream, or the run was just flaky). One request per project
+ * covers all of its failed tasks.
+ */
+async function recoverFromCiFailures(project: Project) {
+  const failed = project.tasks.filter((t) => t.finishCiFailed && !t.finish && !t.archived && !isBusy(t) && t.checkout?.state === 'ready')
+  if (!failed.length || recoverBusy.has(project.id) || Date.now() < (recoverNextCheck.get(project.id) ?? 0)) return
+  recoverBusy.add(project.id)
+  recoverNextCheck.set(project.id, Date.now() + RECOVER_POLL_MS)
+  try {
+    for (const t of failed) {
+      if (t.finishFailedSha || t.checkout?.state !== 'ready') continue
+      // Tasks that failed before the commit was recorded: the checkout's HEAD is what was pushed, if nothing has changed since.
+      const state = await platform.getRepoState(t.checkout.path).catch(() => undefined)
+      if (state && !state.uncommitted && !state.unpushed && state.head) t.finishFailedSha = state.head
+    }
+    const shas = [...new Set(failed.map((t) => t.finishFailedSha).filter((s): s is string => !!s))]
+    const result = shas.length ? await platform.getDefaultBranchCi({ ciUrl: project.gitUrl, shas }) : undefined
+    if (!result) return
+    // Without a GitHub login the API allows very few requests an hour, and the status poll shares them.
+    if (result.authenticated === false) recoverNextCheck.set(project.id, Date.now() + DEFAULT_POLL.anonymousMinMs)
+    for (const t of failed) {
+      if (!t.finishFailedSha || !result.contained.includes(t.finishFailedSha)) continue
+      if (!t.finishCiFailed || t.finish || t.archived || isBusy(t)) continue // the user moved on meanwhile
+      t.finishError = undefined
+      t.finishErrorUrl = undefined
+      t.finishCiFailed = undefined
+      t.finishFailedSha = undefined
+      await requestArchive(t)
+    }
+  } catch { /* offline or rate limited: try again next time */ } finally {
+    recoverBusy.delete(project.id)
   }
 }
 
@@ -543,6 +616,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.uploaded = isUpload || undefined
   task.finish = undefined
   task.finishError = undefined
+  task.finishFailedSha = undefined
   task.finishCiFailed = undefined // a stale CI failure would keep the red cross over the running icon
   // Until the agent supplies a proper title/description, derive them from the first prompt.
   if (!task.description) {
@@ -710,6 +784,6 @@ export async function init() {
   watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
   startStatsPolling()
-  setInterval(() => { for (const p of projects.value) for (const t of p.tasks) if (t.finish) void advanceFinish(t) }, 1000)
+  setInterval(() => { for (const p of projects.value) { void advanceFinishes(p); void recoverFromCiFailures(p) } }, 1000)
   for (const p of projects.value) for (const t of p.tasks) if (!t.archived) void refreshRepoState(t)
 }

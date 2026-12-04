@@ -51,6 +51,14 @@ export interface RepoState {
 }
 
 /** CI's verdict on one commit. */
+/** What the default branch's head says about commits whose own CI failed (see electron/github.ts). */
+export interface DefaultBranchCi {
+  ci: CommitCi
+  contained: string[]
+  /** False if answered through the rate-limited anonymous API. */
+  authenticated?: boolean
+}
+
 export interface CommitCi {
   state: 'none' | 'pending' | 'passed' | 'failed'
   runs: number
@@ -193,6 +201,10 @@ export interface Platform {
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   /** CI's verdict on a pushed commit in the CI repo (rejects if it can't be fetched). */
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
+  /** CI's verdict on several pushed commits of the CI repo at once, keyed by commit (one lookup however many commits; rejects if it can't be fetched). */
+  getCommitsCi(req: { ciUrl?: string; shas: string[] }): Promise<Record<string, CommitCi>>
+  /** CI on the CI repo's default branch head, and which of `shas` that head includes (none unless it passed). Undefined when there is nothing to look at. */
+  getDefaultBranchCi(req: { ciUrl?: string; shas: string[] }): Promise<DefaultBranchCi | undefined>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
   /** A one-line, high-level account of what a shell command was for, from a small tool-less Claude run. Costs a model call, so only ask when the user wants to see it. */

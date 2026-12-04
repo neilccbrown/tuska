@@ -4,7 +4,7 @@ import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
 import { AgentRunner, SAFE_ID, checkClaude, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
-import { getCommitCi, getRepoStats } from './github'
+import { getCommitCi, getCommitsCi, getDefaultBranchCi, getRepoStats } from './github'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
@@ -146,6 +146,10 @@ handle('repo:stats', async (_e, req: { issuesUrl?: string; ciUrl?: string }) =>
   getRepoStats(req?.issuesUrl, req?.ciUrl, req?.ciUrl ? await planetHeadSha(checkoutsRoot(), String(req.ciUrl)) : undefined))
 
 handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
+
+handle('repo:commits-ci', (_e, req: { ciUrl?: string; shas?: unknown }) => getCommitsCi(req?.ciUrl, req?.shas))
+
+handle('repo:default-branch-ci', (_e, req: { ciUrl?: string; shas?: unknown }) => getDefaultBranchCi(req?.ciUrl, req?.shas))
 
 handle('agent:summarize', async (_e, req: unknown) => ({ summary: await summarizeCommand(validateSummarize(req)) }))
 
