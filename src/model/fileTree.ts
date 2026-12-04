@@ -51,3 +51,14 @@ export function ancestors(path: string): string[] {
   const parts = path.split('/').slice(0, -1)
   return parts.map((_, i) => parts.slice(0, i + 1).join('/'))
 }
+
+const BINARY_EXTENSIONS = new Set((
+  'png jpg jpeg gif webp bmp ico icns tif tiff psd heic avif pdf zip gz tgz bz2 xz zst 7z rar jar war ear class o a so dylib dll exe bin dat ' +
+  'woff woff2 ttf otf eot mp3 mp4 m4a mov avi mkv wav flac ogg webm sqlite sqlite3 db pyc pyo wasm pack idx node'
+).split(' '))
+
+/** A guess from the file name that a file is not text (images, archives, binaries...), so it can't be shown or edited. */
+export function likelyBinary(name: string): boolean {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 && BINARY_EXTENSIONS.has(name.slice(dot + 1).toLowerCase())
+}

@@ -238,3 +238,33 @@ test('saving over a file that changed on disk offers to overwrite or reload; uns
   await expect(page.getByTestId('viewer')).toHaveCount(0)
   expect(fs.readFileSync(`${dir}/README.md`, 'utf8')).toBe('the agent rewrote this\n')
 })
+
+test('markdown headings are coloured, and the tree marks which files are text', async ({ page }) => {
+  await addProject(page)
+  await page.route('**/api/project-files', (route) => route.fulfill({ json: { files: ['docs/guide.md', 'logo.png', 'data.bin2', 'src/main.py'] } }))
+  await page.route('**/api/project-file', (route) => {
+    const p = route.request().postDataJSON().path
+    route.fulfill({ json: p === 'data.bin2' ? { kind: 'binary' } : { kind: 'text', version: 'v', text: '# Big title\n\nplain words\n\n### Smaller\n' } })
+  })
+  await openFiles(page, 'origin')
+  await tree(page).getByRole('treeitem', { name: 'docs' }).click()
+  await tree(page).getByRole('treeitem', { name: 'src' }).click()
+  await expect(tree(page).getByRole('treeitem', { name: 'guide.md' })).toHaveAttribute('data-kind', 'text')
+  await expect(tree(page).getByRole('treeitem', { name: 'main.py' })).toHaveAttribute('data-kind', 'text')
+  await expect(tree(page).getByRole('treeitem', { name: 'logo.png' })).toHaveAttribute('data-kind', 'other')
+  await expect(tree(page).getByRole('treeitem', { name: 'docs' })).toHaveAttribute('data-kind', 'dir')
+
+  // A file the name doesn't give away is marked once opening it shows it is not text.
+  await expect(tree(page).getByRole('treeitem', { name: 'data.bin2' })).toHaveAttribute('data-kind', 'text')
+  await tree(page).getByRole('treeitem', { name: 'data.bin2' }).click()
+  await expect(tree(page).getByRole('treeitem', { name: 'data.bin2' })).toHaveAttribute('data-kind', 'other')
+
+  await tree(page).getByRole('treeitem', { name: 'guide.md' }).click()
+  const colour = (loc: import('@playwright/test').Locator) => loc.evaluate((el) => getComputedStyle(el).color)
+  const body = await colour(editorText(page))
+  await expect.poll(async () => colour(editorText(page).locator('span', { hasText: 'Big title' }).last())).not.toBe(body)
+  const h1 = await colour(editorText(page).locator('span', { hasText: 'Big title' }).last())
+  const h3 = await colour(editorText(page).locator('span', { hasText: 'Smaller' }).last())
+  expect(h3).not.toBe(h1) // levels differ
+  expect(h3).not.toBe(body)
+})

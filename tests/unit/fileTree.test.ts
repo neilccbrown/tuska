@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestors, matchFileNames, treeRows } from '../../src/model/fileTree'
+import { ancestors, likelyBinary, matchFileNames, treeRows } from '../../src/model/fileTree'
 
 const paths = ['README.md', 'src/b.ts', 'src/a.ts', 'src/ui/x.vue', 'docs/guide.md', 'a.txt']
 
@@ -40,5 +40,14 @@ describe('ancestors', () => {
   it('lists the enclosing folders, outermost first', () => {
     expect(ancestors('a/b/c.txt')).toEqual(['a', 'a/b'])
     expect(ancestors('top.txt')).toEqual([])
+  })
+})
+
+describe('likelyBinary', () => {
+  it('recognises non-text files by extension, ignoring case', () => {
+    for (const n of ['logo.png', 'PHOTO.JPG', 'a.tar.gz', 'lib.so', 'font.woff2', 'x.pdf']) expect(likelyBinary(n), n).toBe(true)
+  })
+  it('treats source, config and unknown files as text', () => {
+    for (const n of ['README.md', 'main.py', 'icon.svg', 'Makefile', 'package-lock.json', '.png', 'notes']) expect(likelyBinary(n), n).toBe(false)
   })
 })

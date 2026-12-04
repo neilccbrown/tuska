@@ -56,6 +56,8 @@ export const de: Messages = {
   'files.reload': 'Neu von Festplatte laden',
   'files.closeFile': 'Datei schließen',
   'files.discard': '{path} hat ungespeicherte Änderungen. Verwerfen?',
+  'files.kind.text': 'Textdatei: kann angezeigt und bearbeitet werden',
+  'files.kind.other': 'Keine Textdatei: kann nicht angezeigt oder bearbeitet werden',
   'files.empty': 'Dieses Repository enthält keine Dateien.',
   'usage.fiveHour': 'Nutzung der letzten fünf Stunden',
   'usage.sevenDay': 'Nutzung der letzten sieben Tage',

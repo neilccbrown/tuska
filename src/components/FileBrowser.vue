@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { unsavedFile } from '../model/fileEditing'
-import { ancestors, matchFileNames, treeRows } from '../model/fileTree'
+import { ancestors, likelyBinary, matchFileNames, treeRows } from '../model/fileTree'
 import { taskLabel } from '../model/taskLabel'
 import type { Project, Task } from '../model/types'
 import { platform, type ContentSearchResult, type FileRead } from '../platform'
@@ -30,6 +30,9 @@ const error = ref('')
 const open = ref(new Set<string>())
 const selectedPath = ref('')
 const rows = computed(() => treeRows(files.value, open.value))
+/** Files that turned out not to be shown as text (binary or too large), found when they were opened. */
+const notText = ref(new Set<string>())
+const isText = (path: string, name: string) => !likelyBinary(name) && !notText.value.has(path)
 
 function toggle(path: string) {
   const s = new Set(open.value)
@@ -134,6 +137,7 @@ async function loadFile() {
       : await platform.readProjectFile({ gitUrl: props.project.gitUrl, path })
     if (mine !== fileGeneration) return
     file.value = r
+    if (r.kind !== 'text') notText.value = new Set(notText.value).add(path)
     version.value = r.kind === 'text' ? r.version : ''
     editorKey.value++
   } catch (e: any) {
@@ -225,7 +229,9 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
             v-for="r in rows"
             :key="(r.dir ? 'd:' : 'f:') + r.path"
             class="row"
-            :class="{ dir: r.dir, picked: r.path === selectedPath }"
+            :class="{ dir: r.dir, picked: r.path === selectedPath, 'not-text': !r.dir && !isText(r.path, r.name) }"
+            :data-kind="r.dir ? 'dir' : isText(r.path, r.name) ? 'text' : 'other'"
+            :title="r.dir ? undefined : isText(r.path, r.name) ? t('files.kind.text') : t('files.kind.other')"
             :data-path="r.path"
             role="treeitem"
             :aria-level="r.depth + 1"
@@ -237,7 +243,7 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
             @keydown.enter="r.dir ? toggle(r.path) : openFile(r.path)"
             @keydown.space.prevent="r.dir ? toggle(r.path) : openFile(r.path)"
           >
-            <span class="twisty" aria-hidden="true">{{ r.dir ? (open.has(r.path) ? '▾' : '▸') : '' }}</span>{{ r.name }}
+            <span class="twisty" aria-hidden="true">{{ r.dir ? (open.has(r.path) ? '▾' : '▸') : '' }}</span><span v-if="!r.dir" class="kind" aria-hidden="true">{{ isText(r.path, r.name) ? '≡' : '▪' }}</span>{{ r.name }}
           </div>
         </template>
       </div>
@@ -320,6 +326,9 @@ h2 { margin: 0 0 4px; font-size: 1.154rem; }
 .row:hover { background: var(--bg-hover); }
 .row.picked { background: var(--bg-selected); }
 .twisty { display: inline-block; width: 1.2em; color: var(--fg-dim); }
+.kind { display: inline-block; width: 1.2em; color: var(--c-running); }
+.row.not-text { color: var(--fg-dim); }
+.row.not-text .kind { color: var(--c-idle); }
 .viewer { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .vbar { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-hover); }
 .vpath { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 0.923rem; }

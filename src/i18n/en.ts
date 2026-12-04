@@ -57,6 +57,8 @@ export const en = {
   'files.reload': 'Reload from disk',
   'files.closeFile': 'Close file',
   'files.discard': '{path} has unsaved changes. Discard them?',
+  'files.kind.text': 'Text file: can be viewed and edited',
+  'files.kind.other': 'Not a text file: cannot be shown or edited',
   'files.empty': 'This repository has no files.',
   'usage.fiveHour': 'Five-hour usage',
   'usage.sevenDay': 'Seven-day usage',

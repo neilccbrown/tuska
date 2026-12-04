@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { defaultKeymap, indentWithTab } from '@codemirror/commands'
-import { LanguageDescription } from '@codemirror/language'
+import { defaultHighlightStyle, HighlightStyle, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { Compartment, EditorState } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
+import { tags } from '@lezer/highlight'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -23,6 +24,13 @@ const editable = new Compartment()
 let observer: MutationObserver | undefined
 let gone = false
 
+/** Markdown (and other) headings in colour, by level. The colours follow the app theme, so they suit light and dark. */
+const headings = syntaxHighlighting(HighlightStyle.define([
+  { tag: [tags.heading1, tags.heading2], color: 'var(--c-running)', fontWeight: 'bold', textDecoration: 'none' },
+  { tag: tags.heading3, color: 'var(--c-done)', fontWeight: 'bold', textDecoration: 'none' },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], color: 'var(--c-await)', fontWeight: 'bold', textDecoration: 'none' },
+]))
+
 const isDark = () => document.documentElement.dataset.theme === 'dark'
 
 onMounted(() => {
@@ -35,6 +43,9 @@ onMounted(() => {
       extensions: [
         eol,
         basicSetup,
+        // basicSetup's own highlighting is only a fallback, which any explicit style switches off; so name it too.
+        syntaxHighlighting(defaultHighlightStyle),
+        headings,
         keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { emit('save'); return true } }, indentWithTab, ...defaultKeymap]),
         editable.of([EditorState.readOnly.of(props.readOnly), EditorView.editable.of(!props.readOnly)]),
         language.of([]),
