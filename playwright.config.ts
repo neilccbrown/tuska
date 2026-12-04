@@ -72,9 +72,10 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [
     ['list'],
-    ['html', { open: 'never' }],
-    // On CI: the JSON feeds scripts/playwright-summary.mjs (the job summary); 'github' annotates failures on the run.
-    ...(process.env.CI ? ([['json', { outputFile: 'test-results/results.json' }], ['github']] as const) : []),
+    ...(process.env.CI ? [] : ([['html', { open: 'never' }]] as const)),
+    // On CI each shard writes a blob; the merge job turns them into the JSON for scripts/playwright-summary.mjs and the HTML
+    // report. 'github' annotates failures on the run.
+    ...(process.env.CI ? ([['blob'], ['github']] as const) : []),
   ],
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
