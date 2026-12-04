@@ -14,13 +14,13 @@ test.beforeEach(async ({ page, request }) => {
 test('while the agent runs, Send is replaced by Progress? and Interrupt; both go away afterwards', async ({ page }) => {
   await expect(progress(page)).toHaveCount(0)
   await ask(page, 'glacial one', false)
-  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0)
   await expect(progress(page)).toBeEnabled()
   await expect(interrupt(page)).toBeEnabled()
   await expect(page.getByText('You said: glacial one')).toBeVisible({ timeout: 20000 }) // the run finishes by itself
   await expect(progress(page)).toHaveCount(0)
   await expect(interrupt(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeVisible()
 })
 
 test('Progress? shows an answer about the running agent without stopping it', async ({ page }) => {
@@ -48,7 +48,7 @@ test('Interrupt stops the run, frees the prompt box, and the next prompt carries
   await expect(page.getByText('You said: glacial three')).toHaveCount(0)
   await expect(page.locator('.item.error')).toHaveCount(0) // a deliberate stop is not a failure
   await expect(interrupt(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled() // empty prompt, but back
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeDisabled() // empty prompt, but back
   await ask(page, 'carry on')
   await expect(page.getByText('Session was resumed.')).toBeVisible()
   await expect(prompt(page)).toHaveValue('')

@@ -167,7 +167,7 @@ const diff = computed(() => {
       <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" />
       <p v-else-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
       <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
-        <div class="hint">Preparing a checkout — you can edit your prompt now, and Send unlocks when it's done.</div>
+        <div class="hint">Preparing a checkout — you can edit your prompt now, and Enter unlocks when it's done.</div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="task.checkout.percent"
              :aria-label="`Estimated clone progress ${task.checkout.percent}%`">
           <div class="fill" :style="{ width: task.checkout.percent + '%' }" />
@@ -176,7 +176,7 @@ const diff = computed(() => {
         <pre class="log">{{ task.checkout.log.join('\n') }}</pre>
       </div>
       <div v-else-if="task.checkout?.state === 'setup'" class="clone">
-        <div class="hint">Installing the project's dependencies — you can edit your prompt now, and Send unlocks when it's done.</div>
+        <div class="hint">Installing the project's dependencies — you can edit your prompt now, and Enter unlocks when it's done.</div>
         <pre class="log">{{ task.checkout.log.slice(-40).join('\n') || 'Starting…' }}</pre>
       </div>
       <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>

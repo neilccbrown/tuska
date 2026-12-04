@@ -46,7 +46,7 @@ test('Enter sends and Shift+Enter inserts a newline', async ({ page }) => {
   await prompt(page).press('Shift+Enter')
   await prompt(page).pressSequentially('line two')
   await expect(prompt(page)).toHaveValue('line one\nline two')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled({ timeout: 20000 })
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled({ timeout: 20000 })
   await prompt(page).press('Enter')
   await expect(page.locator('.user-bubble')).toHaveText('line one\nline two')
   await expect(prompt(page)).toHaveValue('') // cleared after sending

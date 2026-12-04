@@ -14,8 +14,8 @@ test.beforeEach(async ({ page, request }) => {
 test('Explain sits above Upload and Send', async ({ page }) => {
   await ask(page, 'dirty')
   const e = await explain(page).boundingBox()
-  const u = await page.getByRole('button', { name: 'Upload' }).boundingBox()
-  const s = await page.getByRole('button', { name: 'Send' }).boundingBox()
+  const u = await page.getByRole('button', { name: 'Contribute' }).boundingBox()
+  const s = await page.getByRole('button', { name: 'Enter', exact: true }).boundingBox()
   expect(e!.y).toBeLessThan(u!.y)
   expect(u!.y).toBeLessThan(s!.y)
 })

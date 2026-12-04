@@ -41,14 +41,14 @@ export async function newTask(page: Page, type = 'Free text prompt') {
   if (type === 'Free text prompt') await chooseFreeText(page)
   else await page.getByRole('button', { name: new RegExp(type) }).click()
   await expect(prompt(page)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled() // empty prompt
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeDisabled() // empty prompt
 }
 
 /** Types a prompt, sends it with Enter, and waits for the (fake) agent's reply. */
 export async function ask(page: Page, text: string, expectReply = true) {
   await prompt(page).fill(text)
   await expect(prompt(page)).toHaveValue(text)
-  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled({ timeout: 20000 }) // waits for the clone
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled({ timeout: 20000 }) // waits for the clone
   await prompt(page).press('Enter')
   if (expectReply) await expect(page.getByText(`You said: ${text}`)).toBeVisible()
 }

@@ -105,11 +105,11 @@ test('while dependencies install, the task says so and cannot be sent yet', asyn
   await expect(page.getByText('Installing the project\'s dependencies')).toBeVisible()
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/running/)
   await prompt(page).fill('too early')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeDisabled()
 
   release()
   await expect(page.locator('.meta .port')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/idle/)
 })
 

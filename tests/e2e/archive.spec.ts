@@ -43,7 +43,7 @@ test('unarchiving a task whose working copy was deleted restores it so Send work
   await page.getByRole('menuitem', { name: 'Unarchive' }).click()
   await taskRow(page, 'Task 1').click()
   await page.getByPlaceholder(/Prompt/).fill('hello again')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
 })
 
 test('warns about uncommitted work, and only archives after confirmation', async ({ page }) => {

@@ -36,7 +36,7 @@ export const en = {
   'usage.noReading': 'no reading yet',
   'chat.explain': 'Explain',
   'chat.explain.title': 'Have a separate agent session explain what a pull request filed now would contain (prompt configurable in Settings)',
-  'chat.upload': 'Upload',
+  'chat.upload': 'Contribute',
   'chat.upload.title': 'Send the upload prompt (configurable in Settings)',
   'chat.upload.nothing': 'Nothing to upload: everything is committed and pushed',
   'chat.done': 'Done',
@@ -46,7 +46,7 @@ export const en = {
   'chat.progress.title': 'Ask what the agent is doing now and why it is taking a while, without disturbing it',
   'chat.interrupt': 'Interrupt',
   'chat.interrupt.title': 'Stop the agent now. Its work so far is kept and your next prompt carries on from it',
-  'chat.send': 'Send',
+  'chat.send': 'Enter',
 } as const
 
 export type MessageKey = keyof typeof en

@@ -48,9 +48,9 @@ test('the interface tab switches between light (default) and dark mode live and 
 test('the Prompts tab configures the Upload button centrally, with an optional per-project override', async ({ page }) => {
   await addProject(page)
   await newTask(page)
-  const upload = page.getByRole('button', { name: 'Upload' })
+  const upload = page.getByRole('button', { name: 'Contribute' })
   await ask(page, 'dirty') // leaves uncommitted work, which is what enables Upload
-  const send = page.getByRole('button', { name: 'Send' })
+  const send = page.getByRole('button', { name: 'Enter', exact: true })
   const sendBox = await send.boundingBox()
   const uploadBox = await upload.boundingBox()
   expect(uploadBox!.y).toBeLessThan(sendBox!.y)
@@ -99,7 +99,7 @@ test('additional instructions are added to the agent system prompt, centrally or
 test('Upload is only enabled while there is uncommitted or unpushed work', async ({ page }) => {
   await addProject(page)
   await newTask(page)
-  const upload = page.getByRole('button', { name: 'Upload' })
+  const upload = page.getByRole('button', { name: 'Contribute' })
   await expect(upload).toBeDisabled() // a fresh clone has nothing to upload
   await ask(page, 'dirty')
   await expect(upload).toBeEnabled()
@@ -135,7 +135,7 @@ test('Upload turns into Done; once CI passes the task archives, with a banner an
   const ci = await mockCi(page, { state: 'pending' })
   await setUpUploadThatPushes(page)
 
-  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Contribute' }).click()
   const done = page.getByRole('button', { name: 'Done', exact: true })
   await expect(done).toBeEnabled() // immediately, even while the upload is still running
   await done.click()
@@ -157,7 +157,7 @@ test('with no CI for the commit, Done archives straight away', async ({ page }) 
   await addProject(page)
   await mockCi(page, { state: 'none', runs: 0 })
   await setUpUploadThatPushes(page)
-  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Contribute' }).click()
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.locator('.archived-head')).toContainText('Archived (1)')
 })
@@ -166,20 +166,20 @@ test('if CI fails the task is not archived, and the button goes back to Upload',
   await addProject(page)
   await mockCi(page, { state: 'failed', failedName: 'build' })
   await setUpUploadThatPushes(page)
-  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Contribute' }).click()
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('CI failed')
   await expect(page.getByRole('alert')).toContainText('build')
   await expect(page.locator('.archived-head')).toHaveCount(0)
   await expect(taskRow(page, 'Task 1').getByRole('img', { name: 'Will archive once CI passes' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Contribute' })).toBeVisible()
 })
 
 test('cancelling a pending Done keeps the task, and sending another prompt turns Done back into Upload', async ({ page }) => {
   await addProject(page)
   await mockCi(page, { state: 'pending' })
   await setUpUploadThatPushes(page)
-  await page.getByRole('button', { name: 'Upload' }).click()
+  await page.getByRole('button', { name: 'Contribute' }).click()
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Will archive once CI passes')
   await page.getByRole('button', { name: 'Cancel' }).click()
@@ -188,7 +188,7 @@ test('cancelling a pending Done keeps the task, and sending another prompt turns
 
   await ask(page, 'one more thing')
   await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Contribute' })).toBeVisible()
 })
 
 test('the Interface tab switches the language live, falls back to English for untranslated text, and remembers it', async ({ page }) => {
@@ -228,7 +228,7 @@ test('French also translates the usage meter, New project and the Explain/Upload
   await expect(page.getByRole('button', { name: 'Expliquer' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Téléverser' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Envoyer' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0)
 })
 
 test('German is offered in the language picker and translates the main screen', async ({ page }) => {

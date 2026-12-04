@@ -29,7 +29,7 @@ test('a command that needs permission shows an approval card and pauses the task
 test('while waiting, the task cannot be sent another prompt or archived', async ({ page }) => {
   await askForApproval(page)
   await prompt(page).fill('another thing')
-  await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0) // Progress? and Interrupt take its place
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0) // Progress? and Interrupt take its place
   await expect(page.getByRole('button', { name: 'Interrupt' })).toBeEnabled()
   await taskRow(page, 'Task 1').click({ button: 'right' })
   await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeDisabled()
@@ -101,5 +101,5 @@ test('reloading while a question is open cancels it and lets the run finish', as
   await expect(card(page).locator('.head .title')).toHaveText('Cancelled — Bash make deploy')
   await expect(page.getByText('You said: approval please')).toBeVisible({ timeout: 15000 })
   await prompt(page).fill('works again')
-  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
 })
