@@ -60,7 +60,7 @@ export function parseGitHubRepo(url: string | undefined): { owner: string; repo:
 
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) =>
-    execFile(file, args, { timeout: 20000, env: { ...buildEnv('agent'), GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) =>
+    execFile(file, args, { timeout: 20000, maxBuffer: 64 * 1024 * 1024 /* 100 workflow runs is well over execFile's 1MB default */, env: { ...buildEnv('agent'), GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
   )
 }
