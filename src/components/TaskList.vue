@@ -9,6 +9,7 @@ import { projectStats } from '../model/store'
 import { renameTask, taskLabel } from '../model/taskLabel'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
+import { moveTask } from '../model/taskOrder'
 
 defineProps<{ projects: Project[]; selectedId?: string }>()
 const emit = defineEmits<{
@@ -52,6 +53,34 @@ function commitRename(task: Task) {
   renaming.value = undefined
 }
 
+// Drag to reorder (active tasks within one project). Native drag only starts after the pointer moves, so plain clicks and the right-click menu are unaffected.
+const drag = ref<{ projectId: string; taskId: string }>()
+const dropAt = ref<{ taskId: string; after: boolean }>()
+function onDragStart(e: DragEvent, p: Project, task: Task) {
+  drag.value = { projectId: p.id, taskId: task.id }
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', task.id)
+  }
+}
+function onDragOver(e: DragEvent, p: Project, task: Task) {
+  if (!drag.value || drag.value.projectId !== p.id) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  dropAt.value = { taskId: task.id, after: e.clientY > r.top + r.height / 2 }
+}
+function onDrop(e: DragEvent, p: Project) {
+  if (!drag.value || drag.value.projectId !== p.id || !dropAt.value) return
+  e.preventDefault()
+  moveTask(p, drag.value.taskId, dropAt.value.taskId, dropAt.value.after)
+  endDrag()
+}
+function endDrag() {
+  drag.value = undefined
+  dropAt.value = undefined
+}
+
 // Right-click menu
 const menu = ref<{ x: number; y: number; items: MenuItem[] }>()
 function openMenu(e: MouseEvent, task: Task) {
@@ -82,7 +111,21 @@ function openProjectMenu(e: MouseEvent, p: Project) {
       </div>
       <ProjectStatus :stats="projectStats[p.id]" :supported="!!parseGitHubUrl(p.upstreamUrl || p.gitUrl) || !!parseGitHubUrl(p.gitUrl)" />
       <ul v-show="!collapsed.has(p.id)">
-        <li v-for="t in active(p)" :key="t.id" @contextmenu.prevent="openMenu($event, t)">
+        <li
+          v-for="t in active(p)"
+          :key="t.id"
+          :draggable="renaming?.id !== t.id"
+          :class="{
+            dragging: drag?.taskId === t.id,
+            'drop-before': dropAt?.taskId === t.id && !dropAt.after && drag?.taskId !== t.id,
+            'drop-after': dropAt?.taskId === t.id && dropAt.after && drag?.taskId !== t.id,
+          }"
+          @contextmenu.prevent="openMenu($event, t)"
+          @dragstart="onDragStart($event, p, t)"
+          @dragover="onDragOver($event, p, t)"
+          @drop="onDrop($event, p)"
+          @dragend="endDrag"
+        >
           <input
             v-if="renaming?.id === t.id"
             ref="renameInput"
@@ -144,5 +187,8 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .chevron.closed { transform: rotate(-90deg); }
 .archived-head { padding: 4px 10px 4px 30px; font-size: 0.923rem; color: var(--fg-dim); }
 .archived-head:hover { background: var(--bg-hover); }
+.dragging { opacity: .5; }
+.drop-before { box-shadow: inset 0 2px 0 var(--fg-dim); }
+.drop-after { box-shadow: inset 0 -2px 0 var(--fg-dim); }
 .rename { box-sizing: border-box; width: calc(100% - 20px); margin: 2px 10px; padding: 3px 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: text; }
 </style>
