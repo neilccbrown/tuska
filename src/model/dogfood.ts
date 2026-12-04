@@ -8,7 +8,17 @@ export const dogfoodEnabled = ref(false)
 export const dogfoodState = ref<{ phase: 'idle' | 'working' | 'restarting' | 'error'; message?: string }>({ phase: 'idle' })
 
 export async function initDogfood() {
-  dogfoodEnabled.value = !!(await platform.getAppInfo().catch(() => undefined))?.dogfood && !!platform.dogfoodUpdate
+  // After a restart the page can reload while the server is still coming back up, so a failed lookup is retried
+  // rather than treated as "not dogfood mode" (which would hide the button for good).
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      const info = await platform.getAppInfo()
+      dogfoodEnabled.value = !!info?.dogfood && !!platform.dogfoodUpdate
+      return
+    } catch {
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+  }
 }
 
 /**
