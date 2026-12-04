@@ -190,11 +190,14 @@ const diff = computed(() => {
       <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">Resend last prompt</button>
     </div>
 
-    <div v-if="task.finish" class="finish" role="status">
-      <span>Will archive once CI passes<template v-if="task.finish.note"> — {{ task.finish.note }}</template></span>
-      <button type="button" class="link" @click="emit('cancelDone')">Cancel</button>
+    <div v-if="task.finish" class="finish-overlay" role="status">
+      <div class="finish-card">
+        <strong>Will archive once CI passes</strong>
+        <p v-if="task.finish.note">{{ task.finish.note }}<template v-if="task.finish.pendingRuns?.length"> (<template v-for="(r, i) in task.finish.pendingRuns" :key="i"><template v-if="i">, </template><a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }}</a><template v-else>{{ r.name }}</template></template>)</template></p>
+        <button type="button" @click="emit('cancelDone')">Cancel</button>
+      </div>
     </div>
-    <div v-else-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template></div>
+    <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template></div>
 
     <div v-if="task.explain" class="explain" :class="task.explain.status" role="region" aria-label="Explanation of the changes">
       <div class="explain-head">
@@ -224,7 +227,11 @@ const diff = computed(() => {
 </template>
 
 <style scoped>
-.chat { display: flex; flex-direction: column; height: 100%; }
+.chat { display: flex; flex-direction: column; height: 100%; position: relative; }
+.finish-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bg, #000) 65%, transparent); backdrop-filter: blur(1px); }
+.finish-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px; padding: 24px 32px; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, #fff); box-shadow: 0 8px 32px rgba(0,0,0,.35); }
+.finish-card strong { font-size: 1.3rem; }
+.finish-card p { margin: 0; color: var(--fg-dim); overflow-wrap: anywhere; }
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }

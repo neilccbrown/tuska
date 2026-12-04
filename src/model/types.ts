@@ -127,7 +127,7 @@ export interface Task {
   /** True once the Upload button was used (and no other prompt sent since): the button is then "Done". */
   uploaded?: boolean
   /** Set once "Done" is clicked: the task is archived when CI has passed for the pushed commit. */
-  finish?: { startedAt: number; sha?: string; shaSeenAt?: number; note?: string }
+  finish?: { startedAt: number; sha?: string; shaSeenAt?: number; note?: string; pendingRuns?: { name: string; url?: string }[] }
   /** Why a pending "Done" was abandoned (CI failed, or work was left unpushed). */
   finishError?: string
   /** Link to the failed CI run, when finishError is a CI failure. */

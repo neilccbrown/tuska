@@ -493,6 +493,7 @@ async function advanceFinish(task: Task) {
       finishNextCheck.delete(task.id)
       return await requestArchive(task)
     }
+    f.pendingRuns = ci.pendingRuns
     f.note = ci.state === 'none' ? `checking whether CI starts for ${short}…` : `waiting for CI on ${short}…`
     finishNextCheck.set(task.id, Date.now() + timing.pollMs)
   } catch (e: any) {

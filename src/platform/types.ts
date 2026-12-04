@@ -52,6 +52,7 @@ export interface CommitCi {
   runs: number
   failedName?: string
   failedUrl?: string
+  pendingRuns?: { name: string; url?: string }[]
 }
 
 /** Open-issue and CI-queue counts for a project (GitHub only). A figure is absent if it couldn't be fetched. */

@@ -132,6 +132,8 @@ export interface CommitCi {
   failedName?: string
   /** Link to the failed run on GitHub. */
   failedUrl?: string
+  /** Runs still queued or in progress (the ones being waited on), when state is 'pending'. */
+  pendingRuns?: { name: string; url?: string }[]
 }
 
 const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
@@ -157,7 +159,11 @@ export function classifyCommitRuns(runs: any[], branchRuns: any[] = []): CommitC
   if (!runs.length) return { state: 'none', runs: 0 }
   const failed = runs.find((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion))
   if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow'), ...(typeof failed.html_url === 'string' && /^https:\/\//.test(failed.html_url) ? { failedUrl: failed.html_url } : {}) }
-  if (runs.some((r) => r.status !== 'completed')) return { state: 'pending', runs: runs.length }
+  const waiting = runs.filter((r) => r.status !== 'completed')
+  if (waiting.length) {
+    const pendingRuns = waiting.map((r) => ({ name: String(r.name ?? r.display_title ?? 'workflow'), ...(typeof r.html_url === 'string' && /^https:\/\//.test(r.html_url) ? { url: r.html_url } : {}) }))
+    return { state: 'pending', runs: runs.length, pendingRuns }
+  }
   return { state: 'passed', runs: runs.length }
 }
 
