@@ -49,6 +49,8 @@ test('a prompt gets a reply with folded tool chips, a verification box, and no c
   await page.locator('.item.verification .head').click()
   await expect(head).toHaveText('Verification')
   await expect(page.locator('.item.assistant')).not.toContainText('task-meta') // the machine-readable block is never shown
+  await expect(page.locator('.item.assistant')).not.toContainText('effort-estimate') // nor is the hidden effort estimate
+  await expect(page.locator('.item.assistant')).not.toContainText('Fake estimate')
 
   // The agent reported the request resolved, so the task is done. Its usage is still calibrating, so nothing shows beside it.
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/done/)

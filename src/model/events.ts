@@ -1,4 +1,4 @@
-import type { AgentState, ChatMessage, Task, TokenUsage } from './types'
+import type { AgentState, ChatMessage, EffortEstimate, Task, TokenUsage } from './types'
 
 const MAX_OUTPUT = 20000
 
@@ -73,6 +73,28 @@ export function extractTaskMeta(text: string): { text: string; meta?: TaskMeta }
   return { text: stripped.trim(), meta }
 }
 
+const EFFORT_BLOCK = /<effort-estimate>((?:(?!<effort-estimate>)[\s\S])*?)<\/effort-estimate>/g
+const DURATIONS: EffortEstimate['duration'][] = ['short', 'medium', 'long']
+
+/**
+ * Removes <effort-estimate> blocks from a reply and returns the last valid one: the agent's up-front guess at how long
+ * the reply will take. Hidden from the chat like <task-meta>. Malformed blocks are dropped silently.
+ */
+export function extractEffortEstimate(text: string): { text: string; estimate?: EffortEstimate } {
+  let estimate: EffortEstimate | undefined
+  const stripped = text.replace(EFFORT_BLOCK, (_, json: string) => {
+    try {
+      const o = JSON.parse(json)
+      if (DURATIONS.includes(o?.duration)) {
+        const reason = typeof o.reason === 'string' && o.reason.trim() ? o.reason.trim().slice(0, 200) : undefined
+        estimate = { duration: o.duration, reason }
+      }
+    } catch { /* ignore */ }
+    return ''
+  })
+  return { text: stripped.trim(), estimate }
+}
+
 /** A short label from a prompt, used until the agent supplies a real title. */
 export function provisionalTitle(prompt: string, max = 40): string {
   const line = prompt.trim().split('\n')[0].replace(/\s+/g, ' ')
@@ -123,7 +145,9 @@ export function applyAgentEvent(task: Task, ev: any) {
     case 'assistant':
       for (const block of ev.message?.content ?? []) {
         if (block.type === 'text' && block.text?.trim()) {
-          const { text, meta } = extractTaskMeta(block.text)
+          const { text: withoutEstimate, estimate } = extractEffortEstimate(block.text)
+          if (estimate) task.effortEstimate = estimate
+          const { text, meta } = extractTaskMeta(withoutEstimate)
           if (meta?.state) task.reportedState = meta.state
           if (meta?.title) task.title = meta.title
           if (meta?.description) task.description = meta.description

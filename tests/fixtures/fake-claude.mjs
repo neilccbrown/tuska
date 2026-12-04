@@ -171,7 +171,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `You said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${settingsReport}${sandboxReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${settingsReport}${sandboxReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

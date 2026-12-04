@@ -509,6 +509,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
     task.description = text.length > 400 ? text.slice(0, 400).trimEnd() + '…' : text
   }
   task.reportedState = undefined
+  task.effortEstimate = undefined
   task.status = 'running'
   task.runStartedAt = Date.now()
   sending.add(task.id)

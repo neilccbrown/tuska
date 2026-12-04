@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAgentEvent, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
+import { applyAgentEvent, extractEffortEstimate, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
 import { makeTask, tools } from './helpers'
 
 const toolUse = (id: string, name: string, input: object, parent?: string) => ({ type: 'assistant', parent_tool_use_id: parent ?? null, message: { content: [{ type: 'tool_use', id, name, input }] } })
@@ -285,5 +285,29 @@ describe('an interrupted run', () => {
     expect(t.messages.find((m) => m.kind === 'tool')).toMatchObject({ status: 'error' })
     expect(t.messages.find((m) => m.kind === 'note' && m.label === 'Progress')).toMatchObject({ pending: false })
     expect(t.messages[t.messages.length - 1]).toMatchObject({ kind: 'note', label: 'Interrupted' })
+  })
+})
+
+describe('effort estimate', () => {
+  const est = (o: unknown) => `<effort-estimate>${typeof o === 'string' ? o : JSON.stringify(o)}</effort-estimate>`
+  const reply = (text: string) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+
+  it('extracts the estimate and strips the block', () => {
+    const r = extractEffortEstimate(`${est({ duration: 'long', reason: ' big refactor ' })}\n\nOn it.`)
+    expect(r).toEqual({ text: 'On it.', estimate: { duration: 'long', reason: 'big refactor' } })
+  })
+  it('ignores unknown durations and malformed JSON, but still strips them', () => {
+    expect(extractEffortEstimate(est({ duration: 'forever' }))).toEqual({ text: '', estimate: undefined })
+    expect(extractEffortEstimate(`a ${est('{nope')} b`).estimate).toBeUndefined()
+  })
+  it('is stored on the task and never shown in the transcript', () => {
+    const task = makeTask()
+    applyAgentEvent(task, reply(est({ duration: 'medium', reason: 'few files' })))
+    expect(task.effortEstimate).toEqual({ duration: 'medium', reason: 'few files' })
+    expect(task.messages).toEqual([]) // a reply of only the estimate adds no chat item
+    applyAgentEvent(task, reply(`${est({ duration: 'long' })}\nWorking.`))
+    expect(task.effortEstimate?.duration).toBe('long')
+    expect(JSON.stringify(task.messages)).not.toContain('effort-estimate')
+    expect(task.messages).toMatchObject([{ kind: 'assistant', text: 'Working.' }])
   })
 })

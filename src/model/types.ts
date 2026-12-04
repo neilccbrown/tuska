@@ -104,6 +104,12 @@ export interface DevServer {
   code?: number | null
 }
 
+/** The agent's up-front guess at how long its reply to the latest prompt will take. */
+export interface EffortEstimate {
+  duration: 'short' | 'medium' | 'long'
+  reason?: string
+}
+
 export interface Task {
   id: string
   name: string
@@ -114,6 +120,8 @@ export interface Task {
   description?: string
   /** Actions the user allowed for the rest of this task (keys from approval requests). */
   allowedActions?: string[]
+  /** Estimate for the current/latest reply; reset on each prompt. Not shown in the UI (yet). */
+  effortEstimate?: EffortEstimate
   /** State reported in the current reply, applied when the run finishes. */
   reportedState?: AgentState
   /** True once the Upload button was used (and no other prompt sent since): the button is then "Done". */

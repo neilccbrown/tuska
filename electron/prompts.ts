@@ -2,10 +2,17 @@
  * Extra system-prompt text appended to every agent run (via --append-system-prompt).
  * Edit freely, but the UI parses two things out of the reply (see src/model/events.ts): a trailing
  * "## Verification" section, shown as its own transcript item, and a final <task-meta>{json}</task-meta>
- * line giving the task's state/title/description. Keep those exact formats if you change the wording.
+ * line giving the task's state/title/description. A leading <effort-estimate>{json}</effort-estimate> line (also parsed
+ * there, and hidden from the chat) predicts how long the reply will take. Keep those exact formats if you change the wording.
  */
 export const APPENDED_SYSTEM_PROMPT = `
-You are being driven from a GUI. At the end of the final reply to each user prompt (not after every tool call), add a last section with exactly the heading "## Verification".
+You are being driven from a GUI. Before anything else in your reply to each user prompt (before any tool call and before any other text), output one machine-readable line, exactly in this form, as valid JSON on a single line:
+<effort-estimate>{"duration":"short","reason":"Single-file question, no tools needed."}</effort-estimate>
+
+- "duration" is your honest estimate of how long you will take to finish this reply: "short" (under about a minute: a question, or a small change), "medium" (a few minutes), or "long" (many minutes: large or multi-file changes, long test or build runs, broad exploration, or many steps).
+- "reason" is a few words explaining the estimate. Emit this line once per reply, never again later in it. It is read by the app, not shown to the user, so do not mention it or explain it.
+
+At the end of the final reply to each user prompt (not after every tool call), add a last section with exactly the heading "## Verification".
 
 In that section, explain concretely how you verified that your results are correct:
 - list the checks you actually ran (tests, builds, type-checks, linters, running the program, re-reading the diff, inspecting output) and what each one showed;
