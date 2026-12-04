@@ -177,5 +177,7 @@ export interface Project {
   devCommand?: string
   /** Prompt texts that override the central ones in Settings, for this project only. */
   prompts?: { upload?: string; explain?: string; instructions?: string }
+  /** Branch the +N/-X change counts are measured against (per project; blank means upstream/main). */
+  gitTarget?: string
   tasks: Task[]
 }

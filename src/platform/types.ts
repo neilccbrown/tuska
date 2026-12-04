@@ -39,7 +39,7 @@ export interface RepoState {
   uncommitted: number
   unpushed: number
   stashes: number
-  /** Lines added / removed in the working copy relative to HEAD. */
+  /** Lines added / removed relative to the upstream default branch (HEAD if none). */
   added?: number
   removed?: number
   /** The commit currently checked out. */
@@ -162,7 +162,7 @@ export interface Platform {
   /** Stops the task's dev server. */
   stopDevServer(taskId: string): Promise<void>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
-  getRepoState(cwd: string): Promise<RepoState>
+  getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
   /** Deletes a task's working copy from disk. */
   removeCheckout(cwd: string): Promise<void>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */

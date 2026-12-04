@@ -17,7 +17,7 @@
  *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
  *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
- *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
+ *   POST /api/repo-state { cwd, targetBranch? } -> { uncommitted, unpushed, stashes }
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/commit-ci { ciUrl, sha } -> { state: 'none'|'pending'|'passed'|'failed', runs, failedName? }
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
@@ -200,8 +200,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/repo-state') {
-    const { cwd } = JSON.parse(await readBody(req))
-    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd)))
+    const { cwd, targetBranch } = JSON.parse(await readBody(req))
+    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch))
   }
   if (req.method === 'POST' && url.pathname === '/api/remove-checkout') {
     const { cwd } = JSON.parse(await readBody(req))

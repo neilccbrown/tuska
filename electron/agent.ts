@@ -192,7 +192,7 @@ export interface RepoState {
   /** Commits on any local branch that exist on no remote. */
   unpushed: number
   stashes: number
-  /** Lines added / removed in the working copy relative to HEAD (tracked and staged files; untracked files only once `git add`ed). */
+  /** Lines added / removed as a pull request against the upstream default branch would show them: working copy vs the merge-base (HEAD if there is no upstream). Untracked files only count once `git add`ed. */
   added: number
   removed: number
   /** The commit currently checked out (absent in a repository with no commits). */
@@ -217,6 +217,23 @@ export async function remoteRefsSnapshot(cwd: string): Promise<string | null> {
   }
 }
 
+/** A branch name the user may configure as the diff target: plain ref characters only, never something git could read as an option. */
+const SAFE_REF = /^[\w][\w./-]{0,199}$/
+
+/**
+ * The branch a pull request would be measured against: the `preferred` one if it exists in this checkout, else the
+ * upstream default branch (origin/HEAD, then origin/main, origin/master), else undefined.
+ */
+export async function findBaseBranch(cwd: string, preferred?: unknown): Promise<string | undefined> {
+  const tryGit = (args: string[]) => git(cwd, args).then((o) => o.trim(), () => '')
+  const head = await tryGit(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+  const wanted = typeof preferred === 'string' && SAFE_REF.test(preferred.trim()) ? [preferred.trim()] : []
+  for (const c of [...wanted, head, 'origin/main', 'origin/master'].filter(Boolean)) {
+    if (await tryGit(['rev-parse', '--verify', '--quiet', `${c}^{commit}`])) return c
+  }
+  return undefined
+}
+
 /** Sums `git diff --numstat` output (binary files show "-" and count as 0). */
 export function sumNumstat(out: string): { added: number; removed: number } {
   let added = 0, removed = 0
@@ -231,13 +248,15 @@ export function sumNumstat(out: string): { added: number; removed: number } {
 const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
 
 /** Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. */
-export async function getRepoState(cwd: string): Promise<RepoState> {
+export async function getRepoState(cwd: string, targetBranch?: unknown): Promise<RepoState> {
+  const base = await findBaseBranch(cwd, targetBranch)
+  const mergeBase = base ? (await git(cwd, ['merge-base', 'HEAD', base]).catch(() => '')).trim() : ''
   const [status, unpushed, stash, head, numstat] = await Promise.all([
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),
     git(cwd, ['stash', 'list']),
     git(cwd, ['rev-parse', 'HEAD']).catch(() => ''),
-    git(cwd, ['diff', 'HEAD', '--numstat']).catch(() => ''),
+    git(cwd, ['diff', mergeBase || 'HEAD', '--numstat']).catch(() => ''),
   ])
   return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), ...sumNumstat(numstat), head: head.trim() || undefined }
 }

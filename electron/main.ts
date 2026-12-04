@@ -133,7 +133,7 @@ handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?:
   if (!broker.respond(String(id), d)) throw new Error('This approval request is no longer pending.')
 })
 
-handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd)))
+handle('repo:state', (_e, cwd: string, targetBranch?: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd), targetBranch))
 
 handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
 

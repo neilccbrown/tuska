@@ -65,6 +65,18 @@ describe('getRepoState', () => {
     fs.appendFileSync(path.join(dest, 'README.md'), 'q\n'); git(dest, 'stash -q')
     expect((await getRepoState(dest)).stashes).toBe(1)
   })
+  it('measures against the configured target branch, falling back to origin when it does not exist', async () => {
+    const dest = await cloneRepo(root, 'state-target', `file://${origin}`)
+    fs.writeFileSync(path.join(dest, 'a.txt'), '1\n'); git(dest, 'add -A'); git(dest, 'commit -qm a')
+    git(dest, 'remote add upstream ' + origin); git(dest, 'fetch -q upstream')
+    fs.writeFileSync(path.join(dest, 'b.txt'), '1\n2\n'); git(dest, 'add -A'); git(dest, 'commit -qm b')
+    git(dest, 'branch -f mid HEAD~1')
+    expect(await getRepoState(dest)).toMatchObject({ added: 3 }) // default: origin's branch
+    expect(await getRepoState(dest, 'mid')).toMatchObject({ added: 2 }) // only b.txt is beyond "mid"
+    expect(await getRepoState(dest, 'upstream/main')).toMatchObject({ added: 3 })
+    expect(await getRepoState(dest, 'nope/missing')).toMatchObject({ added: 3 }) // unknown: falls back
+    expect(await getRepoState(dest, '--output=x')).toMatchObject({ added: 3 }) // option-like: ignored
+  })
   it('rejects a directory that is not a repository', async () => {
     await expect(getRepoState(tmpDir())).rejects.toThrow()
   })

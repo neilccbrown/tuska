@@ -253,3 +253,27 @@ test('German is offered in the language picker and translates the main screen', 
   await expect(page.getByRole('button', { name: 'Hochladen' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible()
 })
+
+test('the Git tab has a per-project target branch for diff calculation, defaulting to upstream/main and remembered', async ({ page, request }) => {
+  await addProject(page)
+  await newTask(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('tab', { name: 'Git' }).click()
+  const field = dialog.getByRole('textbox', { name: 'Target branch for diff calculation' })
+  await expect(field).toHaveValue('')
+  await expect(field).toHaveAttribute('placeholder', 'upstream/main')
+  await field.fill('origin/develop')
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await dialog.getByRole('tab', { name: 'Git' }).click()
+  await expect(field).toHaveValue('origin/develop')
+})
+
+test('without a selected task the Git tab asks for one', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('tab', { name: 'Git' }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Target branch for diff calculation' })).toHaveCount(0)
+  await expect(dialog.getByText('Select a task to set this for its project.')).toBeVisible()
+})

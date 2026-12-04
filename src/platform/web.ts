@@ -137,9 +137,9 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/checkout-file-write', JSON.stringify(req))
   },
-  async getRepoState(cwd) {
+  async getRepoState(cwd, targetBranch) {
     await needBackend()
-    return api('POST', '/api/repo-state', JSON.stringify({ cwd }))
+    return api('POST', '/api/repo-state', JSON.stringify({ cwd, targetBranch }))
   },
   async removeCheckout(cwd) {
     await needBackend()

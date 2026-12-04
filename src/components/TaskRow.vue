@@ -22,6 +22,18 @@ const unsaved = computed(() => {
   if (r.unpushed) parts.push(`${r.unpushed} unpushed commit${r.unpushed === 1 ? '' : 's'}`)
   return parts.length ? parts.join(', ') : undefined
 })
+
+/** Lines added / removed as a PR against upstream main would show them (same figures as the chat header). */
+const diff = computed(() => {
+  const r = repoStates.value[props.task.id]
+  if (!r || props.task.archived || (!r.added && !r.removed)) return undefined
+  return { added: r.added ?? 0, removed: r.removed ?? 0 }
+})
+const diffTitle = computed(() => {
+  const d = diff.value
+  if (!d) return ''
+  return `${d.added} added, ${d.removed} removed compared with upstream main${unsaved.value ? ` (${unsaved.value})` : ''}`
+})
 </script>
 
 <template>
@@ -32,7 +44,7 @@ const unsaved = computed(() => {
     </svg>
     <StatusIcon v-else :status="task.finishCiFailed ? 'error' : task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
-    <span v-if="unsaved" class="unsaved" :title="`${unsaved}: this work exists only in the task's working copy`" aria-label="Unsaved work">●</span>
+    <span v-if="diff" class="diffstat" data-testid="task-diffstat" :title="diffTitle"><span class="add">+{{ diff.added }}</span><span class="del">-{{ diff.removed }}</span></span>
     <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
 </template>
@@ -46,6 +58,8 @@ const unsaved = computed(() => {
 .finishing { flex: none; color: var(--c-await); }
 .finishing.working { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.unsaved { flex: none; font-size: 0.769rem; color: var(--c-await); }
+.diffstat { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 0.692rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.diffstat .add { color: #2da44e; }
+.diffstat .del { color: #cf222e; }
 .cost { flex: none; font-size: 0.846rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 </style>

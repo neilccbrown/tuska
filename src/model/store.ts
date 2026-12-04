@@ -3,7 +3,7 @@ import { platform, type Issue, type RepoState, type RepoStats, type SetupResult 
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
-import { explainPromptFor, instructionsFor, uploadPromptFor } from './settings'
+import { explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { noteInit } from './slashCommands'
@@ -175,8 +175,15 @@ export const repoStates = ref<Record<string, RepoState>>({})
 export async function refreshRepoState(task: Task) {
   if (task.checkout?.state !== 'ready') return
   try {
-    repoStates.value[task.id] = await platform.getRepoState(task.checkout.path)
+    repoStates.value[task.id] = await platform.getRepoState(task.checkout.path, gitTargetFor(projectOf(task)))
   } catch { /* checkout gone or no backend */ }
+}
+
+/** Re-measures a project's checkouts after its target branch changes (called once the user stops typing). */
+const targetTimers = new Map<string, ReturnType<typeof setTimeout>>()
+export function gitTargetChanged(project: Project) {
+  clearTimeout(targetTimers.get(project.id))
+  targetTimers.set(project.id, setTimeout(() => project.tasks.forEach((t) => void refreshRepoState(t)), 500))
 }
 
 /** False only when the checkout is known to hold nothing that isn't already pushed; unknown counts as "might have some". */

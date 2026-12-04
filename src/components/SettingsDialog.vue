@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { DEFAULT_EXPLAIN_PROMPT, DEFAULT_UPLOAD_PROMPT, prompts, theme, type PromptKey } from '../model/settings'
+import { DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, prompts, theme, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
+import { gitTargetChanged } from '../model/store'
 import type { Project } from '../model/types'
 
 const props = defineProps<{ open: boolean; project?: Project }>()
@@ -10,6 +11,7 @@ const dialog = ref<HTMLDialogElement>()
 
 const sections: { id: string; label: MessageKey }[] = [
   { id: 'interface', label: 'settings.tab.interface' },
+  { id: 'git', label: 'settings.tab.git' },
   { id: 'prompts', label: 'settings.tab.prompts' },
 ]
 
@@ -62,6 +64,18 @@ watch(() => props.open, (open) => {
             <select v-model="locale" :aria-label="t('settings.language.aria')">
               <option v-for="l in LOCALES" :key="l.code" :value="l.code">{{ l.name }}</option>
             </select>
+          </fieldset>
+          <fieldset v-if="section === 'git'">
+            <legend>{{ t('settings.git.target') }}</legend>
+            <label class="stack">
+              <span class="hint">{{ t('settings.git.target.hint') }}</span>
+              <input
+                v-if="project" :aria-label="t('settings.git.target')" type="text" spellcheck="false" :placeholder="DEFAULT_GIT_TARGET"
+                :value="project.gitTarget ?? ''" @input="project.gitTarget = ($event.target as HTMLInputElement).value || undefined; gitTargetChanged(project)"
+              >
+            </label>
+            <p v-if="project" class="hint">{{ t('settings.git.project', { project: project.name }) }}</p>
+            <p v-else class="hint">{{ t('settings.selectTaskGit') }}</p>
           </fieldset>
           <template v-if="section === 'prompts'">
             <fieldset v-for="e in entries" :key="e.key">

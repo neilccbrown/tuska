@@ -16,6 +16,15 @@ watch(theme, (t) => {
   try { localStorage.setItem(THEME_KEY, t) } catch { /* storage unavailable: keep it for this session only */ }
 }, { immediate: true })
 
+// ---- Git ----
+
+export const DEFAULT_GIT_TARGET = 'upstream/main'
+
+/** The branch a project's +N/-X figures are measured against: its own setting, else the default. If a checkout lacks it, origin's default branch is used. */
+export function gitTargetFor(project?: { gitTarget?: string }): string {
+  return project?.gitTarget?.trim() || DEFAULT_GIT_TARGET
+}
+
 // ---- Prompts ----
 
 export type PromptKey = 'upload' | 'explain' | 'instructions'

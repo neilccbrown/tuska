@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { agentEnv, git, projectConfigArgs, resolveBinary, sandboxArgs, validateCheckout } from './agent'
+import { agentEnv, findBaseBranch, git, projectConfigArgs, resolveBinary, sandboxArgs, validateCheckout } from './agent'
 
 /** Explaining a change needs some judgement, so this is a bigger model than the command summaries use. Override with TUSKA_EXPLAIN_MODEL. */
 const MODEL = () => process.env.TUSKA_EXPLAIN_MODEL || 'sonnet'
@@ -34,11 +34,7 @@ const tryGit = (cwd: string, args: string[]) => git(cwd, args).then((s) => s.tri
 
 /** What a pull request filed right now would contain: commits since the base, plus anything not yet committed. */
 export async function gatherChanges(cwd: string): Promise<ChangeOverview> {
-  let base: string | undefined
-  const head = await tryGit(cwd, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
-  for (const c of [head, 'origin/main', 'origin/master'].filter(Boolean)) {
-    if (await tryGit(cwd, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`])) { base = c; break }
-  }
+  const base = await findBaseBranch(cwd)
   const mergeBase = base ? await tryGit(cwd, ['merge-base', 'HEAD', base]) : ''
   const [stat, status, commits] = await Promise.all([
     tryGit(cwd, ['diff', '--stat=120', mergeBase || 'HEAD']),
