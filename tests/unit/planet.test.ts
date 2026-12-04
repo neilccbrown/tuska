@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { cloneRepo, detachFromPlanet, discardPlanet, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
-import { ensurePlanet, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
+import { ensurePlanet, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
 const made: string[] = []
@@ -298,5 +298,44 @@ describe('the new-project wizard probe', () => {
     expect((await probeRepo(root, url)).planetCreated).toBe(false)
     expect(discardPlanet(root, url)).toBe(false)
     expect(await planetHealthy(planetPath(root, url))).toBe(true)
+  })
+})
+
+describe('searching file contents in the planet', () => {
+  const write = (name: string, text: string | Buffer) => {
+    fs.mkdirSync(path.dirname(path.join(origin, name)), { recursive: true })
+    fs.writeFileSync(path.join(origin, name), text)
+  }
+  const commitAll = () => { git(origin, 'add -A'); git(origin, 'commit -qm more') }
+
+  it('finds literal text with its file and line, skipping binary files', async () => {
+    write('src/a.txt', 'first\nneedle (a.b)*\nlast\n'); write('bin.dat', Buffer.from('\0needle (a.b)*')); commitAll()
+    await ensurePlanet(root, url)
+    const r = await searchPlanetContent(root, url, '(a.b)*', true)
+    expect(r).toEqual({ matches: [{ path: 'src/a.txt', line: 2, text: 'needle (a.b)*' }], truncated: false })
+  })
+
+  it('ignores case unless asked to match it, and reports no matches as an empty result', async () => {
+    write('c.txt', 'Hello\n'); commitAll()
+    await ensurePlanet(root, url)
+    expect((await searchPlanetContent(root, url, 'hello', false)).matches.map((m) => m.path)).toContain('c.txt')
+    expect((await searchPlanetContent(root, url, 'hello', true)).matches.map((m) => m.path)).not.toContain('c.txt')
+    expect(await searchPlanetContent(root, url, 'zzz-not-there', false)).toEqual({ matches: [], truncated: false })
+  })
+
+  it('caps the number of matches, and refuses an unusable query or an unfetched project', async () => {
+    write('many.txt', 'x\n'.repeat(MAX_CONTENT_MATCHES + 50)); commitAll()
+    await ensurePlanet(root, url)
+    const r = await searchPlanetContent(root, url, 'x', true)
+    expect(r.matches).toHaveLength(MAX_CONTENT_MATCHES)
+    expect(r.truncated).toBe(true)
+    await expect(searchPlanetContent(root, url, '', true)).rejects.toThrow('Invalid search text')
+    await expect(searchPlanetContent(root, 'file:///nowhere/else', 'x', true)).rejects.toThrow('not been fetched')
+  })
+
+  it('treats a query starting with a dash as text, not as an option', async () => {
+    write('d.txt', '--version\n'); commitAll()
+    await ensurePlanet(root, url)
+    expect((await searchPlanetContent(root, url, '--version', true)).matches).toHaveLength(1)
   })
 })

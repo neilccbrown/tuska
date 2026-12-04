@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { treeRows } from '../../src/model/fileTree'
+import { ancestors, matchFileNames, treeRows } from '../../src/model/fileTree'
 
 const paths = ['README.md', 'src/b.ts', 'src/a.ts', 'src/ui/x.vue', 'docs/guide.md', 'a.txt']
 
@@ -17,5 +17,28 @@ describe('treeRows', () => {
 
   it('handles an empty repository', () => {
     expect(treeRows([], new Set())).toEqual([])
+  })
+})
+
+describe('matchFileNames', () => {
+  const files = ['src/App.vue', 'src/app.test.ts', 'docs/a.b.md', 'README.md']
+  it('matches the text literally, ignoring case by default', () => {
+    expect(matchFileNames(files, 'app', false)).toEqual(['src/App.vue', 'src/app.test.ts'])
+    expect(matchFileNames(files, 'app', true)).toEqual(['src/app.test.ts'])
+  })
+  it('does not treat the query as a pattern', () => {
+    expect(matchFileNames(files, 'a.b', false)).toEqual(['docs/a.b.md'])
+    expect(matchFileNames(files, '.*', false)).toEqual([])
+  })
+  it('matches directory names too, and nothing for an empty query', () => {
+    expect(matchFileNames(files, 'docs/', false)).toEqual(['docs/a.b.md'])
+    expect(matchFileNames(files, '', false)).toEqual([])
+  })
+})
+
+describe('ancestors', () => {
+  it('lists the enclosing folders, outermost first', () => {
+    expect(ancestors('a/b/c.txt')).toEqual(['a', 'a/b'])
+    expect(ancestors('top.txt')).toEqual([])
   })
 })

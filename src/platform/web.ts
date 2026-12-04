@@ -99,6 +99,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ files: string[] }>('POST', '/api/project-files', JSON.stringify({ gitUrl }))).files
   },
+  async searchProjectContent(req) {
+    await needBackend()
+    return api('POST', '/api/project-search', JSON.stringify(req))
+  },
   async getRepoState(cwd) {
     await needBackend()
     return api('POST', '/api/repo-state', JSON.stringify({ cwd }))

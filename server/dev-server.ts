@@ -8,6 +8,7 @@
  *   PUT  /api/state   -> saves the request body
  *   POST /api/dogfood/update -> DogfoodResult (dogfood mode only: git pull --ff-only on the app's own repo, npm ci if dependencies changed, then asks scripts/dev.mjs to restart everything)
  *   POST /api/clone   { taskId, gitUrl } -> { path }
+ *   POST /api/project-search { gitUrl, query, matchCase } -> { matches: { path, line, text }[], truncated } (literal text search of the file contents in the project's planet)
  *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
  *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
@@ -36,7 +37,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
@@ -130,6 +131,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/project-files') {
     const { gitUrl } = JSON.parse(await readBody(req))
     return json(res, 200, { files: await listProjectFiles(CHECKOUTS, String(gitUrl)) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/project-search') {
+    const { gitUrl, query, matchCase } = JSON.parse(await readBody(req))
+    return json(res, 200, await searchProjectContent(CHECKOUTS, String(gitUrl), String(query), !!matchCase))
   }
   if (req.method === 'POST' && url.pathname === '/api/send') {
     const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))

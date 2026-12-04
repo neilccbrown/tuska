@@ -6,7 +6,7 @@ import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, listPlanetFiles, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { createSatellite, ensurePlanet, listPlanetFiles, searchPlanetContent, type ContentSearchResult, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
 import { detectProject, repoFilesFromGit, devServerEnv, devServerNote, type ProjectDetection } from './setup'
 
@@ -73,6 +73,12 @@ export function discardPlanet(root: string, gitUrl: string): boolean {
 export async function listProjectFiles(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}): Promise<string[]> {
   if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
   return listPlanetFiles(root, gitUrl, onProgress)
+}
+
+/** Searches the file contents in a project's planet (as left by listProjectFiles) for literal text. */
+export async function searchProjectContent(root: string, gitUrl: string, query: string, matchCase: boolean): Promise<ContentSearchResult> {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL')
+  return searchPlanetContent(root, gitUrl, query, matchCase)
 }
 
 export { resolveBinary } from './bin'

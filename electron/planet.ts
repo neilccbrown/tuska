@@ -170,6 +170,51 @@ export async function listPlanetFiles(root: string, gitUrl: string, onProgress: 
   return out.split('\0').filter(Boolean).sort()
 }
 
+export interface ContentMatch { path: string; line: number; text: string }
+export interface ContentSearchResult { matches: ContentMatch[]; /** True if there were more matches than the cap. */ truncated: boolean }
+
+export const MAX_CONTENT_MATCHES = 500
+const MAX_MATCH_TEXT = 300
+
+/**
+ * Finds `query` literally (not as a pattern) in the text files at the planet's HEAD, using git grep (binary files are
+ * skipped). Does not update the planet; list the files first for that. Stops early once it has enough matches.
+ */
+export function searchPlanetContent(root: string, gitUrl: string, query: string, matchCase: boolean): Promise<ContentSearchResult> {
+  if (typeof query !== 'string' || !query || query.length > 200 || /[\0\r\n]/.test(query)) return Promise.reject(new Error('Invalid search text'))
+  const dir = planetPath(root, gitUrl)
+  if (!fs.existsSync(dir)) return Promise.reject(new Error('This project has not been fetched yet; open its files first'))
+  return new Promise((resolve, reject) => {
+    const args = ['grep', '-F', '-I', '-n', '-z', '--no-color', ...(matchCase ? [] : ['-i']), '-e', query, 'HEAD']
+    const child = spawn('git', args, { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
+    const matches: ContentMatch[] = []
+    let pending = '', err = '', truncated = false, done = false
+    const timer = setTimeout(() => child.kill(), 60000)
+    const take = (record: string) => {
+      const parts = record.split('\0')
+      if (parts.length < 3 || !parts[0].startsWith('HEAD:')) return
+      if (matches.length >= MAX_CONTENT_MATCHES) { truncated = true; return }
+      matches.push({ path: parts[0].slice(5), line: Number(parts[1]), text: parts.slice(2).join('\0').slice(0, MAX_MATCH_TEXT) })
+    }
+    child.stdout.on('data', (d: Buffer) => {
+      pending += d.toString('utf8')
+      const lines = pending.split('\n')
+      pending = lines.pop() ?? ''
+      for (const l of lines) take(l)
+      if (truncated && !done) child.kill() // enough: no need to read the rest of a huge result
+    })
+    child.stderr.on('data', (d: Buffer) => { err += d.toString() })
+    child.on('error', (e) => { clearTimeout(timer); reject(e) })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      done = true
+      if (pending) take(pending)
+      if (truncated || code === 0 || code === 1) return resolve({ matches, truncated })
+      reject(new Error(err.trim() || `git grep failed (${code})`))
+    })
+  })
+}
+
 /** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
 export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}) {
   onProgress('Creating checkout')

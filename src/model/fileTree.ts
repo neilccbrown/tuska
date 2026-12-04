@@ -38,3 +38,16 @@ export function treeRows(paths: string[], open: ReadonlySet<string>): TreeRow[] 
   walk(root, 0)
   return rows
 }
+
+/** The paths that contain `query` literally (not as a pattern), in their given order. */
+export function matchFileNames(paths: string[], query: string, matchCase: boolean): string[] {
+  if (!query) return []
+  const q = matchCase ? query : query.toLowerCase()
+  return paths.filter((p) => (matchCase ? p : p.toLowerCase()).includes(q))
+}
+
+/** Every folder that contains `path`, outermost first ("a/b/c.txt" -> "a", "a/b"). */
+export function ancestors(path: string): string[] {
+  const parts = path.split('/').slice(0, -1)
+  return parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+}

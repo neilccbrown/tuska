@@ -1,4 +1,4 @@
-import type { CommitCi, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CommitCi, ContentSearchRequest, ContentSearchResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
@@ -19,6 +19,7 @@ interface ElectronAPI {
   explainChanges(req: { cwd: string; prompt: string }): Promise<{ text: string }>
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
   listProjectFiles(gitUrl: string): Promise<string[]>
+  searchProjectContent(req: ContentSearchRequest): Promise<ContentSearchResult>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
@@ -55,6 +56,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     explainChanges: (req) => api.explainChanges(req),
     summarizeCommand: (req) => api.summarizeCommand(req),
     listProjectFiles: (gitUrl) => api.listProjectFiles(gitUrl),
+    searchProjectContent: (req) => api.searchProjectContent(req),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),
     saveState: (json) => api.saveState(json),

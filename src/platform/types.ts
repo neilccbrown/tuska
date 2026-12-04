@@ -116,6 +116,13 @@ export interface DogfoodResult {
   output: string
 }
 
+export interface ContentSearchRequest { gitUrl: string; query: string; matchCase: boolean }
+export interface ContentSearchResult {
+  matches: { path: string; line: number; text: string }[]
+  /** True if there were more matches than were returned. */
+  truncated: boolean
+}
+
 /** Everything the UI needs from the host environment. Add native features here. */
 export interface Platform {
   getAppInfo(): Promise<AppInfo>
@@ -165,6 +172,8 @@ export interface Platform {
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Updates the project's shared repository (its planet) from the remote, then lists the paths of the files committed there. Rejects if it can't be set up. */
   listProjectFiles(gitUrl: string): Promise<string[]>
+  /** Finds literal text in the text files of the project's shared repository (as last updated by listProjectFiles). */
+  searchProjectContent(req: ContentSearchRequest): Promise<ContentSearchResult>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** App state as JSON text, or null on first run. */
