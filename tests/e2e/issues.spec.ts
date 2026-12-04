@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, API, mockClone, freshApp, prompt } from './helpers'
+import { addProject, API, mockClone, freshApp, prompt, clickNewTask } from './helpers'
 
 const issue = (n: number, title: string, over = {}) => ({
   id: String(n), key: `#${n}`, title, url: `https://github.com/up/stream/issues/${n}`, state: 'open',
@@ -13,7 +13,7 @@ test.beforeEach(async ({ page, request }) => {
 })
 
 async function openBrowser(page: Page) {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await page.getByRole('button', { name: /Fix ticket \/ issue/ }).click()
 }
 
@@ -76,21 +76,21 @@ test('shows an error, and the cross cancels back to choosing a task type', async
 })
 
 test('"Edit a file directly" opens the new task\'s own file view', async ({ page }) => {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await page.getByRole('button', { name: /Edit a file directly/ }).click()
   await expect(page.getByRole('button', { name: 'Close file view' })).toBeVisible()
   await expect(page.getByText('What kind of task is this?')).toHaveCount(0)
 })
 
 test('typing in the picker\'s free text box starts a free text task', async ({ page }) => {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await expect(page.getByRole('button', { name: /Address CI failure/ })).toBeVisible()
   await prompt(page).fill('hello there')
   await expect(prompt(page)).toHaveValue('hello there')
 })
 
 test('the prompt box does not move when typing turns the new task into a free text task', async ({ page }) => {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await expect(page.getByRole('button', { name: /Address CI failure/ })).toBeVisible()
   const before = await prompt(page).boundingBox()
   await prompt(page).fill('h')
@@ -102,7 +102,7 @@ test('the choice survives switching to another task and back', async ({ page }) 
   await page.route('**/api/issues', (route) => route.fulfill({ json: list([issue(1, 'Only one')]) }))
   await openBrowser(page)
   await expect(page.getByText('Choose a ticket to fix')).toBeVisible()
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await expect(page.getByText('What kind of task is this?')).toBeVisible()
   await page.locator('.task').first().click()
   await expect(page.getByText('Choose a ticket to fix')).toBeVisible()
@@ -117,7 +117,7 @@ test('with an upstream, tickets come from upstream by default and a dropdown swi
     requests.push(q)
     return route.fulfill({ json: list([issue(1, q.repoUrl.includes('/up/') ? 'Upstream ticket' : 'Fork ticket')]) })
   })
-  await page.getByRole('button', { name: 'New task' }).last().click({ force: true })
+  await clickNewTask(page, 'last')
   await page.getByRole('button', { name: /Fix ticket \/ issue/ }).click()
 
   await expect(page.getByText('Upstream ticket')).toBeVisible()

@@ -174,16 +174,16 @@ watch(() => props.open, (open) => {
 </template>
 
 <style scoped>
-dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 560px; max-width: 90vw; }
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 80vw; height: 80vh; max-width: none; max-height: none; }
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
-.box { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.box { box-sizing: border-box; height: 100%; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 h2 { margin: 0; font-size: 1.154rem; }
-.body { display: flex; gap: 16px; min-height: 180px; }
+.body { display: flex; gap: 16px; flex: 1; min-height: 0; }
 .tabs { flex: none; width: 130px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); padding-right: 10px; }
 .tab { text-align: left; border: 0; background: transparent; }
 .tab:hover { background: var(--bg-hover); }
 .tab.active { background: var(--bg-selected); }
-.panel { flex: 1; display: flex; flex-direction: column; gap: 14px; max-height: 60vh; overflow: auto; }
+.panel { flex: 1; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 label { display: flex; align-items: center; gap: 6px; cursor: pointer; }

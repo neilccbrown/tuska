@@ -50,9 +50,16 @@ export async function chooseFreeText(page: Page) {
   await prompt(page).fill('')
 }
 
+/** Opens a project heading's right-click menu and chooses New task (first project by default, or 'last'). */
+export async function clickNewTask(page: Page, which: 'first' | 'last' = 'first') {
+  const rows = page.locator('.project-row')
+  await (which === 'first' ? rows.first() : rows.last()).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'New task' }).click()
+}
+
 /** Adds a task, chooses a type, and waits for its checkout to finish cloning. */
 export async function newTask(page: Page, type = 'Free text prompt') {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   if (type === 'Free text prompt') await chooseFreeText(page)
   else await page.getByRole('button', { name: new RegExp(type) }).click()
   await expect(prompt(page)).toBeVisible()

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import fs from 'node:fs'
-import { addProject, API, chooseFreeText, freshApp, taskRow } from './helpers'
+import { addProject, API, chooseFreeText, freshApp, taskRow, clickNewTask } from './helpers'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
@@ -37,7 +37,7 @@ test('folders expand and collapse, and selecting a task leaves the file view', a
   await tree.getByRole('treeitem', { name: 'src' }).click()
   await expect(tree.getByRole('treeitem', { name: 'app.ts' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'New task' }).click()
+  await clickNewTask(page)
   await expect(tree).toBeHidden()
   await expect(taskRow(page, 'Task 1')).toBeVisible()
 })
@@ -159,7 +159,7 @@ test('a file from the shared repository opens read-only, and Edit starts a task 
 
 test('Files… on a task opens its working copy, writable straight away, and Ctrl/Cmd+S saves', async ({ page, request }) => {
   await addProject(page)
-  await page.getByRole('button', { name: 'New task' }).click()
+  await clickNewTask(page)
   const dir = await checkoutPath(request)
   fs.writeFileSync(`${dir}/brand-new.txt`, 'made by the agent\n') // files that are not committed show up too
   await taskRow(page, 'Task 1').click({ button: 'right' })
@@ -181,7 +181,7 @@ test('Files… on a task opens its working copy, writable straight away, and Ctr
 
 test('saving a file edit updates the task row’s +/- count and describes the task as manually edited', async ({ page, request }) => {
   await addProject(page)
-  await page.getByRole('button', { name: 'New task' }).click()
+  await clickNewTask(page)
   await checkoutPath(request)
   await chooseFreeText(page) // a task shows its description once it has a type
   await taskRow(page, 'Task 1').click({ button: 'right' })
@@ -232,7 +232,7 @@ test('files are highlighted by their extension, and binary or huge files are not
 
 test('saving over a file that changed on disk offers to overwrite or reload; unsaved edits are guarded', async ({ page, request }) => {
   await addProject(page)
-  await page.getByRole('button', { name: 'New task' }).click()
+  await clickNewTask(page)
   const dir = await checkoutPath(request)
   await taskRow(page, 'Task 1').click({ button: 'right' })
   await page.getByRole('menu').getByText('Files…').click()
@@ -294,14 +294,14 @@ test('markdown headings are coloured, and the tree marks which files are text', 
 
 test('leaving a task while it is in the file view and coming back returns to the same file, with its latest content', async ({ page, request }) => {
   await addProject(page)
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   const dir = await checkoutPath(request)
   await taskRow(page, 'Task 1').click({ button: 'right' })
   await page.getByRole('menu').getByText('Files…').click()
   await page.getByRole('tree', { name: 'Task files' }).getByRole('treeitem', { name: 'README.md' }).click({ timeout: 30000 })
   await expect(editorText(page)).toContainText('hello')
 
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true }) // another task, which is not in the file view
+  await clickNewTask(page) // another task, which is not in the file view
   await expect(page.getByRole('tree', { name: 'Task files' })).toBeHidden()
   fs.writeFileSync(`${dir}/README.md`, 'changed while away\n')
 
@@ -322,7 +322,7 @@ test('leaving a task while it is in the file view and coming back returns to the
 test('leaving a task in the file view saves its edits without asking, and coming back restores scroll position and expanded folders', async ({ page, request }) => {
   page.on('dialog', (d) => { throw new Error(`unexpected dialog: ${d.message()}`) })
   await addProject(page)
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   const dir = await checkoutPath(request)
   fs.mkdirSync(`${dir}/deep/er`, { recursive: true })
   fs.writeFileSync(`${dir}/deep/er/long.txt`, Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join('\n') + '\n')
@@ -342,7 +342,7 @@ test('leaving a task in the file view saves its edits without asking, and coming
   await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop = 3000 })
   await expect.poll(() => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)).toBeGreaterThan(2000)
 
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await expect(files).toBeHidden()
   await expect.poll(() => fs.readFileSync(`${dir}/deep/er/long.txt`, 'utf8').startsWith('EDIT line 1')).toBe(true)
 
