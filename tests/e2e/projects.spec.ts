@@ -11,12 +11,12 @@ test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
 test('starts empty, with an empty URL field in the new-project dialog', async ({ page }) => {
   await expect(page.getByText('Select a task')).toBeVisible()
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   await expect(page.getByLabel('Origin repository URL')).toHaveValue('')
 })
 
 test('validates URLs, then clones and adds a project named after the repository', async ({ page }) => {
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
   const clone = dialog.getByRole('button', { name: 'Clone >' })
 
@@ -37,7 +37,7 @@ test('validates URLs, then clones and adds a project named after the repository'
 })
 
 test('a failed clone stays on the first step with the error', async ({ page }) => {
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill('file:///definitely/not/a/repo')
   await dialog.getByRole('button', { name: 'Clone >' }).click()
@@ -46,7 +46,7 @@ test('a failed clone stays on the first step with the error', async ({ page }) =
 })
 
 test('step two detects a web project, guesses its command, and offers contribute options with editable presets', async ({ page }) => {
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(WEB_URL)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
@@ -82,7 +82,7 @@ test('cancelling on the second step removes the shared clone made by the first',
   fs.rmSync(repo, { recursive: true, force: true })
   execFileSync('git', ['clone', '-q', WEB_REPO, repo])
   for (const d of planetsFor('wizard-cancel')) fs.rmSync(path.join(PLANETS, d), { recursive: true, force: true })
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(`file://${repo}`)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
@@ -96,14 +96,14 @@ test('cancelling on the second step removes the shared clone made by the first',
 
 test('rejects adding the same project twice', async ({ page }) => {
   await addProject(page)
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   await page.getByLabel('Origin repository URL').fill(FIXTURE_URL)
   await expect(page.getByText('already been added')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Clone >' })).toBeDisabled()
 })
 
 test('escape closes the dialog without adding anything', async ({ page }) => {
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()

@@ -26,7 +26,7 @@ test('the Electron app starts, loads the interface and answers over IPC', async 
 
     await expect(page).toHaveTitle('Tuska')
     // The Vue app mounted (this fails if the packaged files are missing or the relative asset paths are wrong).
-    await expect(page.getByRole('button', { name: '+ New project' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '+ Add project' })).toBeVisible()
 
     // The preload bridge and the main process's IPC handlers work.
     const info = await page.evaluate(() => (window as unknown as { electronAPI: { getAppInfo(): Promise<{ version: string; electron: string; platform: string }> } }).electronAPI.getAppInfo())

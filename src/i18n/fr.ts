@@ -20,7 +20,7 @@ export const fr: Messages = {
   'settings.allProjects': 'Tous les projets',
   'settings.override': 'Remplacer dans ce projet : {project}',
   'settings.selectTask': 'Sélectionnez une tâche pour la remplacer dans son projet.',
-  'project.new': '+ Nouveau projet',
+  'project.new': '+ Ajouter un projet',
   'usage.fiveHour': 'Utilisation sur cinq heures',
   'usage.sevenDay': 'Utilisation sur sept jours',
   'usage.resetsIn': 'réinitialisation dans {time}',

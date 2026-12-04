@@ -31,7 +31,7 @@ export const en = {
   'settings.overrideAria': 'Override {label} in this project',
   'settings.override': 'Override in this project: {project}',
   'settings.selectTask': 'Select a task to override this for its project.',
-  'project.new': '+ New project',
+  'project.new': '+ Add project',
   'project.files': 'Files…',
   'files.title': 'Project files',
   'files.close': 'Close file view',

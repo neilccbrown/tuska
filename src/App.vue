@@ -106,12 +106,10 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   <SplitPane>
     <template #left>
       <div class="side">
-      <div class="toolbar">
-        <button @click="projectDialog = 'new'">{{ t('project.new') }}</button>
-      </div>
       <UsageMeter />
       <div class="side-list">
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" />
+      <button class="add-project" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
@@ -206,11 +204,10 @@ html, body, #app { height: 100%; margin: 0; }
 .tooltip { position: fixed; z-index: 10000; max-width: 360px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-size: 1rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity 0.1s; }
 .tooltip.visible { opacity: 1; }
 body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
-.toolbar { padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.toolbar button { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
+.add-project { display: block; margin: 6px 10px 10px; padding: 3px 10px; font: inherit; font-size: 0.846rem; color: var(--fg-dim); background: none; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
 .dogfood-note { margin: 0; padding: 6px 10px; border-top: 1px solid var(--border); font-size: 0.923rem; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
 .dogfood-note.error { color: var(--c-error); }
-.toolbar button:hover { border-color: var(--c-running); }
+.add-project:hover, .add-project:focus-visible { background: var(--bg-hover); color: var(--fg); }
 .side { display: flex; flex-direction: column; height: 100%; }
 .side-list { flex: 1; min-height: 0; overflow: auto; }
 .side-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-top: 1px solid var(--border); }

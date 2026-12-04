@@ -30,7 +30,7 @@ export const de: Messages = {
   'settings.overrideAria': '{label} in diesem Projekt überschreiben',
   'settings.override': 'In diesem Projekt überschreiben: {project}',
   'settings.selectTask': 'Wähle eine Aufgabe aus, um dies für ihr Projekt zu überschreiben.',
-  'project.new': '+ Neues Projekt',
+  'project.new': '+ Projekt hinzufügen',
   'project.files': 'Dateien…',
   'files.title': 'Projektdateien',
   'files.close': 'Dateiansicht schließen',

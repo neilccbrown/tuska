@@ -96,6 +96,9 @@ function openProjectMenu(e: MouseEvent, p: Project) {
           />
           <TaskRow v-else :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
         </li>
+        <li class="new-task-item">
+          <button class="new-task" @click="emit('add-task', p.id)">+ New {{ p.name }} task</button>
+        </li>
         <li v-if="archived(p).length" class="archived-section">
           <button class="archived-head" :aria-expanded="archivedOpen.has(p.id)" @click="toggleArchived(p.id)">
             <span class="chevron" :class="{ closed: !archivedOpen.has(p.id) }">▾</span>
@@ -134,6 +137,9 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .add-task { width: 22px; height: 22px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: var(--fg-dim); opacity: 0; }
 .project-row:hover .add-task, .add-task:focus-visible { opacity: 1; }
 .add-task:hover { background: var(--border); color: var(--fg); }
+.new-task-item { padding: 4px 10px 4px 30px; }
+.new-task { width: auto; padding: 3px 10px; font-size: 0.846rem; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 4px; }
+.new-task:hover, .new-task:focus-visible { background: var(--bg-hover); color: var(--fg); }
 .chevron { display: inline-block; width: 10px; transition: transform .12s; }
 .chevron.closed { transform: rotate(-90deg); }
 .archived-head { padding: 4px 10px 4px 30px; font-size: 0.923rem; color: var(--fg-dim); }

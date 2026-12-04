@@ -11,7 +11,7 @@ export async function freshApp(page: Page, request: APIRequestContext) {
   const res = await request.put('/api/state', { headers: API, data: JSON.stringify({ version: 1, projects: [] }) })
   expect(res.ok()).toBe(true)
   await page.goto('/')
-  await expect(page.getByRole('button', { name: '+ New project' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '+ Add project' })).toBeVisible()
 }
 
 /** For projects at made-up URLs (e.g. GitHub ones): pretends the wizard's clone and detection worked, so nothing is fetched. */
@@ -25,7 +25,7 @@ export async function mockClone(page: Page) {
  * give it up front, or `undefined` explicitly via `keepGuess` to accept the detected guess.
  */
 export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string, devCommand = '') {
-  await page.getByRole('button', { name: '+ New project' }).click()
+  await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(origin)
   if (upstream) await dialog.getByLabel('Upstream repository URL').fill(upstream)

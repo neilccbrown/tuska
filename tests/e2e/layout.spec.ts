@@ -57,7 +57,7 @@ test('the base font size is set once on the root and everything scales from it',
   const size = (sel: string) => page.evaluate((s) => parseFloat(getComputedStyle(document.querySelector(s)!).fontSize), sel)
   expect(await size('html')).toBe(15.6)
   expect(await size('body')).toBe(15.6)
-  const before = await size('.toolbar button')
+  const before = await size('.add-project')
   await page.evaluate(() => { document.documentElement.style.fontSize = '31.2px' })
-  expect(await size('.toolbar button')).toBeCloseTo(before * 2, 1) // sizes follow the root
+  expect(await size('.add-project')).toBeCloseTo(before * 2, 1) // sizes follow the root
 })
