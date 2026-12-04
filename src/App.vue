@@ -98,6 +98,20 @@ function onDogfood() {
   void dogfoodUpdate()
 }
 
+/** Up/Down (and Home/End) move focus between the visible buttons of the task list; Enter/Space activate the focused one natively. */
+function onListKey(e: KeyboardEvent) {
+  const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End']
+  if (!keys.includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+  const target = e.target as HTMLElement
+  if (target.tagName === 'INPUT') return // inline rename
+  const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].filter((b) => b.offsetParent !== null)
+  const i = items.indexOf(target.closest('button') as HTMLButtonElement)
+  if (i < 0) return
+  e.preventDefault()
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))
+  items[next]?.focus()
+}
+
 function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string) {
   if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand)
   else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand)
@@ -110,7 +124,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     <template #left>
       <div class="side">
       <UsageMeter />
-      <div class="side-list">
+      <div class="side-list" @keydown="onListKey">
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
       <button class="add-project" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>

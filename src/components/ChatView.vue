@@ -118,6 +118,8 @@ watch(() => props.task.id, async (id, previousId) => {
     await nextTick()
     transcript.value?.scrollTo({ top: saved })
   }
+  // Keep focus in the task list when the switch came from clicking/arrowing there, so the keyboard keeps working.
+  if (document.activeElement?.closest('.side-list')) return
   box.value?.focus()
   box.value?.setSelectionRange(draft.value.length, draft.value.length)
 }, { immediate: true })
