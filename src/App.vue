@@ -11,6 +11,7 @@ import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { t } from './i18n'
+import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { taskLabel } from './model/taskLabel'
@@ -90,7 +91,12 @@ const editedProject = computed(() => projects.value.find((p) => p.id === project
 
 watch(selectedId, (id) => { if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
 
-onMounted(initDogfood)
+const agentProblem = ref<'missing' | 'signed-out' | null>(null)
+onMounted(() => {
+  initDogfood()
+  // Warn before the first prompt fails; a failed check itself is ignored.
+  platform.checkAgent?.().then((r) => { agentProblem.value = r.ok ? null : r.problem }).catch(() => { /* ignore */ })
+})
 
 function onDogfood() {
   const busy = busyAgentCount()
@@ -128,6 +134,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
       <button class="add-project" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
+      <p v-if="agentProblem" class="dogfood-note error" role="alert">{{ t(agentProblem === 'missing' ? 'agent.missing' : 'agent.signedOut') }}</p>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
         <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="settingsFor = 'global'">

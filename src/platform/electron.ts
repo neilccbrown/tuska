@@ -1,6 +1,7 @@
 import type { CommitCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
+  checkAgent(): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   cancelClone(taskId: string): Promise<void>
@@ -47,6 +48,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
       const i = await api.getAppInfo()
       return { runtime: 'electron', version: i.version, details: `Electron ${i.electron} on ${i.platform}` }
     },
+    checkAgent: () => api.checkAgent(),
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),

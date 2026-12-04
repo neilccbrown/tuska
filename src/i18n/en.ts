@@ -79,6 +79,8 @@ export const en = {
   'files.kind.text': 'Text file: can be viewed and edited',
   'files.kind.other': 'Not a text file: cannot be shown or edited',
   'files.empty': 'This repository has no files.',
+  'agent.missing': 'Claude Code was not found. Install it (docs.claude.com/en/docs/claude-code) or set CLAUDE_BIN, then restart Tuska.',
+  'agent.signedOut': 'Claude Code is not signed in. Run `claude` in a terminal and use /login, then restart Tuska.',
   'usage.fiveHour': 'Five-hour usage',
   'usage.sevenDay': 'Seven-day usage',
   'usage.resetsIn': 'resets in {time}',

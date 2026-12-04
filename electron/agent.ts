@@ -117,6 +117,30 @@ function resolveClaude(): string {
   return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
 }
 
+export type ClaudeCheck = { ok: true } | { ok: false; problem: 'missing' | 'signed-out' }
+
+/** Reads `claude auth status` output: only an explicit `loggedIn: false` counts as signed out, so an unfamiliar CLI never false-alarms. */
+export function parseAuthStatus(stdout: string): ClaudeCheck {
+  try {
+    return JSON.parse(stdout)?.loggedIn === false ? { ok: false, problem: 'signed-out' } : { ok: true }
+  } catch { return { ok: true } }
+}
+
+function run(bin: string, args: string[]): Promise<{ err: { code?: string | number } | null; stdout: string }> {
+  return new Promise((resolve) => {
+    execFile(bin, args, { timeout: 15000, env: agentEnv(undefined, undefined) }, (err, stdout) => resolve({ err, stdout: String(stdout ?? '') }))
+  })
+}
+
+/** Is the `claude` CLI installed, and signed in? Used at startup to warn before the first prompt fails. */
+export async function checkClaude(): Promise<ClaudeCheck> {
+  const bin = resolveClaude()
+  const v = await run(bin, ['--version'])
+  if (v.err?.code === 'ENOENT') return { ok: false, problem: 'missing' }
+  // `auth status` exits non-zero when signed out but still prints the JSON, so read stdout whatever the exit code.
+  return parseAuthStatus((await run(bin, ['auth', 'status'])).stdout)
+}
+
 /**
  * How the agent decides whether it may run a tool without asking. Default `auto`: a classifier approves benign
  * actions on its own (so e.g. `gh issue view` just runs) and the user isn't asked. Override with

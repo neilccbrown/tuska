@@ -311,3 +311,12 @@ describe('effort estimate', () => {
     expect(task.messages).toMatchObject([{ kind: 'assistant', text: 'Working.' }])
   })
 })
+
+describe('friendlyAgentError', () => {
+  it('explains a missing claude binary and a signed-out CLI, and leaves other errors alone', async () => {
+    const { friendlyAgentError } = await import('../../src/model/events')
+    expect(friendlyAgentError('spawn claude ENOENT')).toMatch(/Install Claude Code[\s\S]*spawn claude ENOENT/)
+    expect(friendlyAgentError('Invalid API key · Please run /login')).toMatch(/not signed in/)
+    expect(friendlyAgentError('Something else broke')).toBe('Something else broke')
+  })
+})

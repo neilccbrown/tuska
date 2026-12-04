@@ -78,6 +78,8 @@ export const de: Messages = {
   'files.kind.text': 'Textdatei: kann angezeigt und bearbeitet werden',
   'files.kind.other': 'Keine Textdatei: kann nicht angezeigt oder bearbeitet werden',
   'files.empty': 'Dieses Repository enthält keine Dateien.',
+  'agent.missing': 'Claude Code wurde nicht gefunden. Installieren Sie es (docs.claude.com/en/docs/claude-code) oder setzen Sie CLAUDE_BIN und starten Sie Tuska neu.',
+  'agent.signedOut': 'Claude Code ist nicht angemeldet. Führen Sie `claude` in einem Terminal aus, verwenden Sie /login und starten Sie Tuska neu.',
   'usage.fiveHour': 'Nutzung der letzten fünf Stunden',
   'usage.sevenDay': 'Nutzung der letzten sieben Tage',
   'usage.resetsIn': 'Zurücksetzung in {time}',

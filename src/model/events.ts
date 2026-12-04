@@ -119,8 +119,22 @@ export function splitVerification(text: string): { body: string; verification?: 
   return { body: text.slice(0, cut).trim(), verification: verification || undefined }
 }
 
+/**
+ * Replaces the raw failure text with advice when the cause is that the `claude` CLI is missing or not signed in
+ * (the two things a new user is most likely to hit); anything else is passed through unchanged.
+ */
+export function friendlyAgentError(text: string): string {
+  if (/\bENOENT\b|command not found|not recognized as an internal or external command/i.test(text) && /claude/i.test(text)) {
+    return `Tuska could not find the \`claude\` command. Install Claude Code (https://docs.claude.com/en/docs/claude-code), or set CLAUDE_BIN to its full path, then send your prompt again.\n\n${text}`
+  }
+  if (/invalid api key|please run \/login|not logged in|authentication[_ ]?(error|failed)|failed to authenticate|oauth token has expired|\b401\b/i.test(text)) {
+    return `Claude Code is not signed in. Run \`claude\` in a terminal and use /login (or set ANTHROPIC_API_KEY), then send your prompt again.\n\n${text}`
+  }
+  return text
+}
+
 export function fail(task: Task, text: string) {
-  task.messages.push({ kind: 'error', text })
+  task.messages.push({ kind: 'error', text: friendlyAgentError(text) })
   task.status = 'error'
 }
 

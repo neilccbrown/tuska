@@ -19,6 +19,8 @@ export const fr: Messages = {
   'settings.allProjects': 'Tous les projets',
   'settings.override': 'Remplacer dans ce projet : {project}',
   'project.new': '+ Ajouter un projet',
+  'agent.missing': "Claude Code est introuvable. Installez-le (docs.claude.com/en/docs/claude-code) ou définissez CLAUDE_BIN, puis redémarrez Tuska.",
+  'agent.signedOut': "Claude Code n'est pas connecté. Lancez `claude` dans un terminal et utilisez /login, puis redémarrez Tuska.",
   'usage.fiveHour': 'Utilisation sur cinq heures',
   'usage.sevenDay': 'Utilisation sur sept jours',
   'usage.resetsIn': 'réinitialisation dans {time}',
