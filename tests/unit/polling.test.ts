@@ -27,7 +27,7 @@ describe('nextDelay', () => {
   it('never polls faster than the anonymous limit allows without a GitHub login', () => {
     const anon = { ciQueued: 1, ciRunning: 1, authenticated: false }
     expect(nextDelay({ now, burstUntil: now + 60_000, stats: anon })).toBe(C.anonymousMinMs)
-    expect(nextDelay({ now, burstUntil: 0, stats: { ...anon, ciQueued: 0, ciRunning: 0 } })).toBe(C.idleMs) // already slower
+    expect(nextDelay({ now, burstUntil: 0, stats: { ...anon, ciQueued: 0, ciRunning: 0 } })).toBe(Math.max(C.idleMs, C.anonymousMinMs)) // idle is already slower, if the floor is not higher
   })
   it('treats an unknown login state as authenticated (only an explicit false slows polling)', () => {
     expect(nextDelay({ now, burstUntil: 0, stats: { ciQueued: 1, ciRunning: 0 } })).toBe(C.activeMs)

@@ -53,6 +53,8 @@ export interface CommitCi {
   failedName?: string
   failedUrl?: string
   pendingRuns?: { name: string; url?: string }[]
+  /** False if answered through the rate-limited anonymous API instead of the user's `gh` login. */
+  authenticated?: boolean
 }
 
 /** Open-issue and CI-queue counts for a project (GitHub only). A figure is absent if it couldn't be fetched. */
@@ -65,6 +67,8 @@ export interface RepoStats {
   ciRepo?: string
   /** True if fetched with the user's own GitHub login; false if anonymously (tightly rate-limited). */
   authenticated?: boolean
+  /** When `authenticated` is false: why the user's `gh` login was not used. */
+  anonymousReason?: string
   /** Runs GitHub lists as queued/running for over a day: stuck, so not included in the counts. */
   ciStale?: { name: string; status: 'queued' | 'in_progress'; createdAt: string; url: string }[]
   /** CI's verdict on the project's latest commit (the head of its shared history). */

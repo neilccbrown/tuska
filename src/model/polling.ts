@@ -11,8 +11,10 @@ export interface PollConfig {
   activeMs: number
   burstMs: number
   burstDurationMs: number
-  /** Without a GitHub login the API allows only 60 requests an hour, so never poll faster than this. */
+  /** Without a GitHub login the API allows only 60 requests an hour (a status check costs 4), so never poll faster than this. */
   anonymousMinMs: number
+  /** Likewise for "Done" waiting on CI: the gap between checks of one task when anonymous. */
+  anonymousFinishPollMs: number
 }
 
 export const DEFAULT_POLL: PollConfig = {
@@ -20,7 +22,8 @@ export const DEFAULT_POLL: PollConfig = {
   activeMs: 30_000,
   burstMs: 15_000,
   burstDurationMs: 2 * 60_000,
-  anonymousMinMs: 3 * 60_000,
+  anonymousMinMs: 10 * 60_000,
+  anonymousFinishPollMs: 2 * 60_000,
 }
 
 export interface PollState {

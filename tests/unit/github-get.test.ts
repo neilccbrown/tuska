@@ -1,0 +1,45 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../electron/agent', () => ({ resolveBinary: () => undefined }))
+
+import { ghGet } from '../../electron/github'
+
+const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
+
+describe('ghGet without the gh CLI', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  it('shares one request between identical concurrent and near-simultaneous callers', async () => {
+    const fetchMock = vi.fn(async () => ok({ n: 1 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const via = { gh: true, why: undefined as string | undefined }
+    const [a, b] = await Promise.all([ghGet('repos/o/share/actions/runs', { head_sha: 'abc' }), ghGet('repos/o/share/actions/runs', { head_sha: 'abc' }, via)])
+    expect(a).toEqual({ n: 1 })
+    expect(b).toEqual({ n: 1 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(via.gh).toBe(false)
+    expect(via.why).toMatch(/`gh` command was not found/)
+    await ghGet('repos/o/share/actions/runs', { head_sha: 'abc' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await ghGet('repos/o/share/actions/runs', { head_sha: 'def' }) // a different commit is a different request
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again once the shared answer is old', async () => {
+    const fetchMock = vi.fn(async () => ok({}))
+    vi.stubGlobal('fetch', fetchMock)
+    await ghGet('repos/o/old/actions/runs', {})
+    vi.advanceTimersByTime(11_000)
+    await ghGet('repos/o/old/actions/runs', {})
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not share a failure, and says why the login was not used', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'API rate limit exceeded for 1.2.3.4.' }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ghGet('repos/o/fail/actions/runs', {})).rejects.toThrow(/API rate limit exceeded.*not using your GitHub login: the `gh` command was not found/)
+    await expect(ghGet('repos/o/fail/actions/runs', {})).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})

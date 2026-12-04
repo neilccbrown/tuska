@@ -14,6 +14,8 @@ export interface RepoStats {
   ciRepo?: string
   /** True if the figures came via the user's own `gh` login; false if the (heavily rate-limited) anonymous API was used. */
   authenticated?: boolean
+  /** When `authenticated` is false: why the user's `gh` login was not used. */
+  anonymousReason?: string
   /** Runs GitHub still lists as queued/running but that are too old to be real (see classifyRuns). Not counted above. */
   ciStale?: StaleRun[]
   /** CI's verdict on the planet's latest commit, when the caller supplied that commit. */
@@ -63,24 +65,53 @@ function run(file: string, args: string[]): Promise<string> {
   )
 }
 
+/** Why the user's own `gh` login could not be used, phrased for display (undefined when it was used). */
+function whyNoGh(gh: string | undefined, err?: unknown): string {
+  if (!gh) return 'the `gh` command was not found'
+  const msg = String((err as any)?.message ?? err ?? '').trim()
+  if (/auth login|not logged in|GH_TOKEN|authentication/i.test(msg)) return 'you are not signed in to `gh` (run `gh auth login`)'
+  return `\`gh\` failed${msg ? `: ${msg.split('\n')[0].slice(0, 160)}` : ''}`
+}
+
+/** Identical requests made within this long share one answer, so tasks waiting on the same commit or branch cost one request. */
+export const SHARE_MS = 10_000
+const shared = new Map<string, { at: number; p: Promise<{ body: any; gh: boolean; why?: string }> }>()
+
 /** GET from the GitHub API: via the `gh` CLI when available (uses the user's own login), else unauthenticated. */
-export async function ghGet(apiPath: string, query: Record<string, string>, via?: { gh: boolean }): Promise<any> {
+export async function ghGet(apiPath: string, query: Record<string, string>, via?: { gh: boolean; why?: string }): Promise<any> {
+  const key = `${apiPath}?${new URLSearchParams(query)}`
+  const hit = shared.get(key)
+  let p = hit && Date.now() - hit.at < SHARE_MS ? hit.p : undefined
+  if (!p) {
+    p = ghFetch(apiPath, query)
+    const entry = { at: Date.now(), p }
+    shared.set(key, entry)
+    // Failures are not shared: the next caller should try again.
+    p.catch(() => { if (shared.get(key) === entry) shared.delete(key) })
+    if (shared.size > 200) for (const [k, v] of shared) if (Date.now() - v.at >= SHARE_MS) shared.delete(k)
+  }
+  const r = await p
+  if (via) { via.gh = r.gh; via.why = r.why }
+  return r.body
+}
+
+async function ghFetch(apiPath: string, query: Record<string, string>): Promise<{ body: any; gh: boolean; why?: string }> {
   const gh = resolveBinary('gh')
+  let why: string
   if (gh) {
     try {
       const args = ['api', '-X', 'GET', apiPath, ...Object.entries(query).flatMap(([k, v]) => ['-f', `${k}=${v}`])]
-      const body = JSON.parse(await run(gh, args))
-      if (via) via.gh = true
-      return body
-    } catch { /* fall through to a plain request */ }
-  }
+      return { body: JSON.parse(await run(gh, args)), gh: true }
+    } catch (e) { why = whyNoGh(gh, e) /* fall through to a plain request */ }
+  } else why = whyNoGh(gh)
   const res = await fetch(`https://api.github.com/${apiPath}?${new URLSearchParams(query)}`, {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'tuska' },
     signal: AbortSignal.timeout(20000),
   })
   const body: any = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(body.message ?? `GitHub returned ${res.status}`)
-  return body
+  // Without a login the limit is tiny, so say why the login was not used rather than just reporting the limit.
+  if (!res.ok) throw new Error(`${body.message ?? `GitHub returned ${res.status}`} (not using your GitHub login: ${why})`)
+  return { body, gh: false, why }
 }
 
 async function count(promise: Promise<any>): Promise<number> {
@@ -102,7 +133,7 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     ciRepo: ciRepo && `${ciRepo.owner}/${ciRepo.repo}`,
   }
   const jobs: Promise<void>[] = []
-  const via = { gh: false }
+  const via: { gh: boolean; why?: string } = { gh: false }
   const job = (key: 'issues' | 'ciQueued' | 'ciRunning', p: Promise<number>) =>
     jobs.push(p.then((n) => void (stats[key] = n), (e) => void (stats.errors[key] = String(e?.message ?? e))))
 
@@ -125,7 +156,10 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     }
   }
   await Promise.all(jobs)
-  if (jobs.length) stats.authenticated = via.gh
+  if (jobs.length) {
+    stats.authenticated = via.gh
+    if (!via.gh && via.why) stats.anonymousReason = via.why
+  }
   return stats
 }
 
@@ -139,6 +173,8 @@ export interface CommitCi {
   failedUrl?: string
   /** Runs still queued or in progress (the ones being waited on), when state is 'pending'. */
   pendingRuns?: { name: string; url?: string }[]
+  /** False if this was answered through the (heavily rate-limited) anonymous API rather than the user's `gh` login. */
+  authenticated?: boolean
 }
 
 const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
@@ -185,7 +221,8 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   if (typeof sha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(sha)) throw new Error('Invalid commit')
   const repo = parseGitHubRepo(ciUrl)
   if (!repo) return { state: 'none', runs: 0 }
-  const body = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { head_sha: sha, per_page: '100' })
+  const via = { gh: false }
+  const body = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { head_sha: sha, per_page: '100' }, via)
   if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
   const runs: any[] = body.workflow_runs
   let branchRuns: any[] = []
@@ -194,12 +231,12 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   for (const branch of new Set(unsuccessful.map((r) => r.head_branch as string))) {
     // If this lookup fails (e.g. a rate limit) let the error propagate so the caller retries: swallowing it would make a
     // superseded run look like a real cancellation, and CI would be reported as failed.
-    const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' })
+    const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' }, via)
     if (!Array.isArray(b?.workflow_runs)) throw new Error('Unexpected response from GitHub')
     branchRuns.push(...b.workflow_runs)
-    const head = await ghGet(`repos/${repo.owner}/${repo.repo}/commits/${encodeURIComponent(branch)}`, {})
+    const head = await ghGet(`repos/${repo.owner}/${repo.repo}/commits/${encodeURIComponent(branch)}`, {}, via)
     if (typeof head?.sha !== 'string') throw new Error('Unexpected response from GitHub')
     if (head.sha.toLowerCase() !== sha.toLowerCase() && !head.sha.toLowerCase().startsWith(sha.toLowerCase())) movedOn.add(branch)
   }
-  return classifyCommitRuns(runs, branchRuns, movedOn)
+  return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.gh }
 }

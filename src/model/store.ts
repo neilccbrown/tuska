@@ -503,7 +503,7 @@ async function advanceFinish(task: Task) {
     }
     f.pendingRuns = ci.pendingRuns
     f.note = ci.state === 'none' ? `checking whether CI starts for ${short}…` : `waiting for CI on ${short}…`
-    finishNextCheck.set(task.id, Date.now() + timing.pollMs)
+    finishNextCheck.set(task.id, Date.now() + (ci.authenticated === false ? Math.max(timing.pollMs, DEFAULT_POLL.anonymousFinishPollMs) : timing.pollMs))
   } catch (e: any) {
     if (task.finish === f) f.note = `could not check CI (${String(e?.message ?? e)}); will retry`
     finishNextCheck.set(task.id, Date.now() + timing.pollMs)
