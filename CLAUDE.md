@@ -4,4 +4,11 @@
   `tests/e2e/` in the same change (extend `tests/fixtures/fake-claude.mjs` if it needs new canned behaviour), plus unit
   tests where useful. Bug fixes get a regression test. If a feature truly can't be covered end to end, say why in the
   commit message.
+- **Releases are made by tagging, never by editing `package.json`'s version.** Versions are `YYYY.MMDD.N` (MMDD
+  unpadded, N counts releases that day). When asked to "make a release candidate", make sure the work is committed and
+  pushed to `main`, then run `node scripts/release.mjs rc` (add `--dry-run` to preview). When asked to "release this
+  candidate" (or "release rc X"), run `node scripts/release.mjs release [rc-tag]`; it tags the candidate's own commit.
+  `node scripts/release.mjs status` shows the latest release and open candidate. Pushing the tag makes
+  `.github/workflows/electron.yml` build all platforms and publish a GitHub release (candidates are pre-releases).
+  Don't hand-build tags; the script computes the next number.
 - Run `npm run build`, `npm test` and `npm run test:e2e` before finishing. See [CONTRIBUTING.md](CONTRIBUTING.md).

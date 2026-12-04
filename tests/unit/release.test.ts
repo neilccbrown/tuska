@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+// @ts-expect-error plain .mjs script without type declarations
+import { datePrefix, latestOpenRc, nextRcTag, releaseTagFor } from '../../scripts/release.mjs'
+
+const dec4 = new Date(Date.UTC(2026, 11, 4, 12))
+
+describe('release versions', () => {
+  it('formats the date without zero padding', () => {
+    expect(datePrefix(dec4)).toBe('2026.1204')
+    expect(datePrefix(new Date(Date.UTC(2027, 0, 5)))).toBe('2027.105')
+  })
+
+  it('starts a day at release 1, candidate 1', () => {
+    expect(nextRcTag([], dec4)).toBe('v2026.1204.1-rc.1')
+    expect(nextRcTag(['v2026.1203.1', 'v2026.1203.1-rc.1'], dec4)).toBe('v2026.1204.1-rc.1')
+  })
+
+  it('continues the open release with another candidate', () => {
+    expect(nextRcTag(['v2026.1204.1-rc.1'], dec4)).toBe('v2026.1204.1-rc.2')
+    expect(nextRcTag(['v2026.1204.1-rc.1', 'v2026.1204.1-rc.2'], dec4)).toBe('v2026.1204.1-rc.3')
+  })
+
+  it('moves to the next release of the day once one has shipped', () => {
+    expect(nextRcTag(['v2026.1204.1-rc.1', 'v2026.1204.1'], dec4)).toBe('v2026.1204.2-rc.1')
+  })
+
+  it('derives the release tag from a candidate', () => {
+    expect(releaseTagFor('v2026.1204.1-rc.2')).toBe('v2026.1204.1')
+    expect(() => releaseTagFor('v2026.1204.1')).toThrow()
+  })
+
+  it('finds the newest unreleased candidate', () => {
+    expect(latestOpenRc([])).toBeUndefined()
+    expect(latestOpenRc(['v2026.1204.1-rc.1', 'v2026.1204.1-rc.2', 'v2026.1203.1-rc.1'])).toBe('v2026.1204.1-rc.2')
+    expect(latestOpenRc(['v2026.1204.1-rc.1', 'v2026.1204.1'])).toBeUndefined()
+    expect(latestOpenRc(['v2026.1204.1-rc.10', 'v2026.1204.1-rc.9'])).toBe('v2026.1204.1-rc.10')
+  })
+})
