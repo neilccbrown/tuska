@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { defaultKeymap, indentWithTab } from '@codemirror/commands'
-import { defaultHighlightStyle, HighlightStyle, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { bracketMatching, defaultHighlightStyle, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
+import { lintKeymap } from '@codemirror/lint'
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { tags } from '@lezer/highlight'
-import { EditorView, keymap } from '@codemirror/view'
-import { basicSetup } from 'codemirror'
+import {
+  crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
+  keymap, lineNumbers, rectangularSelection,
+} from '@codemirror/view'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 /**
@@ -42,11 +47,26 @@ onMounted(() => {
       doc: props.text,
       extensions: [
         eol,
-        basicSetup,
-        // basicSetup's own highlighting is only a fallback, which any explicit style switches off; so name it too.
+        // basicSetup minus code folding (no fold gutter or fold keys), plus word wrap.
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightSpecialChars(),
+        history(),
+        drawSelection(),
+        dropCursor(),
+        EditorState.allowMultipleSelections.of(true),
+        indentOnInput(),
+        bracketMatching(),
+        closeBrackets(),
+        autocompletion(),
+        rectangularSelection(),
+        crosshairCursor(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        EditorView.lineWrapping,
         syntaxHighlighting(defaultHighlightStyle),
         headings,
-        keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { emit('save'); return true } }, indentWithTab, ...defaultKeymap]),
+        keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { emit('save'); return true } }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, ...lintKeymap]),
         editable.of([EditorState.readOnly.of(props.readOnly), EditorView.editable.of(!props.readOnly)]),
         language.of([]),
         theme.of(isDark() ? oneDark : []),
