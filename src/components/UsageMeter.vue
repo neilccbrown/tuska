@@ -20,6 +20,8 @@ const resetIn = computed(() => (five.value && !fiveExpired.value ? formatDuratio
 const rate = computed(() => (fiveExpired.value ? undefined : burnRate(five.value, usage.value.history)))
 /** An even pace uses 20% of the 5-hour window each hour. */
 const fast = computed(() => (rate.value ?? 0) > 20)
+/** Well past an even pace (over 25% faster): shown red rather than yellow. */
+const veryFast = computed(() => (rate.value ?? 0) > 25)
 /** Share of the 5 hours that has passed, in whole percent. */
 const elapsed = computed(() => (five.value ? Math.round(windowProgress(five.value, now.value) * 100) : 0))
 /** Usage against time: under the time bar is fine, about level is borderline, ahead of it is burning too fast. */
@@ -31,6 +33,7 @@ const level = computed(() => {
 const weekRate = computed(() => (sevenExpired.value ? undefined : dayRate(seven.value, usage.value.weekHistory)))
 /** An even pace uses a seventh of the week's allowance each day. */
 const weekFast = computed(() => (weekRate.value ?? 0) > 100 / 7)
+const weekVeryFast = computed(() => (weekRate.value ?? 0) > (100 / 7) * 1.25)
 const weekElapsed = computed(() => (seven.value ? Math.round(windowProgress(seven.value, now.value, SEVEN_DAYS_S) * 100) : 0))
 const weekLevel = computed(() => {
   if (!seven.value) return 'ok'
@@ -78,7 +81,7 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
           <span class="track time"><span class="fill" :style="{ width: elapsed + '%' }" /></span>
         </span>
         <span class="pct" :title="fiveTitle">{{ pct(five.utilization) }}/{{ elapsed }}%</span>
-        <span v-if="rate !== undefined" class="rate" :title="fivePaceTitle" :class="{ fast }">· {{ Math.round(rate) }}%/h</span>
+        <span v-if="rate !== undefined" class="rate" :title="fivePaceTitle" :class="{ fast, 'very-fast': veryFast }">· {{ Math.round(rate) }}%/h</span>
       </template>
       <span v-else-if="five" class="dim" :title="fiveTitle">{{ t('usage.windowReset') }}</span>
       <span v-else class="dim">{{ t('usage.noReading') }}</span>
@@ -91,7 +94,7 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
           <span class="track time"><span class="fill" :style="{ width: weekElapsed + '%' }" /></span>
         </span>
         <span class="pct" :title="weekTitle">{{ pct(seven.utilization) }}/{{ weekElapsed }}%</span>
-        <span v-if="weekRate !== undefined" class="rate" :title="weekPaceTitle" :class="{ fast: weekFast }">· {{ Math.round(weekRate) }}%/d</span>
+        <span v-if="weekRate !== undefined" class="rate" :title="weekPaceTitle" :class="{ fast: weekFast, 'very-fast': weekVeryFast }">· {{ Math.round(weekRate) }}%/d</span>
       </template>
       <span v-else class="dim" :title="weekTitle">{{ t('usage.weekWindowReset') }}</span>
     </div>
@@ -113,4 +116,5 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
 .pct { font-variant-numeric: tabular-nums; font-weight: 600; }
 .dim { color: var(--fg-dim); }
 .rate.fast { color: var(--c-await); }
+.rate.very-fast { color: var(--c-error); }
 </style>
