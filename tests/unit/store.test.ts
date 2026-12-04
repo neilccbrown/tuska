@@ -382,7 +382,8 @@ describe('status polling schedule', () => {
     set({ ...live, authenticated: false })
     await advance(5 * MIN); expect(statsRequests).toHaveLength(2)
     await advance(MIN); expect(statsRequests).toHaveLength(2) // would be 30s for a logged-in user
-    await advance(2 * MIN); expect(statsRequests).toHaveLength(3) // every 3 minutes
+    await advance(8 * MIN); expect(statsRequests).toHaveLength(2) // still within the 10 minute anonymous floor
+    await advance(MIN); expect(statsRequests).toHaveLength(3) // every 10 minutes
   })
 
   it('does not fetch while the window is hidden, and refreshes the moment it is shown again', async () => {
