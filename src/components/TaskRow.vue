@@ -12,6 +12,8 @@ const props = defineProps<{ task: Task; selected: boolean }>()
 const cost = computed(() => taskCost(props.task))
 const label = computed(() => taskUsageLabel(cost.value, usage.value))
 
+const finishTitle = computed(() => (props.task.status === 'running' ? 'Will archive once the agent finishes and CI passes' : 'Will archive once CI passes'))
+
 const unsaved = computed(() => {
   const r = repoStates.value[props.task.id]
   if (!r || props.task.archived) return undefined
@@ -24,8 +26,8 @@ const unsaved = computed(() => {
 
 <template>
   <button class="task" :class="{ selected, archived: task.archived }" :title="task.description ? `${task.name}: ${task.description}` : task.name">
-    <svg v-if="task.finish" class="finishing" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="Will archive once CI passes">
-      <title>Will archive once CI passes</title>
+    <svg v-if="task.finish" class="finishing" :class="{ working: task.status === 'running' }" viewBox="0 0 16 16" width="16" height="16" role="img" :aria-label="finishTitle">
+      <title>{{ finishTitle }}</title>
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
     </svg>
     <StatusIcon v-else :status="task.finishCiFailed ? 'error' : task.status" />
@@ -42,6 +44,8 @@ const unsaved = computed(() => {
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .finishing { flex: none; color: var(--c-await); }
+.finishing.working { animation: spin 1.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .unsaved { flex: none; font-size: 0.769rem; color: var(--c-await); }
 .cost { flex: none; font-size: 0.846rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 </style>
