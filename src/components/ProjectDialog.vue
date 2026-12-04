@@ -1,21 +1,38 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
+import { probeProject } from '../model/store'
+import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
+import type { ProjectDetection } from '../platform'
 
 const props = defineProps<{
   open: boolean
   /** Present when editing an existing project. */
-  editing?: { gitUrl: string; upstreamUrl?: string; devCommand?: string }
+  editing?: { gitUrl: string; upstreamUrl?: string; devCommand?: string; contributeCommand?: string }
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
-const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string]; cancel: [] }>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string]; cancel: [] }>()
+
+const PUSH_DEFAULT = 'Commit and push to origin main, rebasing if necessary'
+const PR_DEFAULT = 'Commit to an appropriately-named new branch on origin and open a PR to upstream'
+type Choice = 'push' | 'pr' | 'other'
 
 const dialog = ref<HTMLDialogElement>()
 const originInput = ref<HTMLInputElement>()
+const step = ref<1 | 2>(1)
 const origin = ref('')
 const upstream = ref('')
 const devCommand = ref('')
+const cloning = ref(false)
+const cloneError = ref('')
+const detection = ref<ProjectDetection>()
+/** The origin URL `detection` was made for, so going back and forward again does not clone twice. */
+let probedUrl = ''
+
+const choice = ref<Choice>('push')
+const texts = ref<Record<Choice, string>>({ push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' })
+const editingChoice = ref<Choice>()
 
 const o = computed(() => origin.value.trim())
 const u = computed(() => upstream.value.trim())
@@ -26,13 +43,26 @@ const originError = computed(() => {
   return ''
 })
 const upstreamError = computed(() => (u.value && !isValidGitUrl(u.value) ? 'Enter a Git URL, or leave blank' : ''))
-const canSubmit = computed(() => !!o.value && !originError.value && !upstreamError.value)
+const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.value)
+const contribute = computed(() => texts.value[choice.value].trim())
+const canAdd = computed(() => !!contribute.value)
 
 watch(() => props.open, async (open) => {
   if (open) {
+    step.value = 1
+    cloning.value = false
+    cloneError.value = ''
+    detection.value = undefined
+    probedUrl = ''
     origin.value = props.editing?.gitUrl ?? ''
     upstream.value = props.editing?.upstreamUrl ?? ''
     devCommand.value = props.editing?.devCommand ?? ''
+    texts.value = { push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' }
+    editingChoice.value = undefined
+    const saved = props.editing?.contributeCommand?.trim()
+    if (!saved || saved === DEFAULT_UPLOAD_PROMPT || saved === PUSH_DEFAULT) choice.value = 'push'
+    else if (saved === PR_DEFAULT) choice.value = 'pr'
+    else { choice.value = 'other'; texts.value.other = saved }
     dialog.value?.showModal()
     await nextTick()
     originInput.value?.select()
@@ -41,36 +71,97 @@ watch(() => props.open, async (open) => {
   }
 })
 
+function pick(c: Choice) {
+  choice.value = c
+  editingChoice.value = undefined
+}
+
+async function clone() {
+  if (!urlsOk.value || cloning.value) return
+  cloneError.value = ''
+  if (probedUrl !== o.value) {
+    cloning.value = true
+    try {
+      detection.value = await probeProject(o.value)
+      probedUrl = o.value
+      devCommand.value = detection.value.devCommands[0] ?? ''
+    } catch (e: any) {
+      cloneError.value = String(e?.message ?? e)
+      return
+    } finally {
+      cloning.value = false
+    }
+  }
+  step.value = 2
+}
+
 function submit() {
-  if (canSubmit.value) emit('save', o.value, u.value || undefined, devCommand.value.trim())
+  if (props.editing) {
+    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value)
+  } else if (step.value === 1) void clone()
+  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value)
 }
 </script>
 
 <template>
   <dialog ref="dialog" @cancel.prevent="emit('cancel')" @click.self="emit('cancel')">
     <form @submit.prevent="submit">
-      <h2>{{ editing ? 'Edit project' : 'New project' }}</h2>
-      <label>
-        Origin repository URL
-        <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" />
-        <span class="help">Tasks are cloned from here, and CI status is read from here.</span>
-      </label>
-      <p class="error">{{ originError }}</p>
-      <label>
-        Upstream repository URL <span class="opt">(optional)</span>
-        <input v-model="upstream" type="text" spellcheck="false" autocomplete="off" placeholder="Same as origin" />
-        <span class="help">Open issues are counted here. Set this if you work on a fork and issues live in the original repository.</span>
-      </label>
-      <p class="error">{{ upstreamError }}</p>
-      <label>
-        Dev server command <span class="opt">(optional)</span>
-        <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
-        <span class="help">Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.</span>
-      </label>
+      <h2>{{ editing ? 'Edit project' : step === 1 ? 'New project: repositories' : 'New project: setup' }}</h2>
+      <p v-if="!editing" class="step">Step {{ step }} of 2</p>
+
+      <template v-if="editing || step === 1">
+        <label>
+          Origin repository URL
+          <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" :disabled="cloning" />
+          <span class="help">Tasks are cloned from here, and CI status is read from here.</span>
+        </label>
+        <p class="error">{{ originError }}</p>
+        <label>
+          Upstream repository URL <span class="opt">(optional)</span>
+          <input v-model="upstream" type="text" spellcheck="false" autocomplete="off" placeholder="Same as origin" :disabled="cloning" />
+          <span class="help">Open issues are counted here. Set this if you work on a fork and issues live in the original repository.</span>
+        </label>
+        <p class="error">{{ upstreamError }}</p>
+        <p v-if="cloning" class="help" role="status">Cloning the repository…</p>
+        <p v-if="cloneError" class="error" role="alert">{{ cloneError }}</p>
+      </template>
+
+      <template v-if="editing || step === 2">
+        <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">Detected a web project ({{ detection.webApp.framework }}).</p>
+        <p v-else-if="!editing" class="detected" data-testid="detected">No web project detected.</p>
+        <label>
+          Dev server command <span class="opt">(optional)</span>
+          <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
+          <span class="help">Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.</span>
+        </label>
+
+        <fieldset>
+          <legend>Command to contribute</legend>
+          <span class="help">What the Contribute button asks the agent to do.</span>
+          <div v-for="c in (['push', 'pr'] as const)" :key="c" class="opt-row">
+            <label class="radio">
+              <input type="radio" name="contribute" :checked="choice === c" @change="pick(c)" />
+              <span v-if="editingChoice !== c">{{ texts[c] }}</span>
+            </label>
+            <input v-if="editingChoice === c" v-model="texts[c]" class="grow" type="text" spellcheck="false" autocomplete="off" :aria-label="`Edit command: ${c === 'push' ? 'push to origin main' : 'new branch and PR'}`" @keydown.enter.prevent="editingChoice = undefined" />
+            <button v-if="choice === c" type="button" class="small" @click="editingChoice = editingChoice === c ? undefined : c">{{ editingChoice === c ? 'Done' : 'Edit' }}</button>
+          </div>
+          <div class="opt-row">
+            <label class="radio">
+              <input type="radio" name="contribute" :checked="choice === 'other'" @change="pick('other')" />
+              <span>Other</span>
+            </label>
+          </div>
+          <input v-if="choice === 'other'" v-model="texts.other" type="text" spellcheck="false" autocomplete="off" placeholder="Describe what to do to contribute" aria-label="Other contribute command" />
+        </fieldset>
+      </template>
+
       <p v-if="editing" class="help">Existing task checkouts are not changed; new tasks use these URLs.</p>
       <div class="buttons">
         <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary" :disabled="!canSubmit">{{ editing ? 'Save' : 'Add project' }}</button>
+        <button v-if="!editing && step === 2" type="button" @click="step = 1">&lt; Back</button>
+        <button v-if="!editing && step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? 'Cloning…' : 'Clone >' }}</button>
+        <button v-else type="submit" class="primary" :disabled="!canAdd || (!!editing && !urlsOk)">{{ editing ? 'Save' : 'Add project' }}</button>
       </div>
     </form>
   </dialog>
@@ -90,5 +181,14 @@ input:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 button.primary { background: var(--c-running); border-color: var(--c-running); color: #fff; }
+fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 4px 0 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+legend { padding: 0 4px; }
+.step, .detected { margin: 0; color: var(--fg-dim); font-size: 0.923rem; }
+.detected { color: var(--fg); }
+.opt-row { display: flex; align-items: center; gap: 8px; }
+.radio { flex-direction: row; align-items: center; gap: 8px; flex: 1; }
+.radio input { margin: 0; }
+input.grow { flex: 1; }
+button.small { padding: 1px 8px; font-size: 0.846rem; }
 button:disabled { opacity: .5; cursor: default; }
 </style>

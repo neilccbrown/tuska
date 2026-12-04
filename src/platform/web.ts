@@ -79,6 +79,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts }))
   },
+  async detectProject(cwd) {
+    await needBackend()
+    return api('POST', '/api/detect', JSON.stringify({ cwd }))
+  },
   async startDevServer(req) {
     await needBackend()
     await api('POST', '/api/devserver/start', JSON.stringify(req))

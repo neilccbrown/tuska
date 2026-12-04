@@ -120,6 +120,15 @@ export interface SetupResult {
   hidden: string[]
 }
 
+/** What a fresh clone looks like, without installing anything: is it a web project, and how is its dev server probably started? */
+export interface ProjectDetection { webApp?: WebApp; devCommands: string[] }
+
+export function detectProject(cwd: string): ProjectDetection {
+  const webApp = detectWebApp(cwd)
+  const manager = planInstall(cwd)?.manager ?? 'npm'
+  return { webApp, devCommands: webApp ? suggestDevCommands(manager, webApp.scripts) : [] }
+}
+
 const LOG_LINES = 200
 const running = new Set<ChildProcess>()
 

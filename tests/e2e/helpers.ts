@@ -14,11 +14,25 @@ export async function freshApp(page: Page, request: APIRequestContext) {
   await expect(page.getByRole('button', { name: '+ New project' })).toBeVisible()
 }
 
-export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string) {
+/** For projects at made-up URLs (e.g. GitHub ones): pretends the wizard's clone and detection worked, so nothing is fetched. */
+export async function mockClone(page: Page) {
+  await page.route('**/api/clone', (route) => route.fulfill({ json: { path: '/nowhere' } }))
+  await page.route('**/api/detect', (route) => route.fulfill({ json: { devCommands: [] } }))
+  await page.route('**/api/remove-checkout', (route) => route.fulfill({ status: 204 }))
+}
+
+/**
+ * Runs the new-project wizard. The dev command is cleared by default (so the first web task asks for it); pass one to
+ * give it up front, or `undefined` explicitly via `keepGuess` to accept the detected guess.
+ */
+export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string, devCommand = '') {
   await page.getByRole('button', { name: '+ New project' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(origin)
   if (upstream) await dialog.getByLabel('Upstream repository URL').fill(upstream)
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
+  await dialog.getByLabel('Dev server command').fill(devCommand)
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 }

@@ -1,5 +1,5 @@
 import { computed, ref, toRaw, watch } from 'vue'
-import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type ProjectDetection, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
@@ -40,8 +40,23 @@ function findTask(taskId: string): Task | undefined {
   }
 }
 
-export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string) {
+/**
+ * The new-project wizard's first step: clones the repository into a throwaway checkout (which also warms the shared
+ * history, so the first task clones quickly), looks at it, and deletes it again.
+ */
+export async function probeProject(gitUrl: string): Promise<ProjectDetection> {
+  const id = newId('probe')
+  const path = await platform.cloneRepo(id, gitUrl)
+  try {
+    return await platform.detectProject(path)
+  } finally {
+    platform.removeCheckout(path).catch(() => { /* a leftover probe checkout is harmless */ })
+  }
+}
+
+export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string) {
   const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, tasks: [] }
+  if (contributeCommand?.trim()) project.prompts = { upload: contributeCommand.trim() }
   projects.value.push(project)
   void refreshStats(project.id)
 }
@@ -51,11 +66,12 @@ export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: st
  * from the new origin. A blank command forgets the saved one, so the next task asks again (unless the user had
  * chosen not to start dev servers, which stays chosen).
  */
-export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string, devCommand?: string) {
+export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string) {
   const p = projects.value.find((p) => p.id === projectId)
   if (!p) return
   p.gitUrl = gitUrl
   p.upstreamUrl = upstreamUrl || undefined
+  if (contributeCommand?.trim()) p.prompts = { ...p.prompts, upload: contributeCommand.trim() }
   if (devCommand !== undefined) {
     if (devCommand.trim()) setDevCommand(p, devCommand.trim())
     else if (p.devCommand) p.devCommand = undefined

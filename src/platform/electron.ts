@@ -1,10 +1,11 @@
-import type { CommitCi, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CommitCi, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
+  detectProject(cwd: string): Promise<ProjectDetection>
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   stopDevServer(taskId: string): Promise<void>
   getRepoState(cwd: string): Promise<RepoState>
@@ -38,6 +39,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
     setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
+    detectProject: (cwd) => api.detectProject(cwd),
     startDevServer: (req) => api.startDevServer(req),
     stopDevServer: (taskId) => api.stopDevServer(taskId),
     getRepoState: (cwd) => api.getRepoState(cwd),

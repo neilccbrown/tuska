@@ -62,6 +62,10 @@ test('the Prompts tab configures the Upload button centrally, with an optional p
   await dialog.getByLabel('Upload button prompt (all projects)').fill('Ship it centrally')
   const override = dialog.getByRole('checkbox', { name: 'Override Upload button prompt in this project' })
   const overrideText = dialog.getByLabel('Upload button prompt for this project')
+  // The new-project wizard already chose this project's contribute command, so it starts as an override.
+  await expect(override).toBeChecked()
+  await expect(overrideText).toHaveValue('Commit and push to origin main, rebasing if necessary')
+  await override.uncheck()
   await expect(overrideText).toBeDisabled()
   await override.check()
   await expect(overrideText).toBeEnabled()

@@ -132,11 +132,7 @@ test('"Don’t start one" is remembered: no server now, no questions for later t
 })
 
 test('the command can be given up front in the new-project dialog, so the first task starts straight away', async ({ page, request }) => {
-  await page.getByRole('button', { name: '+ New project' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Origin repository URL').fill(WEB_URL)
-  await dialog.getByLabel('Dev server command').fill('node serve.mjs')
-  await dialog.getByRole('button', { name: 'Add project' }).click()
+  await addProject(page, WEB_URL, undefined, 'node serve.mjs')
   await newTaskIn(page, 'webapp')
   const port = await devPort(page)
   await expect(ask(page)).toHaveCount(0)

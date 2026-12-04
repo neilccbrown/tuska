@@ -35,9 +35,9 @@ function onDogfood() {
   void dogfoodUpdate()
 }
 
-function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string) {
-  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand)
-  else addProject(gitUrl, upstreamUrl, devCommand)
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string) {
+  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand)
+  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand)
   projectDialog.value = null
 }
 </script>
@@ -108,7 +108,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   <SettingsDialog :open="settingsOpen" :project="selected?.project" @close="settingsOpen = false" />
   <ProjectDialog
     :open="projectDialog !== null"
-    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand }"
+    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload }"
     :existing-urls="projects.filter((p) => p.id !== editedProject?.id).map((p) => p.gitUrl)"
     @save="onSaveProject"
     @cancel="projectDialog = null"

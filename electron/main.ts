@@ -6,7 +6,7 @@ import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSa
 import { getCommitCi, getRepoStats } from './github'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
-import { killSetups, setupCheckout } from './setup'
+import { detectProject, killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
 import { explainChanges, validateExplain } from './explain'
@@ -105,6 +105,8 @@ handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown
     onProgress: (line) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line }) },
   })
 })
+
+handle('repo:detect', (_e, cwd: string) => detectProject(validateCheckout(checkoutsRoot(), cwd)))
 
 handle('devserver:start', (_e, req: Record<string, unknown>) => {
   const v = validateDevStart(checkoutsRoot(), req)

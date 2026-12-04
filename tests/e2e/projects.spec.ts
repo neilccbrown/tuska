@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { addProject, freshApp, project } from './helpers'
-import { FIXTURE_URL } from './env'
+import { addProject, freshApp, mockClone, project } from './helpers'
+import { FIXTURE_URL, WEB_URL } from './env'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
@@ -10,23 +10,62 @@ test('starts empty, with an empty URL field in the new-project dialog', async ({
   await expect(page.getByLabel('Origin repository URL')).toHaveValue('')
 })
 
-test('validates URLs and adds a project named after the repository', async ({ page }) => {
+test('validates URLs, then clones and adds a project named after the repository', async ({ page }) => {
   await page.getByRole('button', { name: '+ New project' }).click()
   const dialog = page.getByRole('dialog')
-  const add = dialog.getByRole('button', { name: 'Add project' })
+  const clone = dialog.getByRole('button', { name: 'Clone >' })
 
   await dialog.getByLabel('Origin repository URL').fill('not a url')
   await expect(dialog.getByText('Enter a Git URL')).toBeVisible()
-  await expect(add).toBeDisabled()
+  await expect(clone).toBeDisabled()
 
   await dialog.getByLabel('Origin repository URL').fill(FIXTURE_URL)
   await dialog.getByLabel('Upstream repository URL').fill('nonsense')
-  await expect(add).toBeDisabled()
+  await expect(clone).toBeDisabled()
   await dialog.getByLabel('Upstream repository URL').fill('')
-  await expect(add).toBeEnabled()
-  await add.click()
+  await expect(clone).toBeEnabled()
+  await clone.click()
 
+  await expect(dialog.getByTestId('detected')).toHaveText('No web project detected.')
+  await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(project(page, 'origin')).toBeVisible()
+})
+
+test('a failed clone stays on the first step with the error', async ({ page }) => {
+  await page.getByRole('button', { name: '+ New project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill('file:///definitely/not/a/repo')
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 30000 })
+  await expect(dialog.getByLabel('Origin repository URL')).toBeVisible()
+})
+
+test('step two detects a web project, guesses its command, and offers contribute options with editable presets', async ({ page }) => {
+  await page.getByRole('button', { name: '+ New project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill(WEB_URL)
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByTestId('detected')).toContainText('Detected a web project')
+  await expect(dialog.getByLabel('Dev server command')).toHaveValue('npm run serve:app')
+
+  const push = dialog.getByRole('radio').nth(0)
+  await expect(push).toBeChecked()
+  await expect(dialog.getByText('Commit and push to origin main, rebasing if necessary')).toBeVisible()
+  await expect(dialog.getByText('Commit to an appropriately-named new branch on origin and open a PR to upstream')).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Edit' }).click()
+  await dialog.getByLabel('Edit command: push to origin main').fill('Commit and push to origin dev')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await dialog.getByRole('radio').nth(2).check() // Other
+  await expect(dialog.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Add project' })).toBeDisabled() // free text still empty
+  await dialog.getByLabel('Other contribute command').fill('Open a merge request')
+  await dialog.getByRole('button', { name: 'Add project' }).click()
+  await expect(project(page, 'webapp')).toBeVisible()
+
+  await project(page, 'webapp').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
+  await expect(page.getByLabel('Other contribute command')).toHaveValue('Open a merge request')
 })
 
 test('rejects adding the same project twice', async ({ page }) => {
@@ -34,7 +73,7 @@ test('rejects adding the same project twice', async ({ page }) => {
   await page.getByRole('button', { name: '+ New project' }).click()
   await page.getByLabel('Origin repository URL').fill(FIXTURE_URL)
   await expect(page.getByText('already been added')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Add project' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Clone >' })).toBeDisabled()
 })
 
 test('escape closes the dialog without adding anything', async ({ page }) => {
@@ -66,6 +105,7 @@ test('shows open issues (from upstream) and CI queue (from origin) under a GitHu
     requests.push(route.request().postDataJSON())
     await route.fulfill({ json: { issues: 12, ciQueued: 2, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork' } })
   })
+  await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
 
   await expect(page.getByText('12 open issues')).toBeVisible()
@@ -98,6 +138,7 @@ test('a stuck CI run is not counted as queued, but is mentioned in the tooltip',
       issues: 0, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'me/fork', ciRepo: 'me/fork',
       ciStale: [{ name: 'Deploy to GitHub Pages', status: 'queued', createdAt: '2026-08-06T21:25:34Z', url: 'https://github.com/me/fork/actions/runs/1' }],
     } }))
+  await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git')
   const status = page.locator('.status')
   await expect(status).toContainText('CI idle')
@@ -108,6 +149,7 @@ test('a stuck CI run is not counted as queued, but is mentioned in the tooltip',
 test('the CI status links to the repository’s GitHub Actions page in a new tab', async ({ page }) => {
   await page.route('**/api/repo-stats', (route) =>
     route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork' } }))
+  await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
   const link = page.locator('.status a', { hasText: 'CI: 1 running' })
   await expect(link).toHaveAttribute('href', 'https://github.com/me/fork/actions') // the CI repo (origin), not the issues repo
@@ -119,6 +161,7 @@ test('the CI status links to the repository’s GitHub Actions page in a new tab
 test('without a CI repository the CI text is not a link', async ({ page }) => {
   await page.route('**/api/repo-stats', (route) =>
     route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'up/stream' } }))
+  await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git')
   await expect(page.locator('.status')).toContainText('3 open issues')
   await expect(page.locator('.status a')).toHaveCount(0)
