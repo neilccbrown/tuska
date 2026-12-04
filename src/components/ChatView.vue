@@ -14,7 +14,7 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
-import { aiFor, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
+import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task }>()
 const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
@@ -166,7 +166,7 @@ const diff = computed(() => {
             <option v-for="m in MODEL_CHOICES" :key="m" :value="m">Model: {{ m }}</option>
           </select>
           <select v-model="effortValue" data-testid="effort-select" aria-label="Effort level" title="Effort level this task uses for its next prompt">
-            <option value="">Effort: default</option>
+            <option value="">Effort: {{ defaultEffortLabel() }}</option>
             <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">Effort: {{ e }}</option>
           </select>
         </span>

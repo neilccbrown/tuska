@@ -17,6 +17,8 @@ function ports(): [number, number] {
 export const [WEB_PORT, SERVER_PORT] = ports()
 export const TMP = path.resolve('tests/.tmp')
 export const DATA_DIR = path.join(TMP, 'data')
+/** The server's Claude config dir, so tests never read the developer's own; its settings.json picks the default effort. */
+export const CLAUDE_CONFIG = path.join(TMP, 'claude-config')
 /** A tiny committed repository that tasks clone from (via file://). */
 export const FIXTURE_REPO = path.join(TMP, 'origin')
 export const FIXTURE_URL = `file://${FIXTURE_REPO}`

@@ -130,6 +130,23 @@ watch(claudeDefaultModel, (m) => {
   try { localStorage.setItem(CLAUDE_DEFAULT_KEY, m) } catch { /* keep for this session only */ }
 })
 
+const CLAUDE_DEFAULT_EFFORT_KEY = 'tuska.claudeDefaultEffort'
+function loadClaudeDefaultEffort(): string {
+  try { return validEffort(localStorage.getItem(CLAUDE_DEFAULT_EFFORT_KEY)) } catch { return '' }
+}
+
+/** The effort Claude ran at the last time a run was started without choosing one (from the user's Claude settings); what effort "Default" currently means. */
+export const claudeDefaultEffort = ref(loadClaudeDefaultEffort())
+
+watch(claudeDefaultEffort, (e) => {
+  try { localStorage.setItem(CLAUDE_DEFAULT_EFFORT_KEY, e) } catch { /* keep for this session only */ }
+})
+
+/** The label for a "Default" choice in an effort list, saying which level that is when it is known. */
+export function defaultEffortLabel(): string {
+  return claudeDefaultEffort.value ? `Default (${claudeDefaultEffort.value})` : 'Default'
+}
+
 /** The label for a "Default" choice in a model list, saying which model that is when it is known. */
 export function defaultModelLabel(): string {
   return claudeDefaultModel.value ? `Default (${claudeDefaultModel.value})` : 'Default'

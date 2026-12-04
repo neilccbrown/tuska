@@ -319,8 +319,10 @@ test('"Default" names the model Claude actually used the last time none was chos
   await addProject(page)
   await newTask(page)
   await expect(page.getByTestId('model-select').locator('option').first()).toHaveText('Model: Default')
+  await expect(page.getByTestId('effort-select').locator('option').first()).toHaveText('Effort: Default')
   await ask(page, 'hello')
   await expect(page.getByTestId('model-select').locator('option').first()).toHaveText('Model: Default (fake-model)')
+  await expect(page.getByTestId('effort-select').locator('option').first()).toHaveText('Effort: Default (high)') // from the test server's Claude settings
 })
 
 test('each settings dialog permanently points to the other one', async ({ page }) => {

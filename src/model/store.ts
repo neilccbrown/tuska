@@ -627,6 +627,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.effortEstimate = undefined
   const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
   task.runModel = ai.model
+  task.runEffort = ai.effort
   task.status = 'running'
   task.runStartedAt = Date.now()
   sending.add(task.id)

@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
-import { readCommandDescriptions } from './commands'
+import { readCommandDescriptions, readDefaultEffort } from './commands'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
 import { createSatellite, ensurePlanet, listPlanetFiles, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
@@ -394,6 +394,7 @@ export class AgentRunner {
           const ev = JSON.parse(line)
           // The CLI lists "/" commands by name only; add the descriptions found in skill and command files.
           if (ev?.type === 'system' && ev.subtype === 'init' && Array.isArray(ev.slash_commands)) ev.command_descriptions = readCommandDescriptions(req.cwd)
+          if (ev?.type === 'system' && ev.subtype === 'init') ev.default_effort = readDefaultEffort() // the CLI does not say which effort it runs at
           this.emit(taskId, ev)
         } catch { /* ignore non-JSON output */ }
       }

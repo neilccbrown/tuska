@@ -45,7 +45,6 @@ export const en = {
   'settings.ai.hint': 'What new tasks start with. A task can still be changed from the dropdowns above its chat.',
   'settings.ai.modelAria': 'Default model',
   'settings.ai.effortAria': 'Default effort level',
-  'settings.ai.default': 'Default',
   'settings.ai.override': 'Override {label} in this project',
   'files.title': 'Project files',
   'files.close': 'Close file view',

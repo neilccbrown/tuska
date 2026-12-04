@@ -25,3 +25,13 @@ describe('defaultModelLabel', () => {
     expect(defaultModelLabel()).toBe('Default (claude-opus-5-5)')
   })
 })
+
+describe('defaultEffortLabel', () => {
+  it('names the effort once one has run without a choice', async () => {
+    const { claudeDefaultEffort, defaultEffortLabel } = await import('../../src/model/settings')
+    claudeDefaultEffort.value = ''
+    expect(defaultEffortLabel()).toBe('Default')
+    claudeDefaultEffort.value = 'medium'
+    expect(defaultEffortLabel()).toBe('Default (medium)')
+  })
+})

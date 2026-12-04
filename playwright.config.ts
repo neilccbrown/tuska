@@ -1,12 +1,14 @@
 import { defineConfig } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { BROKEN_REPO, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
+import { BROKEN_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
 
 // Build a clean fixture repo and data dir once, in the main process (workers re-load this file).
 if (!process.env.PW_TEST_WORKER_INDEX) {
   fs.rmSync(TMP, { recursive: true, force: true })
   fs.mkdirSync(FIXTURE_REPO, { recursive: true })
+  fs.mkdirSync(CLAUDE_CONFIG, { recursive: true })
+  fs.writeFileSync(`${CLAUDE_CONFIG}/settings.json`, JSON.stringify({ effortLevel: 'high' }))
   const run = (cmd: string) =>
     execSync(cmd, { cwd: FIXTURE_REPO, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
   run('git init -q')
@@ -51,6 +53,7 @@ const env = {
   TUSKA_WEB_PORT: String(WEB_PORT),
   TUSKA_SERVER_PORT: String(SERVER_PORT),
   TUSKA_DATA: DATA_DIR,
+  CLAUDE_CONFIG_DIR: CLAUDE_CONFIG,
   TUSKA_ALLOW_LOCAL_GIT: '1', // the fixtures are cloned from disk, which the app otherwise refuses (electron/gitUrl.ts)
   TUSKA_DOGFOOD: '1', // dogfood mode, pointed at fixtures so a test can never touch this checkout or restart anything
   TUSKA_DOGFOOD_REPO: DOGFOOD_REPO,

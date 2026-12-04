@@ -19,6 +19,14 @@ export function readDescription(file: string): string | undefined {
   return value || undefined
 }
 
+/** The effort level the user's own Claude settings choose (`effortLevel`), i.e. what runs without `--effort`; undefined if none or unknown. */
+export function readDefaultEffort(configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')): string | undefined {
+  try {
+    const level = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8'))?.effortLevel
+    return ['low', 'medium', 'high', 'xhigh', 'max'].includes(level) ? level : undefined
+  } catch { return undefined }
+}
+
 /**
  * Descriptions for the user's and the project's own skills and custom commands, by command name. The CLI lists
  * commands by name only. Plugin skills are matched by their short name, so `anthropic-skills:pdf` finds a `pdf` skill.

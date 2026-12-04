@@ -44,7 +44,6 @@ export const de: Messages = {
   'settings.ai.hint': 'Womit neue Aufgaben starten. Eine Aufgabe lässt sich weiterhin über die Auswahlfelder über ihrem Chat ändern.',
   'settings.ai.modelAria': 'Standardmodell',
   'settings.ai.effortAria': 'Standard-Aufwandsstufe',
-  'settings.ai.default': 'Standard',
   'settings.ai.override': '{label} in diesem Projekt überschreiben',
   'files.title': 'Projektdateien',
   'files.close': 'Dateiansicht schließen',

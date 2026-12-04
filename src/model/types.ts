@@ -170,6 +170,8 @@ export interface Task {
   effort?: string
   /** The model requested for the run in progress ('' for Claude's default), so a session start can tell what "Default" is. Not persisted. */
   runModel?: string
+  /** The same for effort. */
+  runEffort?: string
 }
 
 export interface Project {

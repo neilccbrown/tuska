@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { gitTargetChanged } from '../model/store'
 import type { Project } from '../model/types'
@@ -19,7 +19,7 @@ const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; ch
   { key: 'model', label: t('settings.ai.model'), aria: t('settings.ai.modelAria'), choices: MODEL_CHOICES },
   { key: 'effort', label: t('settings.ai.effort'), aria: t('settings.ai.effortAria'), choices: EFFORT_CHOICES },
 ])
-const optionLabel = (key: keyof AiChoice, v: string) => v === '' ? (key === 'model' ? defaultModelLabel() : t('settings.ai.default')) : v
+const optionLabel = (key: keyof AiChoice, v: string) => v === '' ? (key === 'model' ? defaultModelLabel() : defaultEffortLabel()) : v
 const aiOverridden = (key: keyof AiChoice) => props.project?.ai?.[key] !== undefined
 function setAiOverride(key: keyof AiChoice, on: boolean) {
   const p = props.project
