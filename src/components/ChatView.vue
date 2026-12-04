@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
-import { taskTypeById, type TaskTypeId } from '../model/taskTypes'
+import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
 import { hasUnsavedWork, repoStates } from '../model/store'
@@ -121,6 +121,13 @@ watch(() => props.task.id, async (id, previousId) => {
   box.value?.setSelectionRange(draft.value.length, draft.value.length)
 }, { immediate: true })
 
+const copied = ref(false)
+async function copyPath(path: string) {
+  await navigator.clipboard.writeText(path)
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 1500)
+}
+
 const diff = computed(() => {
   const r = repoStates.value[props.task.id]
   return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null
@@ -137,10 +144,10 @@ const diff = computed(() => {
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
         <template v-if="!task.type">{{ project.gitUrl }}</template>
-        <template v-else>{{ taskTypeById(task.type).label }}<template v-if="task.archived"> (archived)</template> ·</template>
+        <template v-else-if="task.archived">(archived) ·</template>
         <template v-if="!task.type" />
         <template v-else-if="task.checkout?.state === 'ready'">
-          <code>{{ task.checkout.path }}</code>
+          <button type="button" class="dev-btn" data-testid="copy-path" :title="task.checkout.path" @click="copyPath(task.checkout.path)">{{ copied ? 'Copied' : 'Copy path' }}</button>
           <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a>
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
             <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">Stop</button>
