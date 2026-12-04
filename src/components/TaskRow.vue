@@ -58,7 +58,7 @@ const diffTitle = computed(() => {
 .finishing { flex: none; color: var(--c-await); }
 .finishing.working { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.diffstat { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 0.692rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.diffstat { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 0.65rem; line-height: 0.95; font-variant-numeric: tabular-nums; }
 .diffstat .add { color: #2da44e; }
 .diffstat .del { color: #cf222e; }
 .cost { flex: none; font-size: 0.846rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
