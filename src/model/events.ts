@@ -1,3 +1,4 @@
+import { claudeDefaultModel } from './settings'
 import type { AgentState, ChatMessage, EffortEstimate, Task, TokenUsage } from './types'
 
 const MAX_OUTPUT = 20000
@@ -135,6 +136,7 @@ export function applyAgentEvent(task: Task, ev: any) {
   switch (ev.type) {
     case 'system': {
       if (ev.subtype !== 'init') break
+      if (task.runModel === '' && typeof ev.model === 'string' && ev.model) claudeDefaultModel.value = ev.model // no model was asked for, so this is what Default means
       // Every prompt starts a new process and re-announces the session; only note it when it changes.
       const last = [...task.messages].reverse().find((m) => m.kind === 'session')
       if (!last || (last.kind === 'session' && last.model !== ev.model)) {

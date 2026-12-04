@@ -13,6 +13,10 @@ export interface SendPromptRequest {
   devPort?: number
   /** The user's own extra system-prompt instructions (central setting or the project's override). */
   extraInstructions?: string
+  /** Model alias for `--model`; omitted for Claude's default. */
+  model?: string
+  /** Effort level for `--effort`; omitted for Claude's default. */
+  effort?: string
 }
 
 /** The outcome of preparing a new checkout: dependencies installed, and a dev-server port for web apps. */

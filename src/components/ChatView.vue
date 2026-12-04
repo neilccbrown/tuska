@@ -12,6 +12,7 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
+import { aiFor, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task }>()
 const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
@@ -128,6 +129,10 @@ async function copyPath(path: string) {
   setTimeout(() => { copied.value = false }, 1500)
 }
 
+/** What the dropdowns show: the task's own choice, else its project's (or the central) default. */
+const modelValue = computed({ get: () => props.task.model ?? aiFor(props.project).model, set: (v: string) => { props.task.model = v } })
+const effortValue = computed({ get: () => props.task.effort ?? aiFor(props.project).effort, set: (v: string) => { props.task.effort = v } })
+
 const diff = computed(() => {
   const r = repoStates.value[props.task.id]
   return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null
@@ -140,6 +145,16 @@ const diff = computed(() => {
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
         <span v-if="diff" class="diffstat" data-testid="diffstat" :title="`Lines changed as a pull request against the upstream main branch would show them (committed and uncommitted): ${diff.added} added, ${diff.removed} removed. New files only count once git-added`"><span class="add">+{{ diff.added }}</span> <span class="del">-{{ diff.removed }}</span></span>
+        <span class="agent-choice">
+          <select v-model="modelValue" data-testid="model-select" aria-label="AI model" title="AI model this task uses for its next prompt">
+            <option value="">Model: {{ defaultModelLabel() }}</option>
+            <option v-for="m in MODEL_CHOICES" :key="m" :value="m">Model: {{ m }}</option>
+          </select>
+          <select v-model="effortValue" data-testid="effort-select" aria-label="Effort level" title="Effort level this task uses for its next prompt">
+            <option value="">Effort: default</option>
+            <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">Effort: {{ e }}</option>
+          </select>
+        </span>
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
@@ -263,6 +278,8 @@ const diff = computed(() => {
 .finish-card p { margin: 0; color: var(--fg-dim); overflow-wrap: anywhere; }
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
+.agent-choice { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.agent-choice select { font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
 .diffstat .add { color: #2da44e; }
 .diffstat .del { color: #cf222e; }

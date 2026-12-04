@@ -3,7 +3,7 @@ import { platform, type Issue, type RepoState, type RepoStats, type SetupResult 
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
-import { explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
+import { aiFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { noteInit } from './slashCommands'
@@ -535,12 +535,14 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   }
   task.reportedState = undefined
   task.effortEstimate = undefined
+  const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
+  task.runModel = ai.model
   task.status = 'running'
   task.runStartedAt = Date.now()
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, extraInstructions: instructionsFor(project) || undefined })
+    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, extraInstructions: instructionsFor(project) || undefined, model: ai.model || undefined, effort: ai.effort || undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }

@@ -62,7 +62,7 @@ test('it warns before restarting while an agent is working, and does nothing if 
 
 test('the Dogfood button sits at the bottom right of the left pane, level with the settings cog', async ({ page }) => {
   const dog = (await page.getByRole('button', { name: 'Dogfood' }).boundingBox())!
-  const cog = (await page.getByRole('button', { name: 'Settings' }).boundingBox())!
+  const cog = (await page.getByRole('button', { name: 'Settings', exact: true }).boundingBox())!
   const side = (await page.locator('.side').boundingBox())!
   expect(Math.abs((dog.y + dog.height / 2) - (cog.y + cog.height / 2))).toBeLessThan(2)
   expect(dog.x).toBeGreaterThan(cog.x)

@@ -65,3 +65,9 @@ export async function ask(page: Page, text: string, expectReply = true) {
   await prompt(page).press('Enter')
   if (expectReply) await expect(page.getByText(`You said: ${text}`)).toBeVisible()
 }
+
+/** Opens the settings dialog of the project's own cog (its overrides), as opposed to the global one at the bottom left. */
+export async function openProjectSettings(page: Page) {
+  await page.getByRole('button', { name: /^Settings for / }).first().click()
+  return page.getByRole('dialog', { name: /^Project settings:/ })
+}

@@ -67,3 +67,17 @@ describe('extra instructions', () => {
     expect(() => validateSend(root, { ...base(), extraInstructions: 5 })).toThrow('Invalid extra instructions')
   })
 })
+
+describe('validating model and effort from the renderer', () => {
+  const base = () => ({ taskId: 'a', cwd, sessionId: SESSION, prompt: 'x' })
+  it('accepts a model alias and effort level, or none', () => {
+    const v = validateSend(root, { ...base(), model: 'opus', effort: 'xhigh' }).req
+    expect([v.model, v.effort]).toEqual(['opus', 'xhigh'])
+    const none = validateSend(root, { ...base(), model: '', effort: '' }).req
+    expect([none.model, none.effort]).toEqual([undefined, undefined])
+  })
+  it('rejects values that could be taken for flags or are unknown', () => {
+    expect(() => validateSend(root, { ...base(), model: '--dangerous' })).toThrow('Invalid model')
+    expect(() => validateSend(root, { ...base(), effort: 'extreme' })).toThrow('Invalid effort level')
+  })
+})

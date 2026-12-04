@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, prompts, theme, type PromptKey } from '../model/settings'
+import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { gitTargetChanged } from '../model/store'
 import type { Project } from '../model/types'
@@ -9,11 +9,27 @@ const props = defineProps<{ open: boolean; project?: Project }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 
-const sections: { id: string; label: MessageKey }[] = [
-  { id: 'interface', label: 'settings.tab.interface' },
-  { id: 'git', label: 'settings.tab.git' },
-  { id: 'prompts', label: 'settings.tab.prompts' },
-]
+// Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
+const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
+  ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }]
+  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }])
+const title = computed(() => props.project ? t('settings.project.title', { project: props.project.name }) : t('settings.title'))
+
+const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; choices: readonly string[] }[]>(() => [
+  { key: 'model', label: t('settings.ai.model'), aria: t('settings.ai.modelAria'), choices: MODEL_CHOICES },
+  { key: 'effort', label: t('settings.ai.effort'), aria: t('settings.ai.effortAria'), choices: EFFORT_CHOICES },
+])
+const optionLabel = (key: keyof AiChoice, v: string) => v === '' ? (key === 'model' ? defaultModelLabel() : t('settings.ai.default')) : v
+const aiOverridden = (key: keyof AiChoice) => props.project?.ai?.[key] !== undefined
+function setAiOverride(key: keyof AiChoice, on: boolean) {
+  const p = props.project
+  if (!p) return
+  if (on) p.ai = { ...p.ai, [key]: aiDefaults.value[key] }
+  else if (p.ai) { delete p.ai[key]; if (!Object.keys(p.ai).length) p.ai = undefined }
+}
+function setAiValue(key: keyof AiChoice, v: string) {
+  if (props.project) props.project.ai = { ...props.project.ai, [key]: v }
+}
 
 // The built-in upload/explain prompts are sent to the agent, so they stay in English and are not translated.
 const entries = computed<{ key: PromptKey; label: string; multiline: boolean; hint: string; placeholder: string }[]>(() => [
@@ -34,6 +50,8 @@ function setOverrideText(key: PromptKey, text: string) {
 }
 
 const section = ref('interface')
+// Each dialog starts on its first tab.
+watch(() => [props.open, props.project?.id], () => { section.value = sections.value[0].id })
 
 watch(() => props.open, (open) => {
   if (open) dialog.value?.showModal()
@@ -44,7 +62,7 @@ watch(() => props.open, (open) => {
 <template>
   <dialog ref="dialog" aria-labelledby="settings-title" @cancel.prevent="emit('close')" @click.self="emit('close')">
     <div class="box">
-      <h2 id="settings-title">{{ t('settings.title') }}</h2>
+      <h2 id="settings-title">{{ title }}</h2>
       <div class="body">
         <div class="tabs" role="tablist" aria-orientation="vertical">
           <button
@@ -67,20 +85,37 @@ watch(() => props.open, (open) => {
           </fieldset>
           <fieldset v-if="section === 'git'">
             <legend>{{ t('settings.git.target') }}</legend>
-            <label class="stack">
+            <label v-if="project" class="stack">
               <span class="hint">{{ t('settings.git.target.hint') }}</span>
               <input
-                v-if="project" :aria-label="t('settings.git.target')" type="text" spellcheck="false" :placeholder="DEFAULT_GIT_TARGET"
+                :aria-label="t('settings.git.target')" type="text" spellcheck="false" :placeholder="DEFAULT_GIT_TARGET"
                 :value="project.gitTarget ?? ''" @input="project.gitTarget = ($event.target as HTMLInputElement).value || undefined; gitTargetChanged(project)"
               >
             </label>
             <p v-if="project" class="hint">{{ t('settings.git.project', { project: project.name }) }}</p>
-            <p v-else class="hint">{{ t('settings.selectTaskGit') }}</p>
           </fieldset>
+          <template v-if="section === 'ai'">
+            <p class="hint">{{ t('settings.ai.hint') }}</p>
+            <fieldset v-for="f in aiFields" :key="f.key">
+              <legend>{{ f.label }}</legend>
+              <select v-if="!project" v-model="aiDefaults[f.key]" :aria-label="f.aria">
+                <option v-for="c in ['', ...f.choices]" :key="c" :value="c">{{ optionLabel(f.key, c) }}</option>
+              </select>
+              <template v-else>
+                <label>
+                  <input type="checkbox" :aria-label="t('settings.ai.override', { label: f.label })" :checked="aiOverridden(f.key)" @change="setAiOverride(f.key, ($event.target as HTMLInputElement).checked)">
+                  {{ t('settings.override', { project: project.name }) }}
+                </label>
+                <select :aria-label="`${f.label} for this project`" :disabled="!aiOverridden(f.key)" :value="aiOverridden(f.key) ? project.ai?.[f.key] : aiDefaults[f.key]" @change="setAiValue(f.key, ($event.target as HTMLSelectElement).value)">
+                  <option v-for="c in ['', ...f.choices]" :key="c" :value="c">{{ optionLabel(f.key, c) }}</option>
+                </select>
+              </template>
+            </fieldset>
+          </template>
           <template v-if="section === 'prompts'">
             <fieldset v-for="e in entries" :key="e.key">
               <legend>{{ e.label }}</legend>
-              <label class="stack">
+              <label v-if="!project" class="stack">
                 <span>{{ t('settings.allProjects') }} <span class="hint">— {{ e.hint }}</span></span>
                 <textarea v-if="e.multiline" v-model="prompts[e.key]" :aria-label="t('settings.allProjectsAria', { label: e.label })" rows="4" spellcheck="true" :placeholder="e.placeholder" />
                 <input v-else v-model="prompts[e.key]" :aria-label="t('settings.allProjectsAria', { label: e.label })" type="text" spellcheck="false" :placeholder="e.placeholder">
@@ -99,12 +134,14 @@ watch(() => props.open, (open) => {
                   :value="project.prompts?.[e.key] ?? ''" :placeholder="prompts[e.key] || e.placeholder" @input="setOverrideText(e.key, ($event.target as HTMLInputElement).value)"
                 >
               </template>
-              <p v-else class="hint">{{ t('settings.selectTask') }}</p>
             </fieldset>
           </template>
         </div>
       </div>
-      <div class="buttons"><button autofocus @click="emit('close')">{{ t('common.close') }}</button></div>
+      <div class="buttons">
+        <p class="footer-note hint" data-testid="settings-footer">{{ project ? t('settings.footer.project') : t('settings.footer.global') }}</p>
+        <button autofocus @click="emit('close')">{{ t('common.close') }}</button>
+      </div>
     </div>
   </dialog>
 </template>
@@ -126,6 +163,7 @@ label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .stack { flex-direction: column; align-items: stretch; cursor: default; }
 .hint { margin: 0; color: var(--fg-dim); }
 input[type='text'], textarea, select { resize: vertical; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
-.buttons { display: flex; justify-content: flex-end; }
+.buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.footer-note { font-size: 0.923rem; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 </style>

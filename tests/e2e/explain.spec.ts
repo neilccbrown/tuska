@@ -54,7 +54,7 @@ test('it also covers committed work that is not on the base branch', async ({ pa
 
 test('the prompt is configurable in Settings, and failures are shown', async ({ page }) => {
   await ask(page, 'dirty')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('tab', { name: 'Prompts' }).click()
   const box = dialog.getByLabel('Explain button prompt (all projects)')

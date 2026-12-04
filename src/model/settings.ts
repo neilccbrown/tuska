@@ -81,3 +81,56 @@ export function explainPromptFor(project?: Overrides): string {
 export function instructionsFor(project?: Overrides): string {
   return (project?.prompts?.instructions ?? prompts.value.instructions).trim()
 }
+
+// ---- Model and effort ----
+
+/** Model aliases the Claude CLI accepts for --model. An empty choice means "Claude's own default". */
+export const MODEL_CHOICES = ['fable', 'opus', 'sonnet', 'haiku'] as const
+/** Effort levels the Claude CLI accepts for --effort. */
+export const EFFORT_CHOICES = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+const AI_KEY = 'tuska.ai'
+const CLAUDE_DEFAULT_KEY = 'tuska.claudeDefaultModel'
+
+export interface AiChoice { model: string; effort: string }
+type AiOverrides = { ai?: Partial<AiChoice>; }
+
+const validModel = (v: unknown): string => (typeof v === 'string' && (MODEL_CHOICES as readonly string[]).includes(v) ? v : '')
+const validEffort = (v: unknown): string => (typeof v === 'string' && (EFFORT_CHOICES as readonly string[]).includes(v) ? v : '')
+
+function loadAi(): AiChoice {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AI_KEY) ?? '{}') ?? {}
+    return { model: validModel(saved.model), effort: validEffort(saved.effort) }
+  } catch { return { model: '', effort: '' } }
+}
+
+/** The model and effort new tasks start with, for every project that does not override them ('' = Claude's own default). */
+export const aiDefaults = ref<AiChoice>(loadAi())
+
+watch(aiDefaults, (c) => {
+  try { localStorage.setItem(AI_KEY, JSON.stringify(c)) } catch { /* keep for this session only */ }
+}, { deep: true })
+
+/** The model and effort a task uses unless it was given its own: the project's override if set, else the central default. */
+export function aiFor(project?: AiOverrides): AiChoice {
+  return {
+    model: project?.ai?.model !== undefined ? validModel(project.ai.model) : aiDefaults.value.model,
+    effort: project?.ai?.effort !== undefined ? validEffort(project.ai.effort) : aiDefaults.value.effort,
+  }
+}
+
+function loadClaudeDefault(): string {
+  try { return localStorage.getItem(CLAUDE_DEFAULT_KEY) ?? '' } catch { return '' }
+}
+
+/** The model Claude itself picked the last time a run was started without choosing one; what "Default" currently means. '' until one has run. */
+export const claudeDefaultModel = ref(loadClaudeDefault())
+
+watch(claudeDefaultModel, (m) => {
+  try { localStorage.setItem(CLAUDE_DEFAULT_KEY, m) } catch { /* keep for this session only */ }
+})
+
+/** The label for a "Default" choice in a model list, saying which model that is when it is known. */
+export function defaultModelLabel(): string {
+  return claudeDefaultModel.value ? `Default (${claudeDefaultModel.value})` : 'Default'
+}

@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, taskRow } from './helpers'
+import { addProject, ask, freshApp, newTask, openProjectSettings, taskRow } from './helpers'
 
 test.beforeEach(async ({ page, request }) => { await freshApp(page, request) })
 
 test('the cog at the bottom left opens a settings dialog, which closes again', async ({ page }) => {
-  const cog = page.getByRole('button', { name: 'Settings' })
+  const cog = page.getByRole('button', { name: 'Settings', exact: true })
   const box = await cog.boundingBox()
   const viewport = page.viewportSize()!
   expect(box!.x).toBeLessThan(80)
@@ -29,7 +29,7 @@ test('the interface tab switches between light (default) and dark mode live and 
   await expect(html).toHaveAttribute('data-theme', 'light')
   expect(await bg()).toBe('rgb(255, 255, 255)')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await expect(dialog.getByRole('radio', { name: 'Light mode' })).toBeChecked()
   await dialog.getByRole('radio', { name: 'Dark mode' }).check()
@@ -39,7 +39,7 @@ test('the interface tab switches between light (default) and dark mode live and 
   await page.reload()
   await expect(html).toHaveAttribute('data-theme', 'dark')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await dialog.getByRole('radio', { name: 'Light mode' }).check()
   await expect(html).toHaveAttribute('data-theme', 'light')
   expect(await bg()).toBe('rgb(255, 255, 255)')
@@ -55,13 +55,17 @@ test('the Prompts tab configures the Upload button centrally, with an optional p
   const uploadBox = await upload.boundingBox()
   expect(uploadBox!.y).toBeLessThan(sendBox!.y)
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('tab', { name: 'Prompts' }).click()
   await expect(dialog.getByLabel('Upload button prompt (all projects)')).toHaveValue('Commit and push to main')
   await dialog.getByLabel('Upload button prompt (all projects)').fill('Ship it centrally')
-  const override = dialog.getByRole('checkbox', { name: 'Override Upload button prompt in this project' })
-  const overrideText = dialog.getByLabel('Upload button prompt for this project')
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0) // overrides live in the project's own dialog
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const projectDialog = await openProjectSettings(page)
+  await projectDialog.getByRole('tab', { name: 'Prompts' }).click()
+  const override = projectDialog.getByRole('checkbox', { name: 'Override Upload button prompt in this project' })
+  const overrideText = projectDialog.getByLabel('Upload button prompt for this project')
   // The new-project wizard already chose this project's contribute command, so it starts as an override.
   await expect(override).toBeChecked()
   await expect(overrideText).toHaveValue('Commit and push to origin main, rebasing if necessary')
@@ -70,7 +74,7 @@ test('the Prompts tab configures the Upload button centrally, with an optional p
   await override.check()
   await expect(overrideText).toBeEnabled()
   await overrideText.fill('Ship it here')
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  await projectDialog.getByRole('button', { name: 'Close' }).click()
 
   await upload.click()
   await expect(page.getByText('You said: Ship it here')).toBeVisible()
@@ -83,7 +87,7 @@ test('additional instructions are added to the agent system prompt, centrally or
   await ask(page, 'which instructions')
   await expect(reply).toContainText('Instructions: none')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('tab', { name: 'Prompts' }).click()
   await dialog.getByLabel('Additional instructions (all projects)').fill('Use British spelling.')
@@ -91,11 +95,11 @@ test('additional instructions are added to the agent system prompt, centrally or
   await ask(page, 'which instructions again')
   await expect(reply).toContainText('Instructions: Use British spelling.')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await dialog.getByRole('tab', { name: 'Prompts' }).click()
-  await dialog.getByRole('checkbox', { name: 'Override Additional instructions in this project' }).check()
-  await dialog.getByLabel('Additional instructions for this project').fill('Be terse.')
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  const projectDialog = await openProjectSettings(page)
+  await projectDialog.getByRole('tab', { name: 'Prompts' }).click()
+  await projectDialog.getByRole('checkbox', { name: 'Override Additional instructions in this project' }).check()
+  await projectDialog.getByLabel('Additional instructions for this project').fill('Be terse.')
+  await projectDialog.getByRole('button', { name: 'Close' }).click()
   await ask(page, 'which instructions once more')
   await expect(reply).toContainText('Instructions: Be terse.')
 })
@@ -198,7 +202,7 @@ test('cancelling a pending Done keeps the task, and sending another prompt turns
 test('the Interface tab switches the language live, falls back to English for untranslated text, and remembers it', async ({ page }) => {
   const html = page.locator('html')
   await expect(html).toHaveAttribute('lang', 'en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('combobox', { name: 'Language' }).selectOption('fr')
 
@@ -211,8 +215,8 @@ test('the Interface tab switches the language live, falls back to English for un
 
   await page.reload()
   await expect(html).toHaveAttribute('lang', 'fr')
-  await expect(page.getByRole('button', { name: 'Paramètres' })).toBeVisible()
-  await page.getByRole('button', { name: 'Paramètres' }).click()
+  await expect(page.getByRole('button', { name: 'Paramètres', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Paramètres', exact: true }).click()
   await frDialog.getByRole('combobox', { name: 'Langue' }).selectOption('en')
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
 })
@@ -222,7 +226,7 @@ test('French also translates the usage meter, New project and the Explain/Upload
   await newTask(page)
   await ask(page, 'dirty') // gives the usage meter a reading and enables Upload
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('combobox', { name: 'Language' }).selectOption('fr')
   await page.getByRole('dialog', { name: 'Paramètres' }).getByRole('button', { name: 'Fermer' }).click()
 
@@ -240,7 +244,7 @@ test('German is offered in the language picker and translates the main screen', 
   await newTask(page)
   await ask(page, 'dirty')
 
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
   await expect(dialog.getByRole('radio', { name: 'Dunkler Modus' })).toBeVisible()
@@ -254,26 +258,82 @@ test('German is offered in the language picker and translates the main screen', 
   await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible()
 })
 
-test('the Git tab has a per-project target branch for diff calculation, defaulting to upstream/main and remembered', async ({ page, request }) => {
+test('the project dialog\'s Git tab has a target branch for diff calculation, defaulting to upstream/main and remembered', async ({ page }) => {
   await addProject(page)
-  await newTask(page)
-  await page.getByRole('button', { name: 'Settings' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByRole('tab', { name: 'Git' }).click()
+  const dialog = await openProjectSettings(page)
+  await expect(dialog.getByRole('tab', { name: 'Git' })).toHaveAttribute('aria-selected', 'true') // the first tab
   const field = dialog.getByRole('textbox', { name: 'Target branch for diff calculation' })
   await expect(field).toHaveValue('')
   await expect(field).toHaveAttribute('placeholder', 'upstream/main')
   await field.fill('origin/develop')
   await page.reload()
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await dialog.getByRole('tab', { name: 'Git' }).click()
+  await openProjectSettings(page)
   await expect(field).toHaveValue('origin/develop')
 })
 
-test('without a selected task the Git tab asks for one', async ({ page }) => {
-  await page.getByRole('button', { name: 'Settings' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByRole('tab', { name: 'Git' }).click()
-  await expect(dialog.getByRole('textbox', { name: 'Target branch for diff calculation' })).toHaveCount(0)
-  await expect(dialog.getByText('Select a task to set this for its project.')).toBeVisible()
+test('the global dialog has no Git tab, and the project dialog has no Interface tab', async ({ page }) => {
+  await addProject(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  await expect(global.getByRole('tab', { name: 'Git' })).toHaveCount(0)
+  await global.getByRole('button', { name: 'Close' }).click()
+  const dialog = await openProjectSettings(page)
+  await expect(dialog.getByRole('tab', { name: 'Interface' })).toHaveCount(0)
+})
+
+test('the AI tab sets the default model and effort for new tasks, globally or per project, and a task can still change its own', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  const model = page.getByTestId('model-select')
+  const effort = page.getByTestId('effort-select')
+  await expect(model).toHaveValue('')
+  await expect(effort).toHaveValue('')
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  await global.getByRole('tab', { name: 'AI' }).click()
+  await global.getByRole('combobox', { name: 'Default model' }).selectOption('sonnet')
+  await global.getByRole('combobox', { name: 'Default effort level' }).selectOption('low')
+  await global.getByRole('button', { name: 'Close' }).click()
+  await expect(model).toHaveValue('sonnet')
+  await expect(effort).toHaveValue('low')
+
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  await project.getByRole('checkbox', { name: 'Override Model in this project' }).check()
+  await project.getByRole('combobox', { name: 'Model for this project' }).selectOption('opus')
+  await project.getByRole('button', { name: 'Close' }).click()
+  await expect(model).toHaveValue('opus')
+  await expect(effort).toHaveValue('low') // not overridden
+
+  await model.selectOption('haiku') // this task only
+  await page.getByRole('button', { name: /^Settings for / }).first().click()
+  await project.getByRole('tab', { name: 'AI' }).click()
+  await project.getByRole('combobox', { name: 'Model for this project' }).selectOption('fable')
+  await project.getByRole('button', { name: 'Close' }).click()
+  await expect(model).toHaveValue('haiku')
+})
+
+test('"Default" names the model Claude actually used the last time none was chosen', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await expect(page.getByTestId('model-select').locator('option').first()).toHaveText('Model: Default')
+  await ask(page, 'hello')
+  await expect(page.getByTestId('model-select').locator('option').first()).toHaveText('Model: Default (fake-model)')
+})
+
+test('each settings dialog permanently points to the other one', async ({ page }) => {
+  await addProject(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  for (const tab of ['Interface', 'AI', 'Prompts']) {
+    await global.getByRole('tab', { name: tab }).click()
+    await expect(global.getByTestId('settings-footer')).toHaveText('To configure per-project settings, click the cog next to the project name.')
+  }
+  await global.getByRole('button', { name: 'Close' }).click()
+  const project = await openProjectSettings(page)
+  for (const tab of ['Git', 'AI', 'Prompts']) {
+    await project.getByRole('tab', { name: tab }).click()
+    await expect(project.getByTestId('settings-footer')).toHaveText('To configure global defaults, use the cog in the bottom left.')
+  }
 })

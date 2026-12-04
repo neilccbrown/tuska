@@ -163,6 +163,11 @@ export interface Task {
   draft: string
   /** When the current run started (ms since epoch); set when a prompt is sent. */
   runStartedAt?: number
+  /** Model and effort chosen for this task with the header dropdowns; undefined follows the project's (or central) default. '' means Claude's own default. */
+  model?: string
+  effort?: string
+  /** The model requested for the run in progress ('' for Claude's default), so a session start can tell what "Default" is. Not persisted. */
+  runModel?: string
 }
 
 export interface Project {
@@ -179,6 +184,8 @@ export interface Project {
   devCommand?: string
   /** Prompt texts that override the central ones in Settings, for this project only. */
   prompts?: { upload?: string; explain?: string; instructions?: string }
+  /** Model and effort that override the central defaults in Settings, for this project's tasks. '' means Claude's own default. */
+  ai?: { model?: string; effort?: string }
   /** Branch the +N/-X change counts are measured against (per project; blank means upstream/main). */
   gitTarget?: string
   tasks: Task[]

@@ -175,7 +175,14 @@ export interface SendRequest {
   devPort?: number
   /** The user's own extra instructions, appended to the system prompt after ours. */
   extraInstructions?: string
+  /** `--model` value (an alias such as "opus"); Claude's default when absent. */
+  model?: string
+  /** `--effort` level; Claude's default when absent. */
+  effort?: string
 }
+
+export const MODEL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,63}$/
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** Resolves `cwd` and checks it is an existing directory inside our checkouts folder. */
 export function validateCheckout(checkoutsRoot: string, cwd: unknown): string {
@@ -286,7 +293,17 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
     if (typeof req.extraInstructions !== 'string' || req.extraInstructions.length > 20000) throw new Error('Invalid extra instructions')
     extraInstructions = req.extraInstructions.trim() || undefined
   }
-  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, extraInstructions } }
+  let model: string | undefined
+  if (req.model !== undefined && req.model !== null && req.model !== '') {
+    if (typeof req.model !== 'string' || !MODEL_VALUE.test(req.model)) throw new Error('Invalid model')
+    model = req.model
+  }
+  let effort: string | undefined
+  if (req.effort !== undefined && req.effort !== null && req.effort !== '') {
+    if (typeof req.effort !== 'string' || !EFFORT_LEVELS.includes(req.effort)) throw new Error('Invalid effort level')
+    effort = req.effort
+  }
+  return { taskId, req: { cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, extraInstructions, model, effort } }
 }
 
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
@@ -315,6 +332,8 @@ export class AgentRunner {
       '--permission-mode', permissionMode(),
       ...projectConfigArgs(),
       ...sandboxArgs(),
+      ...(req.model ? ['--model', req.model] : []),
+      ...(req.effort ? ['--effort', req.effort] : []),
       '--append-system-prompt', [APPENDED_SYSTEM_PROMPT, req.devPort ? devServerNote(req.cwd, req.devPort) : '', req.extraInstructions ? `Additional instructions from the user:\n${req.extraInstructions}` : ''].filter(Boolean).join('\n\n'),
       // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
       req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,

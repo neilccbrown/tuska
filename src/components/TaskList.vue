@@ -7,6 +7,7 @@ import { parseGitHubUrl } from '../model/git'
 import { isBusy } from '../model/taskState'
 import { projectStats } from '../model/store'
 import { renameTask, taskLabel } from '../model/taskLabel'
+import CogIcon from './CogIcon.vue'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
 import { moveTask } from '../model/taskOrder'
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   'edit-project': [projectId: string]
   'show-files': [projectId: string]
   'show-task-files': [taskId: string]
+  'project-settings': [projectId: string]
 }>()
 
 const collapsed = ref(new Set<string>())
@@ -95,7 +97,7 @@ function openMenu(e: MouseEvent, task: Task) {
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
 function openProjectMenu(e: MouseEvent, p: Project) {
-  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: 'Edit project…', onSelect: () => emit('edit-project', p.id) }] }
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: 'Edit project…', onSelect: () => emit('edit-project', p.id) }] }
 }
 </script>
 
@@ -107,6 +109,7 @@ function openProjectMenu(e: MouseEvent, p: Project) {
           <span class="chevron" :class="{ closed: collapsed.has(p.id) }">▾</span>
           {{ p.name }}
         </button>
+        <button class="add-task project-cog" :title="t('project.settings')" :aria-label="t('project.settings.aria', { project: p.name })" @click="emit('project-settings', p.id)"><CogIcon /></button>
         <button class="add-task" title="New task" aria-label="New task" @click="emit('add-task', p.id)">+</button>
       </div>
       <ProjectStatus :stats="projectStats[p.id]" :supported="!!parseGitHubUrl(p.upstreamUrl || p.gitUrl) || !!parseGitHubUrl(p.gitUrl)" />
@@ -178,6 +181,7 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .project-row:hover { background: var(--bg-hover); }
 .project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
 .add-task { width: 22px; height: 22px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: var(--fg-dim); opacity: 0; }
+.project-cog { margin-right: 0; }
 .project-row:hover .add-task, .add-task:focus-visible { opacity: 1; }
 .add-task:hover { background: var(--border); color: var(--fg); }
 .new-task-item { padding: 4px 10px 4px 30px; }

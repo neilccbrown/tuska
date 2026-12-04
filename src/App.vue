@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CogIcon from './components/CogIcon.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
@@ -37,7 +38,9 @@ function formatUpdated(iso: string) {
 }
 
 const projectDialog = ref<'new' | string | null>(null)
-const settingsOpen = ref(false)
+/** Which settings dialog is open: the global one, or a project's overrides (by id). */
+const settingsFor = ref<'global' | string | null>(null)
+const settingsProject = computed(() => projects.value.find((p) => p.id === settingsFor.value))
 /**
  * What fills the right-hand pane instead of a task: a project's shared files (read-only), or one task's own files
  * (editable). `path` and `line` are a file to open straight away.
@@ -108,13 +111,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <UsageMeter />
       <div class="side-list">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
       <button class="add-project" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
-        <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="settingsOpen = true">
-          <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0a1 1 0 0 1 1 1v.6a5.5 5.5 0 0 1 1.4.6l.4-.4a1 1 0 0 1 1.4 0l.8.8a1 1 0 0 1 0 1.4l-.4.4c.3.4.5.9.6 1.4h.6a1 1 0 0 1 1 1v1.2a1 1 0 0 1-1 1h-.6a5.5 5.5 0 0 1-.6 1.4l.4.4a1 1 0 0 1 0 1.4l-.8.8a1 1 0 0 1-1.4 0l-.4-.4a5.5 5.5 0 0 1-1.4.6v.6a1 1 0 0 1-1 1H6.8a1 1 0 0 1-1-1v-.6a5.5 5.5 0 0 1-1.4-.6l-.4.4a1 1 0 0 1-1.4 0l-.8-.8a1 1 0 0 1 0-1.4l.4-.4a5.5 5.5 0 0 1-.6-1.4H1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.6c.1-.5.3-1 .6-1.4l-.4-.4a1 1 0 0 1 0-1.4l.8-.8a1 1 0 0 1 1.4 0l.4.4c.4-.3.9-.5 1.4-.6V1a1 1 0 0 1 1-1zm-.6 5.2a2.4 2.4 0 1 0 1.2 0z" fill-rule="evenodd" transform="translate(.4 0)"/></svg>
+        <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="settingsFor = 'global'">
+          <CogIcon />
         </button>
         <span v-if="dogfoodEnabled && dogfoodStatus" class="dogfood-status" :title="`Last updated ${new Date(dogfoodStatus.updatedAt).toLocaleString()}`">Updated {{ formatUpdated(dogfoodStatus.updatedAt) }}<template v-if="dogfoodStatus.behind"> ({{ dogfoodStatus.behind }} behind)</template></span>
         <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
@@ -177,7 +180,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     @confirm="confirmArchive($event)"
     @cancel="cancelArchive"
   />
-  <SettingsDialog :open="settingsOpen" :project="selected?.project" @close="settingsOpen = false" />
+  <SettingsDialog :open="settingsFor !== null" :project="settingsProject" @close="settingsFor = null" />
   <ProjectDialog
     :open="projectDialog !== null"
     :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload }"
