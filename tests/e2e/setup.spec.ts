@@ -17,7 +17,7 @@ async function newTaskIn(page: Page, projectName: string) {
   await row.getByRole('button', { name: 'New task' }).click({ force: true })
   await chooseFreeText(page)
 }
-const checkoutPath = async (page: Page) => (await page.locator('.meta code').first().textContent({ timeout: 30000 }))!.trim()
+const checkoutPath = async (page: Page) => (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
 const devPort = async (page: Page) => Number((await page.locator('.meta .port').textContent({ timeout: 30000 }))!.replace(':', ''))
 const sh = (cwd: string, cmd: string) => execSync(cmd, { cwd, encoding: 'utf8' }).trim()
 

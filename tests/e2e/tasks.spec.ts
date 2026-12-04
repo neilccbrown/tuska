@@ -22,8 +22,8 @@ test('each task type pre-fills the prompt differently', async ({ page }) => {
 test('a new task clones the project and shows progress until it is ready', async ({ page }) => {
   await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
   await chooseFreeText(page)
-  await expect(page.locator('.meta code')).toContainText('checkouts', { timeout: 20000 }) // path appears once cloned
-  await expect(page.locator('.meta code')).toContainText('origin')
+  await expect(page.getByTestId('copy-path')).toHaveAttribute('title', /checkouts/, { timeout: 20000 }) // path appears once cloned
+  await expect(page.getByTestId('copy-path')).toHaveAttribute('title', /origin/)
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/idle/)
 })
 

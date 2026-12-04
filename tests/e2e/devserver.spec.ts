@@ -169,7 +169,7 @@ test('a project that is not a web app is never asked and gets no dev-server cont
   await addProject(page)
   await page.locator('.project-row').first().getByRole('button', { name: 'New task' }).click({ force: true })
   await chooseFreeText(page)
-  await expect(page.locator('.meta code').first()).toBeVisible({ timeout: 30000 })
+  await expect(page.getByTestId('copy-path')).toBeVisible({ timeout: 30000 })
   await expect(ask(page)).toHaveCount(0)
   await expect(status(page)).toHaveCount(0)
 })
