@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
 import { usage } from '../model/store'
-import { burnRate, dayRate, formatDuration, SEVEN_DAYS_S, windowExpired, windowProgress } from '../model/usage'
+import { burnRate, dayRate, formatDuration, SEVEN_DAYS_S, windowExpired, windowProgress, type UsageWindow } from '../model/usage'
 
 // A clock that ticks, so the countdown stays current without any new readings.
 const now = ref(Date.now())
@@ -42,51 +42,58 @@ const weeklyReset = computed(() =>
     ? new Date(seven.value.resetsAt * 1000).toLocaleString(locale.value, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
     : undefined)
 
-const weekBarsTitle = computed(() => (weeklyReset.value ? t('usage.resetsAt', { when: weeklyReset.value }) : ''))
-const barsTitle = computed(() => (resetIn.value ? t('usage.resetsIn', { time: resetIn.value }) : ''))
-
-const title = computed(() => {
-  const f = five.value
-  if (!f) return 'No usage reading yet. It appears after the first prompt runs.'
-  const lines: string[] = []
-  lines.push(`Read at ${new Date(f.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. This is your whole account, including any other Claude use, in whole percent.`)
-  if (fiveExpired.value) lines.push('That 5-hour window has since reset; a new reading arrives with the next prompt.')
-  else if (rate.value !== undefined) {
-    lines.push(`Pace: ${rate.value.toFixed(0)}% per hour over the last hour at most (an even pace is 20%).`)
-    const hoursLeft = (100 - f.utilization * 100) / rate.value
-    const untilReset = (f.resetsAt * 1000 - now.value) / 3_600_000
-    if (rate.value > 0 && hoursLeft < untilReset) lines.push(`At this pace you would run out in ${formatDuration(hoursLeft * 3_600_000)}, before the window resets in ${formatDuration(untilReset * 3_600_000)}.`)
-  }
-  return lines.join('\n')
+const usedTitle = (u: number, el: number, reset: string | undefined) =>
+  `Used ${u}%, ${el}% of window elapsed. This includes your entire account usage.` + (reset ? `\n${reset}` : '')
+const fiveTitle = computed(() => {
+  if (!five.value) return 'No usage reading yet. It appears after the first prompt runs.'
+  if (fiveExpired.value) return 'That 5-hour window has since reset; a new reading arrives with the next prompt.'
+  return usedTitle(pct(five.value.utilization), elapsed.value, resetIn.value ? t('usage.resetsIn', { time: resetIn.value }) : undefined)
 })
+const weekTitle = computed(() => {
+  if (!seven.value) return ''
+  if (sevenExpired.value) return 'That 7-day window has since reset; a new reading arrives with the next prompt.'
+  return usedTitle(pct(seven.value.utilization), weekElapsed.value, weeklyReset.value ? t('usage.resetsAt', { when: weeklyReset.value }) : undefined)
+})
+
+/** Pace tooltip: the current rate against an even one, and whether the window would run out before it resets. */
+function paceTitle(w: UsageWindow | undefined, r: number | undefined, unit: 'hour' | 'day', evenPace: number, unitMs: number, lookback: string): string | undefined {
+  if (!w || r === undefined) return undefined
+  const lines = [`Pace: ${r.toFixed(0)}% per ${unit} over the last ${lookback} at most (an even pace is ${evenPace}%).`]
+  const unitsLeft = (100 - w.utilization * 100) / r
+  const untilReset = (w.resetsAt * 1000 - now.value) / unitMs
+  if (unitsLeft < untilReset) lines.push(`At this pace you would run out in ${formatDuration(unitsLeft * unitMs)}, before the window resets in ${formatDuration(untilReset * unitMs)}.`)
+  return lines.join('\n')
+}
+const fivePaceTitle = computed(() => paceTitle(five.value, rate.value, 'hour', 20, 3_600_000, 'hour'))
+const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day', 14.3, 86_400_000, 'day'))
 </script>
 
 <template>
-  <div class="usage" :title="title">
+  <div class="usage">
     <div class="line five">
-      <span class="label">5h</span>
+      <span class="label" :title="fiveTitle">5h</span>
       <template v-if="five && !fiveExpired">
-        <span class="bars" :class="level" :title="barsTitle" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(five.utilization)" :aria-label="t('usage.fiveHour')">
+        <span class="bars" :class="level" :title="fiveTitle" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(five.utilization)" :aria-label="t('usage.fiveHour')">
           <span class="track use"><span class="fill" :style="{ width: pct(five.utilization) + '%' }" /></span>
           <span class="track time"><span class="fill" :style="{ width: elapsed + '%' }" /></span>
         </span>
-        <span class="pct">{{ pct(five.utilization) }}/{{ elapsed }}%</span>
-        <span v-if="rate !== undefined" class="rate" :class="{ fast }">· {{ Math.round(rate) }}%/h</span>
+        <span class="pct" :title="fiveTitle">{{ pct(five.utilization) }}/{{ elapsed }}%</span>
+        <span v-if="rate !== undefined" class="rate" :title="fivePaceTitle" :class="{ fast }">· {{ Math.round(rate) }}%/h</span>
       </template>
-      <span v-else-if="five" class="dim">{{ t('usage.windowReset') }}</span>
+      <span v-else-if="five" class="dim" :title="fiveTitle">{{ t('usage.windowReset') }}</span>
       <span v-else class="dim">{{ t('usage.noReading') }}</span>
     </div>
     <div v-if="seven" class="line week">
-      <span class="label">7d</span>
+      <span class="label" :title="weekTitle">7d</span>
       <template v-if="!sevenExpired">
-        <span class="bars" :class="weekLevel" :title="weekBarsTitle" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(seven.utilization)" :aria-label="t('usage.sevenDay')">
+        <span class="bars" :class="weekLevel" :title="weekTitle" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct(seven.utilization)" :aria-label="t('usage.sevenDay')">
           <span class="track use"><span class="fill" :style="{ width: pct(seven.utilization) + '%' }" /></span>
           <span class="track time"><span class="fill" :style="{ width: weekElapsed + '%' }" /></span>
         </span>
-        <span class="pct">{{ pct(seven.utilization) }}/{{ weekElapsed }}%</span>
-        <span v-if="weekRate !== undefined" class="rate" :class="{ fast: weekFast }">· {{ Math.round(weekRate) }}%/d</span>
+        <span class="pct" :title="weekTitle">{{ pct(seven.utilization) }}/{{ weekElapsed }}%</span>
+        <span v-if="weekRate !== undefined" class="rate" :title="weekPaceTitle" :class="{ fast: weekFast }">· {{ Math.round(weekRate) }}%/d</span>
       </template>
-      <span v-else class="dim">{{ t('usage.weekWindowReset') }}</span>
+      <span v-else class="dim" :title="weekTitle">{{ t('usage.weekWindowReset') }}</span>
     </div>
   </div>
 </template>

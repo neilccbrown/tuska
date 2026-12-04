@@ -20,7 +20,7 @@ test('after a prompt the meter shows the account’s 5-hour usage, its reset cou
   const five = meter(page).locator('.five')
   await expect(five.locator('.pct')).toHaveText(/^40\/\d+%$/) // the fake account starts at 40%, shown as used/elapsed
   await expect(five.locator('.bars')).toHaveAttribute('aria-valuenow', '40')
-  await expect(five.locator('.bars')).toHaveAttribute('title', /resets in 2h/) // window set to reset in 150 minutes
+  await expect(five.locator('.bars')).toHaveAttribute('title', /\nresets in 2h/) // window set to reset in 150 minutes
   await expect(five).not.toContainText('resets in')                 // the countdown lives in the tooltip only
   await expect(five.locator('.track')).toHaveCount(2)               // usage bar above the time bar
   await expect(five.locator('.time .fill')).toHaveCSS('width', /.+/)
@@ -34,7 +34,7 @@ test('shows the 7-day window as well', async ({ page }) => {
   const week = meter(page).locator('.week')
   await expect(week.locator('.pct')).toHaveText(/^32\/\d+%$/)
   await expect(week.locator('.bars')).toHaveAttribute('aria-valuenow', '32')
-  await expect(week.locator('.bars')).toHaveAttribute('title', /^resets \w{3}/) // absolute end, e.g. "resets Sun, 18:00"
+  await expect(week.locator('.bars')).toHaveAttribute('title', /\nresets \w{3}/) // absolute end, e.g. "resets Sun, 18:00"
   await expect(week).not.toContainText('resets')
   await expect(week.locator('.track')).toHaveCount(2)
   await expect(week.locator('.bars')).toHaveClass(/\bok\b/) // 32% used after ~57% of the week: under pace
@@ -52,8 +52,11 @@ test('the meter keeps its last reading across a reload', async ({ page }) => {
 
 test('the tooltip explains the reading and warns that it covers the whole account', async ({ page }) => {
   await ask(page, 'tooltip')
-  await expect(meter(page)).toHaveAttribute('title', /whole account, including any other Claude use/)
-  await expect(meter(page)).toHaveAttribute('title', /Pace: 16% per hour/)
+  const five = meter(page).locator('.five')
+  for (const part of ['.label', '.bars', '.pct'])
+    await expect(five.locator(part)).toHaveAttribute('title', /^Used 40%, \d+% of window elapsed\. This includes your entire account usage\./)
+  await expect(five.locator('.rate')).toHaveAttribute('title', /Pace: 16% per hour/)
+  await expect(meter(page).locator('.week .rate')).toHaveAttribute('title', /Pace: \d+% per day/)
 })
 
 test('a task shows nothing beside it while calibrating', async ({ page }) => {
