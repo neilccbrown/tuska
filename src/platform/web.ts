@@ -117,6 +117,26 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/project-search', JSON.stringify(req))
   },
+  async readProjectFile(req) {
+    await needBackend()
+    return api('POST', '/api/project-file', JSON.stringify(req))
+  },
+  async listCheckoutFiles(cwd) {
+    await needBackend()
+    return (await api<{ files: string[] }>('POST', '/api/checkout-files', JSON.stringify({ cwd }))).files
+  },
+  async searchCheckoutContent(req) {
+    await needBackend()
+    return api('POST', '/api/checkout-search', JSON.stringify(req))
+  },
+  async readCheckoutFile(req) {
+    await needBackend()
+    return api('POST', '/api/checkout-file', JSON.stringify(req))
+  },
+  async writeCheckoutFile(req) {
+    await needBackend()
+    return api('POST', '/api/checkout-file-write', JSON.stringify(req))
+  },
   async getRepoState(cwd) {
     await needBackend()
     return api('POST', '/api/repo-state', JSON.stringify({ cwd }))

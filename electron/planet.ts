@@ -177,24 +177,24 @@ export const MAX_CONTENT_MATCHES = 500
 const MAX_MATCH_TEXT = 300
 
 /**
- * Finds `query` literally (not as a pattern) in the text files at the planet's HEAD, using git grep (binary files are
- * skipped). Does not update the planet; list the files first for that. Stops early once it has enough matches.
+ * Finds `query` literally (not as a pattern) in the text files of a git repository using git grep (binary files are
+ * skipped). With `tree` it searches that committed tree (e.g. "HEAD", which also works in a bare repository); without,
+ * the working copy including untracked files that aren't ignored. Stops early once it has enough matches.
  */
-export function searchPlanetContent(root: string, gitUrl: string, query: string, matchCase: boolean): Promise<ContentSearchResult> {
+export function grepLiteral(dir: string, query: string, matchCase: boolean, tree?: string): Promise<ContentSearchResult> {
   if (typeof query !== 'string' || !query || query.length > 200 || /[\0\r\n]/.test(query)) return Promise.reject(new Error('Invalid search text'))
-  const dir = planetPath(root, gitUrl)
-  if (!fs.existsSync(dir)) return Promise.reject(new Error('This project has not been fetched yet; open its files first'))
   return new Promise((resolve, reject) => {
-    const args = ['grep', '-F', '-I', '-n', '-z', '--no-color', ...(matchCase ? [] : ['-i']), '-e', query, 'HEAD']
+    const args = ['grep', '-F', '-I', '-n', '-z', '--no-color', ...(matchCase ? [] : ['-i']), ...(tree ? [] : ['--untracked']), '-e', query, ...(tree ? [tree] : [])]
     const child = spawn('git', args, { cwd: dir, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
+    const prefix = tree ? `${tree}:` : ''
     const matches: ContentMatch[] = []
     let pending = '', err = '', truncated = false, done = false
     const timer = setTimeout(() => child.kill(), 60000)
     const take = (record: string) => {
       const parts = record.split('\0')
-      if (parts.length < 3 || !parts[0].startsWith('HEAD:')) return
+      if (parts.length < 3 || !parts[0].startsWith(prefix)) return
       if (matches.length >= MAX_CONTENT_MATCHES) { truncated = true; return }
-      matches.push({ path: parts[0].slice(5), line: Number(parts[1]), text: parts.slice(2).join('\0').slice(0, MAX_MATCH_TEXT) })
+      matches.push({ path: parts[0].slice(prefix.length), line: Number(parts[1]), text: parts.slice(2).join('\0').slice(0, MAX_MATCH_TEXT) })
     }
     child.stdout.on('data', (d: Buffer) => {
       pending += d.toString('utf8')
@@ -213,6 +213,43 @@ export function searchPlanetContent(root: string, gitUrl: string, query: string,
       reject(new Error(err.trim() || `git grep failed (${code})`))
     })
   })
+}
+
+/** Searches the file contents at the planet's HEAD for literal text. Does not update the planet; list the files first for that. */
+export function searchPlanetContent(root: string, gitUrl: string, query: string, matchCase: boolean): Promise<ContentSearchResult> {
+  const dir = planetPath(root, gitUrl)
+  if (!fs.existsSync(dir)) return Promise.reject(new Error('This project has not been fetched yet; open its files first'))
+  return grepLiteral(dir, query, matchCase, 'HEAD')
+}
+
+/** A file's content as the editor needs it. `version` identifies exactly these bytes, so a later save can tell if they changed. */
+export type FileRead =
+  | { kind: 'text'; text: string; version: string }
+  | { kind: 'binary' }
+  | { kind: 'large'; size: number }
+
+export const MAX_FILE_BYTES = 2 * 1024 * 1024
+
+/** Classifies raw bytes: too big, binary (NUL bytes or not valid UTF-8), or text. */
+export function classifyFile(buf: Buffer): FileRead {
+  if (buf.length > MAX_FILE_BYTES) return { kind: 'large', size: buf.length }
+  if (buf.subarray(0, 8000).includes(0)) return { kind: 'binary' }
+  const text = buf.toString('utf8')
+  if (!Buffer.from(text, 'utf8').equals(buf)) return { kind: 'binary' }
+  return { kind: 'text', text, version: createHash('sha1').update(buf).digest('hex') }
+}
+
+/** Reads one file as committed at the planet's HEAD (read-only: nothing here can change the planet). */
+export function readPlanetFile(root: string, gitUrl: string, file: string): Promise<FileRead> {
+  const dir = planetPath(root, gitUrl)
+  if (!fs.existsSync(dir)) return Promise.reject(new Error('This project has not been fetched yet; open its files first'))
+  if (typeof file !== 'string' || !file || file.includes('\0') || file.startsWith('/') || file.split('/').includes('..')) return Promise.reject(new Error('Invalid file path'))
+  return new Promise((resolve, reject) =>
+    execFile('git', ['cat-file', 'blob', `HEAD:${file}`], { cwd: dir, env: ENV, encoding: 'buffer', maxBuffer: MAX_FILE_BYTES + 1024 * 1024, timeout: 30000 }, (err, stdout, stderr) =>
+      err && !(err as NodeJS.ErrnoException & { code?: string }).code?.toString().startsWith('ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+        ? reject(new Error(stderr.toString().trim() || err.message))
+        : resolve(err ? { kind: 'large', size: MAX_FILE_BYTES + 1 } : classifyFile(stdout))),
+  )
 }
 
 /** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */

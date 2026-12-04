@@ -9,6 +9,11 @@
  *   POST /api/dogfood/update -> DogfoodResult (dogfood mode only: git pull --ff-only on the app's own repo, npm ci if dependencies changed, then asks scripts/dev.mjs to restart everything)
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/project-search { gitUrl, query, matchCase } -> { matches: { path, line, text }[], truncated } (literal text search of the file contents in the project's planet)
+ *   POST /api/project-file { gitUrl, path } -> FileRead (one file as committed in the planet; read-only)
+ *   POST /api/checkout-files { cwd } -> { files } (a task's checkout: tracked files plus new, non-ignored ones)
+ *   POST /api/checkout-search { cwd, query, matchCase } -> like project-search, but over the checkout's current files
+ *   POST /api/checkout-file { cwd, path } -> FileRead (a file in a task's checkout, as on disk now)
+ *   POST /api/checkout-file-write { cwd, path, text, baseVersion, force? } -> { ok, version } | { ok: false, conflict: true } (the only way files are edited; only ever in a checkout, never the planet)
  *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
  *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
@@ -37,7 +42,8 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
@@ -135,6 +141,26 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/project-search') {
     const { gitUrl, query, matchCase } = JSON.parse(await readBody(req))
     return json(res, 200, await searchProjectContent(CHECKOUTS, String(gitUrl), String(query), !!matchCase))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/project-file') {
+    const { gitUrl, path: file } = JSON.parse(await readBody(req))
+    return json(res, 200, await readProjectFile(CHECKOUTS, String(gitUrl), String(file)))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/checkout-files') {
+    const { cwd } = JSON.parse(await readBody(req))
+    return json(res, 200, { files: await listCheckoutFiles(validateCheckout(CHECKOUTS, cwd)) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/checkout-search') {
+    const { cwd, query, matchCase } = JSON.parse(await readBody(req))
+    return json(res, 200, await searchCheckoutContent(validateCheckout(CHECKOUTS, cwd), String(query), !!matchCase))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/checkout-file') {
+    const { cwd, path: file } = JSON.parse(await readBody(req))
+    return json(res, 200, readCheckoutFile(validateCheckout(CHECKOUTS, cwd), file))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/checkout-file-write') {
+    const { cwd, path: file, text, baseVersion, force } = JSON.parse(await readBody(req))
+    return json(res, 200, writeCheckoutFile(validateCheckout(CHECKOUTS, cwd), file, text, baseVersion, !!force))
   }
   if (req.method === 'POST' && url.pathname === '/api/send') {
     const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))

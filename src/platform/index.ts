@@ -2,7 +2,7 @@ import { createElectronPlatform } from './electron'
 import { webPlatform } from './web'
 import type { Platform } from './types'
 
-export type { AppInfo, CommitCi, ContentSearchRequest, ContentSearchResult, DogfoodResult, Issue, IssueList, IssueQuery, Platform, ProjectDetection, RepoState, RepoStats, SetupResult } from './types'
+export type { AppInfo, CommitCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, DogfoodResult, Issue, IssueList, IssueQuery, Platform, ProjectDetection, RepoState, RepoStats, SetupResult } from './types'
 
 /** Picks the implementation at runtime; UI code should only import `platform` from here. */
 export const platform: Platform = window.electronAPI

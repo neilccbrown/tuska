@@ -10,6 +10,7 @@ import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { t } from './i18n'
+import { confirmLeave } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { taskLabel } from './model/taskLabel'
 import {
@@ -26,12 +27,41 @@ const issueSources = (p: { gitUrl: string; upstreamUrl?: string }) =>
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
 const projectDialog = ref<'new' | string | null>(null)
 const settingsOpen = ref(false)
-/** The project whose files fill the right-hand pane, instead of a task. */
-const filesProjectId = ref<string | null>(null)
-const filesProject = computed(() => projects.value.find((p) => p.id === filesProjectId.value))
+/**
+ * What fills the right-hand pane instead of a task: a project's shared files (read-only), or one task's own files
+ * (editable). `path` and `line` are a file to open straight away.
+ */
+const filesTarget = ref<{ projectId: string; taskId?: string; path?: string; line?: number } | null>(null)
+const filesProject = computed(() => projects.value.find((p) => p.id === filesTarget.value?.projectId))
+const filesTask = computed(() => filesProject.value?.tasks.find((t) => t.id === filesTarget.value?.taskId))
+
+function onSelect(id: string) {
+  if (!confirmLeave()) return
+  selectedId.value = id
+  filesTarget.value = null
+}
+function onAddTask(projectId: string) {
+  if (confirmLeave()) addTask(projectId)
+}
+function onShowFiles(projectId: string) {
+  if (confirmLeave()) filesTarget.value = { projectId }
+}
+function onShowTaskFiles(taskId: string) {
+  const project = projects.value.find((p) => p.tasks.some((t) => t.id === taskId))
+  if (!project || !confirmLeave()) return
+  selectedId.value = taskId
+  filesTarget.value = { projectId: project.id, taskId }
+}
+/** Edit on a file of the shared repository: a new task (with its own checkout) opens that file for editing. */
+function onEditFile(path: string, line?: number) {
+  const projectId = filesTarget.value?.projectId
+  if (!projectId) return
+  addTask(projectId) // selects the new task
+  filesTarget.value = { projectId, taskId: selectedId.value, path, line }
+}
 const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
-watch(selectedId, () => { filesProjectId.value = null }) // adding or selecting a task leaves the file view
+watch(selectedId, (id) => { if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
 
 onMounted(initDogfood)
 
@@ -57,7 +87,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       </div>
       <UsageMeter />
       <div class="side-list">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event; filesProjectId = null" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="filesProjectId = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" />
       </div>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
@@ -69,7 +99,16 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       </div>
     </template>
     <template #right>
-      <FileBrowser v-if="filesProject" :key="filesProject.id" :project-name="filesProject.name" :git-url="filesProject.gitUrl" @close="filesProjectId = null" />
+      <FileBrowser
+        v-if="filesProject"
+        :key="`${filesProject.id}/${filesTarget?.taskId ?? ''}`"
+        :project="filesProject"
+        :task="filesTask"
+        :initial-path="filesTarget?.path"
+        :initial-line="filesTarget?.line"
+        @close="filesTarget = null"
+        @edit="onEditFile"
+      />
       <template v-else-if="selected">
         <IssueBrowser
           v-if="selected.task.type === 'fix-issue' && selected.task.pickingIssue"

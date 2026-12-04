@@ -6,7 +6,7 @@ import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, listPlanetFiles, searchPlanetContent, type ContentSearchResult, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { createSatellite, ensurePlanet, listPlanetFiles, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
 import { detectProject, repoFilesFromGit, devServerEnv, devServerNote, type ProjectDetection } from './setup'
 
@@ -79,6 +79,12 @@ export async function listProjectFiles(root: string, gitUrl: string, onProgress:
 export async function searchProjectContent(root: string, gitUrl: string, query: string, matchCase: boolean): Promise<ContentSearchResult> {
   if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL')
   return searchPlanetContent(root, gitUrl, query, matchCase)
+}
+
+/** One file as committed in a project's planet (read-only). */
+export async function readProjectFile(root: string, gitUrl: string, file: string): Promise<FileRead> {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL')
+  return readPlanetFile(root, gitUrl, file)
 }
 
 export { resolveBinary } from './bin'

@@ -2,7 +2,8 @@ import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'ele
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getRepoStats } from './github'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
@@ -94,6 +95,13 @@ handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
 handle('repo:files', (_e, gitUrl: string) => listProjectFiles(checkoutsRoot(), String(gitUrl)))
 
 handle('repo:search', (_e, req: { gitUrl?: unknown; query?: unknown; matchCase?: unknown }) => searchProjectContent(checkoutsRoot(), String(req?.gitUrl), String(req?.query), !!req?.matchCase))
+
+handle('repo:file', (_e, req: { gitUrl?: unknown; path?: unknown }) => readProjectFile(checkoutsRoot(), String(req?.gitUrl), String(req?.path)))
+handle('checkout:files', (_e, cwd: string) => listCheckoutFiles(validateCheckout(checkoutsRoot(), cwd)))
+handle('checkout:search', (_e, req: { cwd?: unknown; query?: unknown; matchCase?: unknown }) => searchCheckoutContent(validateCheckout(checkoutsRoot(), String(req?.cwd)), String(req?.query), !!req?.matchCase))
+handle('checkout:read', (_e, req: { cwd?: unknown; path?: unknown }) => readCheckoutFile(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path))
+handle('checkout:write', (_e, req: { cwd?: unknown; path?: unknown; text?: unknown; baseVersion?: unknown; force?: unknown }) =>
+  writeCheckoutFile(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path, req?.text, req?.baseVersion, !!req?.force))
 
 handle('agent:send', async (_e, req: Record<string, unknown>) => {
   const v = validateSend(checkoutsRoot(), req)

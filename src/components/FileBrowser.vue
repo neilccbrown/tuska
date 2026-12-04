@@ -1,13 +1,29 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { unsavedFile } from '../model/fileEditing'
 import { ancestors, matchFileNames, treeRows } from '../model/fileTree'
-import { platform, type ContentSearchResult } from '../platform'
+import { taskLabel } from '../model/taskLabel'
+import type { Project, Task } from '../model/types'
+import { platform, type ContentSearchResult, type FileRead } from '../platform'
+import CodeEditor from './CodeEditor.vue'
 
-const props = defineProps<{ projectName: string; gitUrl: string }>()
-const emit = defineEmits<{ close: [] }>()
+/**
+ * Browses the files of a project's shared repository (read-only; opening a file offers Edit, which starts a task), or,
+ * when given a task, the files of that task's own checkout, where an opened file is editable straight away.
+ */
+const props = defineProps<{ project: Project; task?: Task; initialPath?: string; initialLine?: number }>()
+const emit = defineEmits<{ close: []; edit: [path: string, line?: number] }>()
 
 const MIN_CONTENT_QUERY = 2
+const MAX_NAMES = 500
+
+/** Where the task's files are, once its checkout has been cloned. */
+const cwd = computed(() => (props.task?.checkout && 'path' in props.task.checkout ? props.task.checkout.path : undefined))
+const checkoutError = computed(() => (props.task?.checkout?.state === 'error' ? props.task.checkout.error : props.task?.checkout?.state === 'removed' ? t('files.removed') : ''))
+const waiting = computed(() => !!props.task && !cwd.value && !checkoutError.value)
+const readOnly = computed(() => !props.task)
+
 const files = ref<string[]>([])
 const loading = ref(true)
 const error = ref('')
@@ -21,7 +37,7 @@ function toggle(path: string) {
   open.value = s
 }
 
-// Search: file names are matched here, instantly; contents by the backend (git grep), which takes longer.
+// ---- Search: file names are matched here, instantly; contents by the backend (git grep), which takes longer.
 const query = ref('')
 const matchCase = ref(false)
 const searching = computed(() => query.value !== '')
@@ -29,7 +45,6 @@ const nameMatches = computed(() => matchFileNames(files.value, query.value, matc
 const content = ref<ContentSearchResult>()
 const contentBusy = ref(false)
 const contentError = ref('')
-const MAX_NAMES = 500
 
 /** The content matches grouped by file, in the order git found them. */
 const contentGroups = computed(() => {
@@ -53,7 +68,9 @@ async function searchContent() {
   if (q.length < MIN_CONTENT_QUERY || loading.value || error.value) return
   contentBusy.value = true
   try {
-    const r = await platform.searchProjectContent({ gitUrl: props.gitUrl, query: q, matchCase: matchCase.value })
+    const r = cwd.value
+      ? await platform.searchCheckoutContent({ cwd: cwd.value, query: q, matchCase: matchCase.value })
+      : await platform.searchProjectContent({ gitUrl: props.project.gitUrl, query: q, matchCase: matchCase.value })
     if (mine === generation) content.value = r
   } catch (e: any) {
     if (mine === generation) contentError.value = String(e?.message ?? e)
@@ -70,7 +87,7 @@ watch([query, matchCase], () => {
   timer = setTimeout(searchContent, 400)
 })
 
-/** Shows a search result in the tree: opens its folders, highlights it and scrolls to it. */
+/** Shows a file in the tree: opens its folders, highlights it and scrolls to it. */
 async function reveal(path: string) {
   const s = new Set(open.value)
   for (const a of ancestors(path)) s.add(a)
@@ -80,37 +97,127 @@ async function reveal(path: string) {
   for (const el of document.querySelectorAll<HTMLElement>('.tree [data-path]')) if (el.dataset.path === path) el.scrollIntoView({ block: 'nearest' })
 }
 
+// ---- The open file
+const openPath = ref('')
+const openLine = ref<number>()
+const file = ref<FileRead>()
+const fileLoading = ref(false)
+const fileError = ref('')
+const version = ref('')
+const dirty = ref(false)
+const saving = ref(false)
+const saved = ref(false)
+const saveError = ref('')
+const conflict = ref(false)
+const editorKey = ref(0)
+const editor = ref<InstanceType<typeof CodeEditor>>()
+let fileGeneration = 0
+
+/** Opens a file in the viewer (asking first if the one open has unsaved edits). */
+async function openFile(path: string, line?: number) {
+  if (dirty.value && path !== openPath.value && !window.confirm(t('files.discard', { path: openPath.value }))) return
+  void reveal(path)
+  openPath.value = path
+  openLine.value = line
+  await loadFile()
+}
+async function loadFile() {
+  const mine = ++fileGeneration
+  const path = openPath.value
+  file.value = undefined
+  fileError.value = ''
+  fileLoading.value = true
+  dirty.value = false; saved.value = false; saveError.value = ''; conflict.value = false
+  try {
+    const r = cwd.value
+      ? await platform.readCheckoutFile({ cwd: cwd.value, path })
+      : await platform.readProjectFile({ gitUrl: props.project.gitUrl, path })
+    if (mine !== fileGeneration) return
+    file.value = r
+    version.value = r.kind === 'text' ? r.version : ''
+    editorKey.value++
+  } catch (e: any) {
+    if (mine === fileGeneration) fileError.value = String(e?.message ?? e)
+  } finally {
+    if (mine === fileGeneration) fileLoading.value = false
+  }
+}
+function closeFile() {
+  if (dirty.value && !window.confirm(t('files.discard', { path: openPath.value }))) return
+  fileGeneration++
+  openPath.value = ''
+  file.value = undefined
+  dirty.value = false
+}
+function closeAll() {
+  if (dirty.value && !window.confirm(t('files.discard', { path: openPath.value }))) return
+  dirty.value = false
+  emit('close')
+}
+
+async function save(force = false) {
+  if (readOnly.value || !cwd.value || !editor.value || saving.value) return
+  saving.value = true
+  saveError.value = ''
+  try {
+    const r = await platform.writeCheckoutFile({ cwd: cwd.value, path: openPath.value, text: editor.value.getText(), baseVersion: version.value, force })
+    if (r.ok) { version.value = r.version; dirty.value = false; saved.value = true; conflict.value = false }
+    else conflict.value = true
+  } catch (e: any) {
+    saveError.value = String(e?.message ?? e)
+  } finally {
+    saving.value = false
+  }
+}
+
+watch(dirty, (d) => { unsavedFile.value = d ? openPath.value : undefined })
+const warnOnUnload = (e: BeforeUnloadEvent) => { if (dirty.value) e.preventDefault() }
+
+// ---- Loading the file list
 let gone = false
 async function load() {
+  if (waiting.value) return // the checkout isn't ready yet; the watcher below loads when it is
   loading.value = true
   error.value = ''
   try {
-    const list = await platform.listProjectFiles(props.gitUrl)
+    const list = cwd.value ? await platform.listCheckoutFiles(cwd.value) : await platform.listProjectFiles(props.project.gitUrl)
     if (!gone) files.value = list
   } catch (e: any) {
     if (!gone) error.value = String(e?.message ?? e)
   } finally {
     if (!gone) loading.value = false
   }
+  if (!gone && !error.value && props.initialPath) void openFile(props.initialPath, props.initialLine)
 }
-onMounted(load)
-onUnmounted(() => { gone = true; generation++; clearTimeout(timer) })
+onMounted(() => { window.addEventListener('beforeunload', warnOnUnload); void load() })
+watch(cwd, (now, before) => { if (now && !before) void load() })
+onUnmounted(() => {
+  gone = true; generation++; fileGeneration++; clearTimeout(timer)
+  window.removeEventListener('beforeunload', warnOnUnload)
+  unsavedFile.value = undefined
+})
+
+const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.title')))
 </script>
 
 <template>
   <div class="files">
     <div class="head">
-      <button class="close" type="button" :aria-label="t('files.close')" :title="t('common.close')" @click="emit('close')">✕</button>
-      <h2>{{ t('files.title') }}</h2>
-      <p class="sub">{{ projectName }}<template v-if="!loading && !error"> · {{ t('files.count', { n: files.length }) }}</template></p>
+      <button class="close" type="button" :aria-label="t('files.close')" :title="t('common.close')" @click="closeAll">✕</button>
+      <h2>{{ heading }}</h2>
+      <p class="sub">
+        {{ project.name }}<template v-if="task"> · {{ taskLabel(task) }}</template><template v-if="!loading && !error && !waiting"> · {{ t('files.count', { n: files.length }) }}</template>
+      </p>
       <div class="search">
-        <input v-model="query" type="search" :placeholder="t('files.search')" :aria-label="t('files.search')" :disabled="loading || !!error" />
+        <input v-model="query" type="search" :placeholder="t('files.search')" :aria-label="t('files.search')" :disabled="loading || !!error || waiting" />
         <label><input v-model="matchCase" type="checkbox" /> {{ t('files.matchCase') }}</label>
       </div>
     </div>
     <div class="body">
-      <div class="tree" role="tree" :aria-label="t('files.title')" :class="{ narrow: searching }">
-        <p v-if="loading" class="empty">{{ t('files.loading') }}</p>
+      <div class="tree" role="tree" :aria-label="heading" :class="{ narrow: searching || openPath }">
+        <p v-if="waiting" class="empty" role="status">{{ t('files.waiting') }}</p>
+        <p v-else-if="checkoutError" class="error" role="alert">{{ checkoutError }}</p>
+        <p v-else-if="loading" class="empty">{{ task ? t('files.loadingTask') : t('files.loading') }}</p>
         <p v-else-if="error" class="error" role="alert">{{ error }}</p>
         <p v-else-if="!files.length" class="empty">{{ t('files.empty') }}</p>
         <template v-else>
@@ -125,21 +232,54 @@ onUnmounted(() => { gone = true; generation++; clearTimeout(timer) })
             :aria-expanded="r.dir ? open.has(r.path) : undefined"
             :aria-selected="r.path === selectedPath"
             :style="{ paddingLeft: `${r.depth * 16 + 6}px` }"
-            :tabindex="r.dir ? 0 : -1"
-            @click="r.dir ? toggle(r.path) : (selectedPath = r.path)"
-            @keydown.enter="r.dir && toggle(r.path)"
-            @keydown.space.prevent="r.dir && toggle(r.path)"
+            tabindex="0"
+            @click="r.dir ? toggle(r.path) : openFile(r.path)"
+            @keydown.enter="r.dir ? toggle(r.path) : openFile(r.path)"
+            @keydown.space.prevent="r.dir ? toggle(r.path) : openFile(r.path)"
           >
             <span class="twisty" aria-hidden="true">{{ r.dir ? (open.has(r.path) ? '▾' : '▸') : '' }}</span>{{ r.name }}
           </div>
         </template>
       </div>
-      <div v-if="searching" class="results" data-testid="results">
+
+      <div v-if="openPath" class="viewer" data-testid="viewer">
+        <div class="vbar">
+          <span class="vpath" :title="openPath">{{ openPath }}</span>
+          <span v-if="dirty" class="state" data-testid="dirty">{{ t('files.unsaved') }}</span>
+          <span v-else-if="saved" class="state ok" role="status">{{ t('files.saved') }}</span>
+          <span v-else-if="readOnly && file?.kind === 'text'" class="state">{{ t('files.readOnly') }}</span>
+          <button v-if="readOnly && file?.kind === 'text'" class="act primary" type="button" @click="emit('edit', openPath, openLine)">{{ t('files.edit') }}</button>
+          <button v-if="!readOnly && file?.kind === 'text'" class="act primary" type="button" :disabled="saving || !dirty" @click="save()">{{ t('files.save') }}</button>
+          <button class="act" type="button" :aria-label="t('files.closeFile')" :title="t('files.closeFile')" @click="closeFile">✕</button>
+        </div>
+        <div v-if="conflict" class="banner" role="alert">
+          {{ t('files.conflict') }}
+          <button class="act" type="button" @click="save(true)">{{ t('files.overwrite') }}</button>
+          <button class="act" type="button" @click="loadFile">{{ t('files.reload') }}</button>
+        </div>
+        <p v-if="saveError" class="banner error" role="alert">{{ saveError }}</p>
+        <p v-if="fileLoading" class="empty pad" role="status">{{ t('files.opening') }}</p>
+        <p v-else-if="fileError" class="error pad" role="alert">{{ fileError }}</p>
+        <p v-else-if="file?.kind === 'binary'" class="empty pad">{{ t('files.binary') }}</p>
+        <p v-else-if="file?.kind === 'large'" class="empty pad">{{ t('files.large', { kb: Math.round(file.size / 1024) }) }}</p>
+        <CodeEditor
+          v-else-if="file?.kind === 'text'"
+          :key="editorKey"
+          ref="editor"
+          :text="file.text"
+          :path="openPath"
+          :read-only="readOnly"
+          :line="openLine"
+          @change="dirty = true; saved = false"
+          @save="save()"
+        />
+      </div>
+      <div v-else-if="searching" class="results" data-testid="results">
         <section class="half" data-testid="name-results" :aria-label="t('files.names')">
           <h3>{{ t('files.names') }} <span class="count">{{ nameMatches.length }}</span></h3>
           <div class="scroll">
             <p v-if="!nameMatches.length" class="empty">{{ t('files.noMatches') }}</p>
-            <button v-for="p in nameMatches.slice(0, MAX_NAMES)" :key="p" class="hit" type="button" @click="reveal(p)">{{ p }}</button>
+            <button v-for="p in nameMatches.slice(0, MAX_NAMES)" :key="p" class="hit" type="button" @click="openFile(p)">{{ p }}</button>
             <p v-if="nameMatches.length > MAX_NAMES" class="empty">{{ t('files.truncated', { n: MAX_NAMES }) }}</p>
           </div>
         </section>
@@ -151,8 +291,8 @@ onUnmounted(() => { gone = true; generation++; clearTimeout(timer) })
             <p v-else-if="contentError" class="error" role="alert">{{ contentError }}</p>
             <p v-else-if="content && !content.matches.length" class="empty">{{ t('files.noMatches') }}</p>
             <div v-for="g in contentGroups" :key="g.path" class="group">
-              <button class="hit file" type="button" @click="reveal(g.path)">{{ g.path }}</button>
-              <div v-for="l in g.lines" :key="l.line" class="line"><span class="no">{{ l.line }}</span>{{ l.text }}</div>
+              <button class="hit file" type="button" @click="openFile(g.path)">{{ g.path }}</button>
+              <button v-for="l in g.lines" :key="l.line" class="hit line" type="button" @click="openFile(g.path, l.line)"><span class="no">{{ l.line }}</span>{{ l.text }}</button>
             </div>
             <p v-if="content?.truncated" class="empty">{{ t('files.truncated', { n: content.matches.length }) }}</p>
           </div>
@@ -174,12 +314,24 @@ h2 { margin: 0 0 4px; font-size: 1.154rem; }
 .search label { flex: none; font-size: 0.923rem; color: var(--fg-dim); white-space: nowrap; }
 .body { flex: 1; min-height: 0; display: flex; }
 .tree { flex: 1; min-width: 0; overflow: auto; padding: 8px 14px 16px; font-family: ui-monospace, monospace; font-size: 0.923rem; }
-.tree.narrow { flex: 0 0 38%; border-right: 1px solid var(--border); }
-.row { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; }
-.row.dir { cursor: pointer; font-weight: 600; }
-.row.dir:hover { background: var(--bg-hover); }
+.tree.narrow { flex: 0 0 30%; border-right: 1px solid var(--border); }
+.row { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; cursor: pointer; }
+.row.dir { font-weight: 600; }
+.row:hover { background: var(--bg-hover); }
 .row.picked { background: var(--bg-selected); }
 .twisty { display: inline-block; width: 1.2em; color: var(--fg-dim); }
+.viewer { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vbar { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-hover); }
+.vpath { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 0.923rem; }
+.state { flex: none; font-size: 0.846rem; color: var(--fg-dim); }
+.state.ok { color: var(--c-done); }
+.act { flex: none; font: inherit; padding: 2px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.act:hover:not(:disabled) { border-color: var(--c-running); }
+.act:disabled { opacity: 0.5; cursor: default; }
+.act.primary { border-color: var(--c-running); color: var(--c-running); }
+.banner { flex: none; margin: 0; padding: 6px 12px; display: flex; gap: 8px; align-items: center; background: var(--bg-selected); border-bottom: 1px solid var(--border); font-size: 0.923rem; }
+.banner.error { color: var(--c-error); }
+.pad { padding: 12px 16px; }
 .results { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .half { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .half + .half { border-top: 1px solid var(--border); }
@@ -189,7 +341,7 @@ h3 { flex: none; margin: 0; padding: 6px 14px; font-size: 0.923rem; background: 
 .hit { display: block; width: 100%; text-align: left; padding: 2px 4px; border: 0; background: transparent; color: var(--fg); font: inherit; cursor: pointer; white-space: nowrap; }
 .hit:hover { background: var(--bg-hover); color: var(--c-running); }
 .hit.file { font-weight: 600; margin-top: 6px; }
-.line { padding: 0 4px 0 12px; white-space: pre; color: var(--fg-dim); }
+.hit.line { padding-left: 12px; white-space: pre; color: var(--fg-dim); }
 .no { display: inline-block; min-width: 3.5em; margin-right: 8px; text-align: right; color: var(--c-idle); }
 .empty { color: var(--fg-dim); font-family: system-ui, sans-serif; }
 .error { color: var(--c-error); }

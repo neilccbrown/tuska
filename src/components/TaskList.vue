@@ -17,6 +17,7 @@ const emit = defineEmits<{
   unarchive: [task: Task]
   'edit-project': [projectId: string]
   'show-files': [projectId: string]
+  'show-task-files': [taskId: string]
 }>()
 
 const collapsed = ref(new Set<string>())
@@ -37,7 +38,7 @@ const menu = ref<{ x: number; y: number; items: MenuItem[] }>()
 function openMenu(e: MouseEvent, task: Task) {
   const items: MenuItem[] = task.archived
     ? [{ label: 'Unarchive', onSelect: () => emit('unarchive', task) }]
-    : [{
+    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, {
         label: 'Archive',
         disabled: isBusy(task),
         title: isBusy(task) ? 'Wait for the task to finish first' : undefined,

@@ -1,4 +1,4 @@
-import type { CommitCi, ContentSearchRequest, ContentSearchResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CommitCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
@@ -20,6 +20,11 @@ interface ElectronAPI {
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
   listProjectFiles(gitUrl: string): Promise<string[]>
   searchProjectContent(req: ContentSearchRequest): Promise<ContentSearchResult>
+  readProjectFile(req: { gitUrl: string; path: string }): Promise<FileRead>
+  listCheckoutFiles(cwd: string): Promise<string[]>
+  searchCheckoutContent(req: { cwd: string; query: string; matchCase: boolean }): Promise<ContentSearchResult>
+  readCheckoutFile(req: { cwd: string; path: string }): Promise<FileRead>
+  writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
@@ -57,6 +62,11 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     summarizeCommand: (req) => api.summarizeCommand(req),
     listProjectFiles: (gitUrl) => api.listProjectFiles(gitUrl),
     searchProjectContent: (req) => api.searchProjectContent(req),
+    readProjectFile: (req) => api.readProjectFile(req),
+    listCheckoutFiles: (cwd) => api.listCheckoutFiles(cwd),
+    searchCheckoutContent: (req) => api.searchCheckoutContent(req),
+    readCheckoutFile: (req) => api.readCheckoutFile(req),
+    writeCheckoutFile: (req) => api.writeCheckoutFile(req),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),
     saveState: (json) => api.saveState(json),

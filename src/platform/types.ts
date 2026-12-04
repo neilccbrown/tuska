@@ -123,6 +123,14 @@ export interface ContentSearchResult {
   truncated: boolean
 }
 
+/** A file's content for the viewer/editor. `version` identifies exactly these bytes (used to detect changes before saving). */
+export type FileRead =
+  | { kind: 'text'; text: string; version: string }
+  | { kind: 'binary' }
+  | { kind: 'large'; size: number }
+
+export type FileWriteResult = { ok: true; version: string } | { ok: false; conflict: true }
+
 /** Everything the UI needs from the host environment. Add native features here. */
 export interface Platform {
   getAppInfo(): Promise<AppInfo>
@@ -174,6 +182,16 @@ export interface Platform {
   listProjectFiles(gitUrl: string): Promise<string[]>
   /** Finds literal text in the text files of the project's shared repository (as last updated by listProjectFiles). */
   searchProjectContent(req: ContentSearchRequest): Promise<ContentSearchResult>
+  /** One file as committed in the project's shared repository. Read-only. */
+  readProjectFile(req: { gitUrl: string; path: string }): Promise<FileRead>
+  /** The files in a task's checkout: tracked ones plus new ones that aren't ignored. */
+  listCheckoutFiles(cwd: string): Promise<string[]>
+  /** Finds literal text in a task's checkout, including uncommitted edits. */
+  searchCheckoutContent(req: { cwd: string; query: string; matchCase: boolean }): Promise<ContentSearchResult>
+  /** One file in a task's checkout, as it is on disk now. */
+  readCheckoutFile(req: { cwd: string; path: string }): Promise<FileRead>
+  /** Saves text over a file in a task's checkout. Reports a conflict (writing nothing) if the file changed since `baseVersion`, unless `force`. */
+  writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** App state as JSON text, or null on first run. */
