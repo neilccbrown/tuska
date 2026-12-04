@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { addProject, freshApp, mockClone, project } from './helpers'
-import { FIXTURE_URL, WEB_URL } from './env'
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { DATA_DIR, FIXTURES, FIXTURE_URL, WEB_REPO } from './env'
+
+const WEB_URL = `file://${WEB_REPO}`
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
@@ -66,6 +71,27 @@ test('step two detects a web project, guesses its command, and offers contribute
   await project(page, 'webapp').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Edit project…' }).click()
   await expect(page.getByLabel('Other contribute command')).toHaveValue('Open a merge request')
+})
+
+const PLANETS = path.join(DATA_DIR, 'checkouts', '_planets')
+const planetsFor = (name: string) => (fs.existsSync(PLANETS) ? fs.readdirSync(PLANETS).filter((d) => d.startsWith(`${name}-`)) : [])
+
+test('cancelling on the second step removes the shared clone made by the first', async ({ page }) => {
+  // Its own repository, so no other test (they run in parallel) shares this planet.
+  const repo = path.join(FIXTURES, 'wizard-cancel')
+  fs.rmSync(repo, { recursive: true, force: true })
+  execFileSync('git', ['clone', '-q', WEB_REPO, repo])
+  for (const d of planetsFor('wizard-cancel')) fs.rmSync(path.join(PLANETS, d), { recursive: true, force: true })
+  await page.getByRole('button', { name: '+ New project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill(`file://${repo}`)
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
+  expect(planetsFor('wizard-cancel')).toHaveLength(1)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => planetsFor('wizard-cancel')).toHaveLength(0)
+  await expect(page.locator('.project')).toHaveCount(0)
 })
 
 test('rejects adding the same project twice', async ({ page }) => {

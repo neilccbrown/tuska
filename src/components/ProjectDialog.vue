@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
-import { probeProject } from '../model/store'
+import { discardProbe, probeProject } from '../model/store'
 import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
 import type { ProjectDetection } from '../platform'
 
@@ -29,6 +29,8 @@ const cloneError = ref('')
 const detection = ref<ProjectDetection>()
 /** The origin URL `detection` was made for, so going back and forward again does not clone twice. */
 let probedUrl = ''
+/** True if the wizard's clone created the planet for `probedUrl`, so cancelling should delete it again. */
+let planetCreated = false
 
 const choice = ref<Choice>('push')
 const texts = ref<Record<Choice, string>>({ push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' })
@@ -54,6 +56,7 @@ watch(() => props.open, async (open) => {
     cloneError.value = ''
     detection.value = undefined
     probedUrl = ''
+    planetCreated = false
     origin.value = props.editing?.gitUrl ?? ''
     upstream.value = props.editing?.upstreamUrl ?? ''
     devCommand.value = props.editing?.devCommand ?? ''
@@ -80,10 +83,13 @@ async function clone() {
   if (!urlsOk.value || cloning.value) return
   cloneError.value = ''
   if (probedUrl !== o.value) {
+    await discardPlanetIfWeMadeIt() // the URL was changed after going back: the earlier clone is not needed
     cloning.value = true
     try {
-      detection.value = await probeProject(o.value)
+      const r = await probeProject(o.value)
+      detection.value = r
       probedUrl = o.value
+      planetCreated = r.planetCreated
       devCommand.value = detection.value.devCommands[0] ?? ''
     } catch (e: any) {
       cloneError.value = String(e?.message ?? e)
@@ -95,6 +101,20 @@ async function clone() {
   step.value = 2
 }
 
+async function discardPlanetIfWeMadeIt() {
+  const url = probedUrl
+  const made = planetCreated
+  probedUrl = ''
+  planetCreated = false
+  if (url && made) await discardProbe(url)
+}
+
+/** Every way out of the wizard except "Add project": the clone made in step 1 is removed again. */
+function cancel() {
+  void discardPlanetIfWeMadeIt()
+  emit('cancel')
+}
+
 function submit() {
   if (props.editing) {
     if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value)
@@ -104,7 +124,7 @@ function submit() {
 </script>
 
 <template>
-  <dialog ref="dialog" @cancel.prevent="emit('cancel')" @click.self="emit('cancel')">
+  <dialog ref="dialog" @cancel.prevent="cancel" @click.self="cancel">
     <form @submit.prevent="submit">
       <h2>{{ editing ? 'Edit project' : step === 1 ? 'New project: repositories' : 'New project: setup' }}</h2>
       <p v-if="!editing" class="step">Step {{ step }} of 2</p>
@@ -158,7 +178,7 @@ function submit() {
 
       <p v-if="editing" class="help">Existing task checkouts are not changed; new tasks use these URLs.</p>
       <div class="buttons">
-        <button type="button" @click="emit('cancel')">Cancel</button>
+        <button type="button" @click="cancel">Cancel</button>
         <button v-if="!editing && step === 2" type="button" @click="step = 1">&lt; Back</button>
         <button v-if="!editing && step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? 'Cloning…' : 'Clone >' }}</button>
         <button v-else type="submit" class="primary" :disabled="!canAdd || (!!editing && !urlsOk)">{{ editing ? 'Save' : 'Add project' }}</button>

@@ -17,8 +17,7 @@ export async function freshApp(page: Page, request: APIRequestContext) {
 /** For projects at made-up URLs (e.g. GitHub ones): pretends the wizard's clone and detection worked, so nothing is fetched. */
 export async function mockClone(page: Page) {
   await page.route('**/api/clone', (route) => route.fulfill({ json: { path: '/nowhere' } }))
-  await page.route('**/api/detect', (route) => route.fulfill({ json: { devCommands: [] } }))
-  await page.route('**/api/remove-checkout', (route) => route.fulfill({ status: 204 }))
+  await page.route('**/api/probe', (route) => route.fulfill({ json: { devCommands: [], planetCreated: false } }))
 }
 
 /**

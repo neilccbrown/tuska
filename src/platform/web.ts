@@ -79,9 +79,13 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts }))
   },
-  async detectProject(cwd) {
+  async probeRepo(gitUrl) {
     await needBackend()
-    return api('POST', '/api/detect', JSON.stringify({ cwd }))
+    return api('POST', '/api/probe', JSON.stringify({ gitUrl }))
+  },
+  async discardPlanet(gitUrl) {
+    await needBackend()
+    return (await api<{ removed: boolean }>('POST', '/api/discard-planet', JSON.stringify({ gitUrl }))).removed
   },
   async startDevServer(req) {
     await needBackend()

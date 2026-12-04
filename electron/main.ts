@@ -2,11 +2,11 @@ import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'ele
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getCommitCi, getRepoStats } from './github'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
-import { detectProject, killSetups, setupCheckout } from './setup'
+import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
 import { explainChanges, validateExplain } from './explain'
@@ -106,7 +106,8 @@ handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown
   })
 })
 
-handle('repo:detect', (_e, cwd: string) => detectProject(validateCheckout(checkoutsRoot(), cwd)))
+handle('repo:probe', (_e, gitUrl: string) => probeRepo(checkoutsRoot(), String(gitUrl)))
+handle('repo:discard-planet', (_e, gitUrl: string) => discardPlanet(checkoutsRoot(), String(gitUrl)))
 
 handle('devserver:start', (_e, req: Record<string, unknown>) => {
   const v = validateDevStart(checkoutsRoot(), req)

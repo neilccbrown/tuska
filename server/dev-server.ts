@@ -8,7 +8,8 @@
  *   PUT  /api/state   -> saves the request body
  *   POST /api/dogfood/update -> DogfoodResult (dogfood mode only: git pull --ff-only on the app's own repo, npm ci if dependencies changed, then asks scripts/dev.mjs to restart everything)
  *   POST /api/clone   { taskId, gitUrl } -> { path }
- *   POST /api/detect { cwd } -> { webApp?, devCommands }
+ *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
+ *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/commit-ci { ciUrl, sha } -> { state: 'none'|'pending'|'passed'|'failed', runs, failedName? }
@@ -34,7 +35,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
@@ -42,7 +43,7 @@ import { explainChanges, validateExplain } from '../electron/explain'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { requestRestart, updateSelf } from '../electron/dogfood'
-import { detectProject, killSetups, setupCheckout } from '../electron/setup'
+import { killSetups, setupCheckout } from '../electron/setup'
 import { loadState, saveState } from '../electron/state'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
@@ -137,9 +138,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
     return json(res, 200, await setupCheckout(dir, { takenPorts: taken, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
   }
-  if (req.method === 'POST' && url.pathname === '/api/detect') {
-    const { cwd } = JSON.parse(await readBody(req))
-    return json(res, 200, detectProject(validateCheckout(CHECKOUTS, cwd)))
+  if (req.method === 'POST' && url.pathname === '/api/probe') {
+    const { gitUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, await probeRepo(CHECKOUTS, String(gitUrl)))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/discard-planet') {
+    const { gitUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, { removed: discardPlanet(CHECKOUTS, String(gitUrl)) })
   }
   if (req.method === 'POST' && url.pathname === '/api/devserver/start') {
     const v = validateDevStart(CHECKOUTS, JSON.parse(await readBody(req)))

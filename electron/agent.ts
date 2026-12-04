@@ -6,9 +6,9 @@ import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, isInsidePlanets, repoNameFromUrl } from './planet'
+import { createSatellite, ensurePlanet, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
-import { devServerEnv, devServerNote } from './setup'
+import { detectProject, repoFilesFromGit, devServerEnv, devServerNote, type ProjectDetection } from './setup'
 
 export type Emit = (taskId: string, event: unknown) => void
 
@@ -41,6 +41,32 @@ export async function cloneRepo(
     fs.rmSync(dest, { recursive: true, force: true })
     throw e
   }
+}
+
+/**
+ * The new-project wizard's first step: makes (or refreshes) the project's planet, the shared history, and reads it
+ * directly, with no checkout, to detect a web project. The planet stays, so the first task is quick; `planetCreated`
+ * says whether this call made it, which is what lets a cancelled wizard remove it again.
+ */
+export async function probeRepo(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}): Promise<ProjectDetection & { planetCreated: boolean }> {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
+  const planetCreated = !fs.existsSync(planetPath(root, gitUrl))
+  const planet = await ensurePlanet(root, gitUrl, onProgress)
+  return { ...detectProject(await repoFilesFromGit(planet)), planetCreated }
+}
+
+/**
+ * Deletes a project's planet, for a wizard that was cancelled after making it. Refuses (returns false) if any
+ * checkout of a repository with that name exists, since satellites borrow their history from the planet.
+ */
+export function discardPlanet(root: string, gitUrl: string): boolean {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL')
+  const checkouts = path.join(root, repoNameFromUrl(gitUrl))
+  if (fs.existsSync(checkouts) && fs.readdirSync(checkouts).length) return false
+  const planet = planetPath(root, gitUrl)
+  if (!isInsidePlanets(root, planet)) return false
+  fs.rmSync(planet, { recursive: true, force: true })
+  return true
 }
 
 export { resolveBinary } from './bin'

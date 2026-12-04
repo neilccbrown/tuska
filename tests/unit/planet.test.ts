@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { cloneRepo, detachFromPlanet, getRepoState, repairSatellite, validateCheckout } from '../../electron/agent'
+import { cloneRepo, detachFromPlanet, discardPlanet, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
 import { ensurePlanet, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
@@ -263,5 +263,40 @@ describe('safeguards for the shared history', () => {
     expect(() => validateCheckout(root, path.join(planet, 'objects'))).toThrow('Checkout not found')
     expect(() => validateCheckout(root, path.join(root, PLANETS_DIR))).toThrow('Checkout not found')
     expect(validateCheckout(root, sat)).toContain('t1')
+  })
+})
+
+describe('the new-project wizard probe', () => {
+  it('makes the planet and leaves no checkout; discarding then removes the planet', async () => {
+    const r = await probeRepo(root, url)
+    expect(r.planetCreated).toBe(true)
+    expect(await planetHealthy(planetPath(root, url))).toBe(true)
+    expect(fs.existsSync(path.join(root, path.basename(origin)))).toBe(false) // the throwaway satellite is gone
+
+    expect(discardPlanet(root, url)).toBe(true)
+    expect(fs.existsSync(planetPath(root, url))).toBe(false)
+  })
+
+  it('detects a web project straight from the planet (which has no working files), and the package manager from its lockfile', async () => {
+    fs.writeFileSync(path.join(origin, 'package.json'), JSON.stringify({ devDependencies: { vite: '^5' }, scripts: { dev: 'vite', build: 'vite build' } }))
+    fs.writeFileSync(path.join(origin, 'pnpm-lock.yaml'), '')
+    git(origin, 'add -A'); git(origin, 'commit -qm web')
+    const r = await probeRepo(root, url)
+    expect(fs.existsSync(path.join(planetPath(root, url), 'package.json'))).toBe(false) // bare: nothing to read from disk
+    expect(r.webApp).toEqual({ framework: 'Vite', scripts: ['dev'] })
+    expect(r.devCommands).toEqual(['pnpm run dev'])
+  })
+
+  it('reports no web project for a repository without a package.json', async () => {
+    const r = await probeRepo(root, url)
+    expect(r.webApp).toBeUndefined()
+    expect(r.devCommands).toEqual([])
+  })
+
+  it('reports an existing planet as not created, and refuses to discard one that checkouts depend on', async () => {
+    await cloneRepo(root, 't1', url)
+    expect((await probeRepo(root, url)).planetCreated).toBe(false)
+    expect(discardPlanet(root, url)).toBe(false)
+    expect(await planetHealthy(planetPath(root, url))).toBe(true)
   })
 })

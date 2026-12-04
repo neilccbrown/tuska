@@ -132,8 +132,13 @@ export interface Platform {
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
   /** Installs dependencies and assigns a dev-server port. `takenPorts` are the ports of all existing tasks. Progress arrives through onCloneProgress. */
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
-  /** Looks at a checkout (without installing anything) to see whether it is a web project and how its dev server is started. */
-  detectProject(cwd: string): Promise<ProjectDetection>
+  /**
+   * New-project wizard, step 1: creates the project's shared history (the planet), looks at the repository to see whether it is a web
+   * project and how its dev server is started, and leaves no checkout behind. `planetCreated` is false if the planet already existed.
+   */
+  probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
+  /** Deletes a planet a cancelled wizard created. Resolves false (and deletes nothing) if checkouts of that repository exist. */
+  discardPlanet(gitUrl: string): Promise<boolean>
   /** Runs the project's dev server command in the checkout, on the task's port. Its state arrives as `dev_server` agent events. */
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   /** Stops the task's dev server. */

@@ -1,5 +1,5 @@
 import { computed, ref, toRaw, watch } from 'vue'
-import { platform, type ProjectDetection, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import { parseGitHubUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
@@ -41,18 +41,13 @@ function findTask(taskId: string): Task | undefined {
 }
 
 /**
- * The new-project wizard's first step: clones the repository into a throwaway checkout (which also warms the shared
- * history, so the first task clones quickly), looks at it, and deletes it again.
+ * The new-project wizard's first step: makes the project's shared history (so the first task clones quickly) and looks
+ * at the repository. `planetCreated` tells the wizard whether to remove it again if it is cancelled.
  */
-export async function probeProject(gitUrl: string): Promise<ProjectDetection> {
-  const id = newId('probe')
-  const path = await platform.cloneRepo(id, gitUrl)
-  try {
-    return await platform.detectProject(path)
-  } finally {
-    platform.removeCheckout(path).catch(() => { /* a leftover probe checkout is harmless */ })
-  }
-}
+export const probeProject = (gitUrl: string) => platform.probeRepo(gitUrl)
+
+/** Removes the shared history a cancelled wizard made. Best effort. */
+export const discardProbe = (gitUrl: string) => platform.discardPlanet(gitUrl).catch(() => false)
 
 export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string) {
   const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, tasks: [] }

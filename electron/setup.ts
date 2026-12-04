@@ -29,10 +29,34 @@ const readJson = (file: string): any => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return undefined }
 }
 
+/** The few facts about a project's top-level files that detection needs, from a folder or straight from git history. */
+export interface RepoFiles {
+  has(name: string): boolean
+  /** The parsed package.json, or undefined if there is none (or it is not JSON). */
+  packageJson(): any
+}
+
+const folderFiles = (cwd: string): RepoFiles => ({
+  has: (f) => fs.existsSync(path.join(cwd, f)),
+  packageJson: () => readJson(path.join(cwd, 'package.json')),
+})
+
+/** Reads a bare repository (the planet) at its current HEAD, with no working copy needed. Empty if HEAD has nothing. */
+export async function repoFilesFromGit(gitDir: string): Promise<RepoFiles> {
+  let names = new Set<string>()
+  try { names = new Set((await git(gitDir, ['ls-tree', '--name-only', 'HEAD'])).split('\n').filter(Boolean)) } catch { /* an empty repository */ }
+  let pkg: any
+  if (names.has('package.json')) {
+    try { pkg = JSON.parse(await git(gitDir, ['show', 'HEAD:package.json'])) } catch { /* not valid JSON */ }
+  }
+  return { has: (f) => names.has(f), packageJson: () => pkg }
+}
+
 /** Chooses the package manager and the command, from the lockfile (or the `packageManager` field). Undefined if not a Node project. */
-export function planInstall(cwd: string, env: NodeJS.ProcessEnv = process.env): InstallPlan | undefined {
-  const has = (f: string) => fs.existsSync(path.join(cwd, f))
-  const pkg = readJson(path.join(cwd, 'package.json'))
+export function planInstall(where: string | RepoFiles, env: NodeJS.ProcessEnv = process.env): InstallPlan | undefined {
+  const files = typeof where === 'string' ? folderFiles(where) : where
+  const has = files.has
+  const pkg = files.packageJson()
   if (!pkg) return undefined
 
   const declared: string | undefined = typeof pkg.packageManager === 'string' ? pkg.packageManager : undefined
@@ -82,8 +106,8 @@ const FRAMEWORKS: [string, string][] = [
 ]
 
 /** Recognises a web app: a known dev-server framework plus at least one script that starts it. */
-export function detectWebApp(cwd: string): WebApp | undefined {
-  const pkg = readJson(path.join(cwd, 'package.json'))
+export function detectWebApp(where: string | RepoFiles): WebApp | undefined {
+  const pkg = (typeof where === 'string' ? folderFiles(where) : where).packageJson()
   if (!pkg) return undefined
   const deps = { ...pkg.dependencies, ...pkg.devDependencies }
   const found = FRAMEWORKS.find(([dep]) => dep in deps)
@@ -123,9 +147,9 @@ export interface SetupResult {
 /** What a fresh clone looks like, without installing anything: is it a web project, and how is its dev server probably started? */
 export interface ProjectDetection { webApp?: WebApp; devCommands: string[] }
 
-export function detectProject(cwd: string): ProjectDetection {
-  const webApp = detectWebApp(cwd)
-  const manager = planInstall(cwd)?.manager ?? 'npm'
+export function detectProject(files: RepoFiles): ProjectDetection {
+  const webApp = detectWebApp(files)
+  const manager = planInstall(files)?.manager ?? 'npm'
   return { webApp, devCommands: webApp ? suggestDevCommands(manager, webApp.scripts) : [] }
 }
 
