@@ -134,3 +134,28 @@ watch(claudeDefaultModel, (m) => {
 export function defaultModelLabel(): string {
   return claudeDefaultModel.value ? `Default (${claudeDefaultModel.value})` : 'Default'
 }
+
+// ---- Tools ----
+
+/** The command that opens a terminal; blank means the system's standard terminal. `{path}` stands for the folder. */
+export interface ToolSettings { terminalCommand: string }
+const TOOLS_KEY = 'tuska.tools'
+
+function loadTools(): ToolSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TOOLS_KEY) ?? '{}') ?? {}
+    return { terminalCommand: typeof saved.terminalCommand === 'string' ? saved.terminalCommand : '' }
+  } catch { return { terminalCommand: '' } }
+}
+
+/** The central tool settings, shared by every project unless a project overrides them. */
+export const tools = ref<ToolSettings>(loadTools())
+
+watch(tools, (v) => {
+  try { localStorage.setItem(TOOLS_KEY, JSON.stringify(v)) } catch { /* keep for this session only */ }
+}, { deep: true })
+
+/** The terminal command for a project: its own override if set (even blank), else the central one. Blank means the system terminal. */
+export function terminalCommandFor(project?: { tools?: { terminalCommand?: string } }): string {
+  return (project?.tools?.terminalCommand ?? tools.value.terminalCommand).trim()
+}

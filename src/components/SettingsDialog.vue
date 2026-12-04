@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { gitTargetChanged } from '../model/store'
 import type { Project } from '../model/types'
@@ -11,8 +11,8 @@ const dialog = ref<HTMLDialogElement>()
 
 // Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
 const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
-  ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }]
-  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }])
+  ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
+  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }])
 const title = computed(() => props.project ? t('settings.project.title', { project: props.project.name }) : t('settings.title'))
 
 const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; choices: readonly string[] }[]>(() => [
@@ -47,6 +47,16 @@ function setOverride(key: PromptKey, on: boolean) {
 }
 function setOverrideText(key: PromptKey, text: string) {
   if (props.project) props.project.prompts = { ...props.project.prompts, [key]: text }
+}
+
+const toolOverridden = computed(() => props.project?.tools?.terminalCommand !== undefined)
+function setToolOverride(on: boolean) {
+  const p = props.project
+  if (!p) return
+  p.tools = on ? { ...p.tools, terminalCommand: tools.value.terminalCommand } : undefined
+}
+function setToolText(text: string) {
+  if (props.project) props.project.tools = { ...props.project.tools, terminalCommand: text }
 }
 
 const section = ref('interface')
@@ -112,6 +122,23 @@ watch(() => props.open, (open) => {
               </template>
             </fieldset>
           </template>
+          <fieldset v-if="section === 'tools'">
+            <legend>{{ t('settings.tools.terminal') }}</legend>
+            <label class="stack">
+              <span>{{ t('settings.allProjects') }} <span class="hint">— {{ t('settings.tools.terminal.hint') }}</span></span>
+              <input v-model="tools.terminalCommand" :aria-label="t('settings.allProjectsAria', { label: t('settings.tools.terminal') })" type="text" spellcheck="false">
+            </label>
+            <template v-if="project">
+              <label>
+                <input type="checkbox" :aria-label="t('settings.overrideAria', { label: t('settings.tools.terminal') })" :checked="toolOverridden" @change="setToolOverride(($event.target as HTMLInputElement).checked)">
+                {{ t('settings.override', { project: project.name }) }}
+              </label>
+              <input
+                :aria-label="t('settings.thisProjectAria', { label: t('settings.tools.terminal') })" type="text" spellcheck="false" :disabled="!toolOverridden"
+                :value="project.tools?.terminalCommand ?? ''" :placeholder="tools.terminalCommand" @input="setToolText(($event.target as HTMLInputElement).value)"
+              >
+            </template>
+          </fieldset>
           <template v-if="section === 'prompts'">
             <fieldset v-for="e in entries" :key="e.key">
               <legend>{{ e.label }}</legend>

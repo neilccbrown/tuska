@@ -183,6 +183,10 @@ export interface Platform {
   getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
   /** Deletes a task's working copy from disk. */
   removeCheckout(cwd: string): Promise<void>
+  /** Shows a task's working copy in the system file manager (Finder, Explorer, ...). */
+  openFolder(cwd: string): Promise<void>
+  /** Opens a terminal in a task's working copy: with the configured command (`{path}` is the folder), else the system's standard terminal. */
+  openTerminal(cwd: string, command?: string): Promise<void>
   /** Counts open issues in the issues repo and queued/running CI runs in the CI repo. */
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   /** CI's verdict on a pushed commit in the CI repo (rejects if it can't be fetched). */

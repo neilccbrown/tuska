@@ -13,6 +13,7 @@ import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
 import { explainChanges, validateExplain } from './explain'
 import { summarizeCommand, validateSummarize } from './summarize'
+import { openFolder, openTerminal } from './tools'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
 //   macOS: ~/Library/Application Support/tuska/checkouts
@@ -152,6 +153,9 @@ handle('agent:interrupt', (_e, taskId: string) => {
   return runner.interrupt(String(taskId))
 })
 handle('agent:explain', async (_e, req: unknown) => ({ text: await explainChanges(validateExplain(checkoutsRoot(), req)) }))
+
+handle('checkout:open-folder', (_e, cwd: string) => openFolder(validateCheckout(checkoutsRoot(), cwd)))
+handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerminal(validateCheckout(checkoutsRoot(), cwd), typeof command === 'string' ? command : undefined))
 
 handle('issues:list', (_e, req: unknown) => listIssues(req))
 

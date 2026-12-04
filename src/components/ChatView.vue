@@ -5,6 +5,8 @@ import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
 import { hasUnsavedWork, repoStates } from '../model/store'
+import { platform } from '../platform'
+import { terminalCommandFor } from '../model/settings'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { matchCommands, slashCommands } from '../model/slashCommands'
@@ -135,6 +137,17 @@ async function copyPath(path: string) {
 const modelValue = computed({ get: () => props.task.model ?? aiFor(props.project).model, set: (v: string) => { props.task.model = v } })
 const effortValue = computed({ get: () => props.task.effort ?? aiFor(props.project).effort, set: (v: string) => { props.task.effort = v } })
 
+const toolError = ref('')
+async function runTool(action: () => Promise<void>) {
+  toolError.value = ''
+  try { await action() } catch (e) {
+    toolError.value = (e as Error).message
+    setTimeout(() => { toolError.value = '' }, 6000)
+  }
+}
+const viewFolder = (path: string) => runTool(() => platform.openFolder(path))
+const openTerminal = (path: string) => runTool(() => platform.openTerminal(path, terminalCommandFor(props.project)))
+
 const diff = computed(() => {
   const r = repoStates.value[props.task.id]
   return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null
@@ -165,6 +178,9 @@ const diff = computed(() => {
         <template v-if="!task.type" />
         <template v-else-if="task.checkout?.state === 'ready'">
           <button type="button" class="dev-btn" data-testid="copy-path" :title="task.checkout.path" @click="copyPath(task.checkout.path)">{{ copied ? 'Copied' : 'Copy path' }}</button>
+          <button type="button" class="dev-btn" data-testid="view-folder" title="Show this folder in the system file manager" @click="viewFolder(task.checkout.path)">View folder</button>
+          <button type="button" class="dev-btn" data-testid="open-terminal" title="Open a terminal in this folder" @click="openTerminal(task.checkout.path)">Open terminal</button>
+          <span v-if="toolError" class="tool-error" role="alert" data-testid="tool-error">{{ toolError }}</span>
           <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a>
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
             <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">Stop</button>
@@ -306,6 +322,7 @@ code { font-size: 0.846rem; }
 .dev-status { margin-left: 4px; }
 .dev-status.running { color: var(--c-done); }
 .dev-status.failed { color: var(--c-error); }
+.tool-error { margin-left: 6px; color: var(--danger, #c0392b); }
 .dev-btn { margin-left: 4px; padding: 0 8px; font-size: 0.846rem; background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .dev-ask { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-running); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 0.923rem; }
 .dev-ask label { display: flex; flex-direction: column; gap: 4px; }

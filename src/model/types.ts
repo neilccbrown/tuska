@@ -186,6 +186,8 @@ export interface Project {
   prompts?: { upload?: string; explain?: string; instructions?: string }
   /** Model and effort that override the central defaults in Settings, for this project's tasks. '' means Claude's own default. */
   ai?: { model?: string; effort?: string }
+  /** Tool settings that override the central ones in Settings, for this project only. */
+  tools?: { terminalCommand?: string }
   /** Branch the +N/-X change counts are measured against (per project; blank means upstream/main). */
   gitTarget?: string
   tasks: Task[]

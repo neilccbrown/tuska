@@ -14,6 +14,8 @@ interface ElectronAPI {
   removeCheckout(cwd: string): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
+  openFolder(cwd: string): Promise<void>
+  openTerminal(cwd: string, command?: string): Promise<void>
   listIssues(req: IssueQuery): Promise<IssueList>
   askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
   interruptAgent(taskId: string): Promise<boolean>
@@ -57,6 +59,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     removeCheckout: (cwd) => api.removeCheckout(cwd),
     getRepoStats: (req) => api.getRepoStats(req),
     getCommitCi: (req) => api.getCommitCi(req),
+    openFolder: (cwd) => api.openFolder(cwd),
+    openTerminal: (cwd, command) => api.openTerminal(cwd, command),
     listIssues: (req) => api.listIssues(req),
     askProgress: (req) => api.askProgress(req),
     interruptAgent: (taskId) => api.interruptAgent(taskId),

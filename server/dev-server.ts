@@ -15,6 +15,8 @@
  *   POST /api/checkout-search { cwd, query, matchCase } -> like project-search, but over the checkout's current files
  *   POST /api/checkout-file { cwd, path } -> FileRead (a file in a task's checkout, as on disk now)
  *   POST /api/checkout-file-write { cwd, path, text, baseVersion, force? } -> { ok, version } | { ok: false, conflict: true } (the only way files are edited; only ever in a checkout, never the planet)
+ *   POST /api/open-folder { cwd } -> 204 (shows a task's checkout in the system file manager)
+ *   POST /api/open-terminal { cwd, command? } -> 204 (opens a terminal in a task's checkout: the configured command, else the system's standard terminal)
  *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
  *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
@@ -54,6 +56,7 @@ import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { DevServerRunner, validateDevStart } from '../electron/devserver'
 import { requestRestart, selfStatus, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
+import { openFolder, openTerminal } from '../electron/tools'
 import { loadState, saveState } from '../electron/state'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
@@ -171,6 +174,16 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/checkout-file-write') {
     const { cwd, path: file, text, baseVersion, force } = JSON.parse(await readBody(req))
     return json(res, 200, writeCheckoutFile(validateCheckout(CHECKOUTS, cwd), file, text, baseVersion, !!force))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/open-folder') {
+    const { cwd } = JSON.parse(await readBody(req))
+    await openFolder(validateCheckout(CHECKOUTS, cwd))
+    return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/open-terminal') {
+    const { cwd, command } = JSON.parse(await readBody(req))
+    await openTerminal(validateCheckout(CHECKOUTS, cwd), typeof command === 'string' ? command : undefined)
+    return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/send') {
     const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))
