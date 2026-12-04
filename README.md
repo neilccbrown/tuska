@@ -1,92 +1,83 @@
+<img src="public/favicon.png" width="64" align="left">
+
 # Tuska
+
+Tuska is an IDE for programming via Claude sessions that are organised by project and task.  In concrete details:
+
+ - A project is a remote Git repository (or origin/upstream pair).
+ - A task is a clone of that repository + a Claude session for that clone.
+
+The intention is that tasks are quite short-lived, and you continually start new tasks for each separate change you want to make.
+
+So to use Tuska, you click New Project, enter the Git remote URL(s), then you click New Task, and you have a new session in a fresh checkout of that project.  Once that session is doing something, you might want to work on another task in parallel, so you click New Task again and you have another separate checkout of the project, with a separate AI session, to work on an independent feature.
+
+When you are happy with the changes made, you click the "Contribute" button, which sends a (configurable) prompt to commit and push the changes.  Then if you click "Done" it will automatically archive the task once a condition is met (currently: CI passes for that commit).  Then it's on to the next task.
+
+Note: you need to already have the "claude" command installed and on your path, and already logged in/authorised.
 
 > **Status: early and experimental.** This is a working prototype, built quickly and still changing. It runs real
 > agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
 > you do not trust.
 
-Run several [Claude Code](https://docs.claude.com/en/docs/claude-code) agent tasks side by side across your projects,
-from one window. Each task works in its own checkout of the project, so tasks never trip over each other.
+## Limited features
 
-```
-┌───────────────────────────┬──────────────────────────────────────────────┐
-│ + New project             │  Strype / Fix issue 1140                     │
-│ 5h ▓▓▓▓░░ 41% · resets in │  Fixes the localisation bug on "My project". │
-│   2h 10m · 16%/h          │  ─────────────────────────────────────────── │
-│ ▾ STRYPE   12 open issues │  you:   Please fix issue 1140 …              │
-│     ✓ Fix issue 1140 ~3%  │  ▶ Bash  ▶ Read  ▶ Edit   (click to expand)  │
-│     ? Add menu tests  ~1% │  Claude: I found the cause in …              │
-│     ⟳ Refactor store      │  ┌ Verification ───────────────────────────┐ │
-│ ▸ Archived (4)            │  │ Ran the unit tests (all pass) …         │ │
-│                           │  └─────────────────────────────────────────┘ │
-└───────────────────────────┴──────────────────────────────────────────────┘
-```
+Tuska currently has quite a limited focus that suits me specifically:
+ - Only Claude Code CLI, not other AI harnesses
+ - Only Github, not yet Gitlab or other systems
+ - A heavy focus on projects which use CI for running tests
+ - Only Git, no other VCS
+ - Focus on npm-based web systems
+ - Focus on small-team projects with rapid AI-based development
 
-*(Illustrative sketch, not a screenshot.)*
+I may or may not generalise some of this in future.  Gitlab support is quite likely at some point, for example, and perhaps other AI harnesses.
 
-## What it does
+Below are some questions you might have and their answers.
 
-- **Projects and tasks.** Each project is a Git remote (and, optionally, an upstream repository where issues live).
-  Each task is one conversation with an agent, in its own checkout, with a status icon: running, awaiting input,
-  done, or error.
-- **A real Claude Code session per task.** It drives your installed `claude` CLI (`claude -p`), so it uses your own
-  login and settings. Sessions are saved and resume across restarts.
-- **Cheap checkouts.** Each project keeps one hidden copy of its full history (the "planet"); each task's checkout (a
-  "satellite") borrows from it, so a new task starts in about a second and costs only its working files.
-- **Ready to work.** After the checkout, dependencies are installed (`npm ci`, or the yarn/pnpm/bun equivalent) without
-  ever changing a tracked file, and web apps get their own dev-server port, unique across every project and task, even
-  if the project hard-codes one. The dev server is started for you too: the first task asks how (your project's
-  own scripts are suggested), and the answer is remembered for every task in that project.
-- **A readable transcript.** Tool calls fold into small chips, edits show as diffs, the agent's account of how it
-  verified its work is split out, and replies are rendered as Markdown. What is shown or folded is one small
-  config file ([`src/model/display.ts`](src/model/display.ts)).
-- **You stay in control.** Actions an agent is not allowed to take on its own appear as an approval card (allow once,
-  allow for this task, deny). Archiving a task warns you first if its checkout has uncommitted or unpushed work.
-- **Usage at a glance.** A meter shows your Claude 5-hour and 7-day usage, with a reset countdown and burn rate, and
-  each task shows an estimated share of the 5-hour window.
-- **Project status.** Open issues and queued or running CI runs (GitHub), refreshed faster while a run is live or right
-  after the agent pushes.
-- **Desktop or browser.** The interface runs in Electron today and in a plain browser (backed by a small local
-  server), through one narrow `Platform` interface.
+## How exactly are tasks kept separate?
 
-## Requirements
+Each test is a separate clone of the project, so each task has a separate working directory.  If the project uses npm, the AI automatically tries to give each project a unique port to run dev servers (and e2e tests) on, so you can test each task separately.  (In future I'd like to have a more codified way to do this without needing AI to poke your source code.)
 
-- **Node.js 24 or newer**, and npm.
-- **git**.
-- **The [Claude Code CLI](https://docs.claude.com/en/docs/claude-code)** (`claude`) installed and logged in.
-- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), logged in, for the issues and CI status line. Without it
-  the app falls back to GitHub's anonymous API, which is heavily rate-limited, and polls more slowly.
-- Developed and tested on **macOS**. Linux should work. **Windows is untested.**
+This does mean each task takes up a chunk of disk space.  When you are finished with a task and Archive it, the working copy is deleted (and only the AI session chat is retained), so the cost is only for each active (non-archived) task.
 
-## Quick start
+## Can't I do all this with command line Git and multiple terminal windows already?
 
-```sh
-git clone https://github.com/neilccbrown/tuska.git
-cd tuska
-npm ci
+Sure, nothing here is new by itself.  This system is just trying to make my common workflow patterns faster and more automated.  You can run your git clones and so forth; I click a "New task" button instead.
 
-npm run dev            # in a browser: http://localhost:5173 (starts a local backend on 127.0.0.1:8787 too)
-npm run dogfood        # like `dev`, plus a "Dogfood" button that git-pulls Tuska's own checkout and restarts it
-npm run dev:electron   # in Electron, with hot reload
-npm start              # build, then run the production build in Electron
-```
+## Where and why did the project originate?
 
-**Dogfooding.** If you run Tuska from a checkout of its own repository, start it with `npm run dogfood`. The sidebar then
-has a **Dogfood** button: it runs `git pull --ff-only` (never merging or discarding anything; a diverged branch shows
-git's error and leaves the app running), reinstalls dependencies if `package.json` or the lockfile changed, and
-restarts the backend and Vite so the new code is picked up. A restart stops any agents that are mid-run, so you are asked
-first if there are any.
+I had been finding traditional IDEs to be less useful for me in the age of AI coding.  They didn't suit the workflows I had fallen into.  I went to [the Dagstuhl seminar 26492](https://www.dagstuhl.de/en/seminars/seminar-calendar/seminar-details/26492) and went to a session focused on tool building.  With encouragement from Bonita Sharif, and in discussion with Martin Kropp (and later on, Alexandre Bergel and Fabian Beck) I started creating Tuska.  It only took about two hours until I was "dogfooding" (developing Tuska inside itself) and I'm going to see where it leads.
 
-Then in the app:
+## Where did the name Tuska come from?
 
-1. **+ New project**: paste an `https://`, `ssh://` or `git@host:owner/repo.git` URL (local paths and `file://` are refused, so a task cannot read repositories elsewhere on the machine). Optionally add an upstream URL if issues
-   live in a different repository (for example, you work on a fork).
-2. Hover the project and click **+** to start a **task**. Choose a type, edit the pre-filled prompt, and press
-   Enter.
-3. Right-click a task to **archive** it (its working copy is deleted unless there is unsaved work, in which case you are asked). Right-click a project to edit its URLs.
+I wanted to call this something like "Tasker" but those names were already taken.  Tuska sounds similar but wasn't taken, and who doesn't like tusked animals?  Googling revealed that Tuska is the Finnish word for terrible pain, which seemed like an ideal name for a tool I'd make.
 
-## Configuration
+## And the ghastly icon?
 
-All optional.
+I asked the AI for an icon and it was rubbish at it.  But along the way I discovered ["Head of a Walrus"](https://en.wikipedia.org/wiki/Head_of_a_Walrus) which is a notoriously bad drawing of a Walrus from 1521.  Wikipedia says "The drawing is generally considered as not successful; and is viewed as a curious attempted depiction that is neither aesthetically pleasing nor anatomically true to life" which again felt ideal for a tool I'd make.
+
+Plus, the idea of someone who once briefly saw a dead walrus and drew a bad picture of what they imagined it looked like when it was alive in order to convey it to others seemed like a suitable metaphor for AI coding.
+
+(Oddly, this is not the only [famous misrepresentation of a dead walrus](https://www.bbc.co.uk/news/uk-england-london-67882583).)
+
+## Are you an AI proponent?
+
+No.  I think we need better legislation on its environmental effects, and I worry about its societal effects.  But as a working programmer it's clear that unless AI is banned for coding (which I wouldn't object to) or becomes punitively expensive (remains to be seen), that's how we have to work if we don't want to be left behind.  So for my work as it stands right now, this tool suits me on most of my projects.
+
+## Can you add these ten features, or accept my PRs for them?
+
+Probably not.  Software infamously has a lifecycle of adding features until it collapses under its own weight, followed by someone starting a new simpler version of that software.  AI coding is surely going to accelerate that process.  The only way to stop it is to resist adding new features.  This tool is unabashedly for my own workflows, and designed by me, so I'll add what I think is sensible and try to resist the rest.
+
+That said, if there is something you think is sensible, then file an issue and I'll close it if I don't want that feature.  Bugs also welcome as issues.
+
+## Isn't this very similar to the existing tool X?
+
+Quite possibly.  I designed what I wanted in a few days without looking around at other tools first.  To borrow a quote: ["a couple of months in the lab can save a couple of hours in the library"](https://en.wikiquote.org/wiki/Frank_Westheimer).  One widely predicted effect of AI coding is personalised software, and Tuska is my personalised software.  But maybe you'll find it useful, or at least interesting.
+
+## Is this for professionals or novices?
+
+At the moment this is very much a professional level tool, albeit one with a hopefully approachable interface.  I would like to experiment with building in some more features for learning.  My day job is a programming education researcher, and my best guess at the moment as to how to become an expert professional developer with AI is to first learn to code by writing it directly and then transition to using AI once you are comfortable with manual coding.  As Willingham suggests, ["Students should only use AI for things they already know how to do well."](https://dtwuva.substack.com/p/students-should-only-use-ai-for-things)  
+
+## Configuration (optional, for power users)
 
 | Variable | Default | Effect |
 | --- | --- | --- |
