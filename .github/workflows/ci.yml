@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test
+  build:
+    name: Build and type-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -39,8 +39,42 @@ jobs:
       - name: Type-check the dev backend
         run: npm run typecheck:server
 
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          # The tests never start Electron, so skip its ~100 MB binary download.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
       - name: Unit tests
         run: npm test
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          # The tests never start Electron, so skip its ~100 MB binary download.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
       - name: Install Playwright's Chromium
         run: npx playwright install --with-deps chromium
