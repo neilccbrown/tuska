@@ -172,6 +172,26 @@ test('a stuck CI run is not counted as queued, but is mentioned in the tooltip',
   await expect(status).toHaveAttribute('title', /"Deploy to GitHub Pages" has been queued since 2026-08-06 \(stuck\?\)/)
 })
 
+for (const [state, mark] of [['passed', '✓'], ['failed', '✗']] as const) {
+  test(`a ${mark} before the CI label shows whether CI ${state} on the latest commit`, async ({ page }) => {
+    await page.route('**/api/repo-stats', (route) =>
+      route.fulfill({ json: { issues: 0, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'me/fork', ciRepo: 'me/fork', ciLatest: { state, runs: 1 } } }))
+    await mockClone(page)
+    await addProject(page, 'https://github.com/me/fork.git')
+    await expect(page.locator('.status .verdict')).toHaveText(mark)
+    await expect(page.locator('.status')).toContainText(`${mark}CI idle`)
+  })
+}
+
+test('no ✓ or ✗ is shown while any CI is running', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) =>
+    route.fulfill({ json: { issues: 0, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'me/fork', ciRepo: 'me/fork', ciLatest: { state: 'passed', runs: 1 } } }))
+  await mockClone(page)
+  await addProject(page, 'https://github.com/me/fork.git')
+  await expect(page.locator('.status')).toContainText('CI: 1 running')
+  await expect(page.locator('.status .verdict')).toHaveCount(0)
+})
+
 test('the CI status links to the repository’s GitHub Actions page in a new tab', async ({ page }) => {
   await page.route('**/api/repo-stats', (route) =>
     route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork' } }))

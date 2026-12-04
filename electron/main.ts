@@ -5,6 +5,7 @@ import { ApprovalBroker, type Decision } from './approvals'
 import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getRepoStats } from './github'
+import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
@@ -136,7 +137,8 @@ handle('repo:state', (_e, cwd: string) => getRepoState(validateCheckout(checkout
 
 handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
 
-handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) => getRepoStats(req?.issuesUrl, req?.ciUrl))
+handle('repo:stats', async (_e, req: { issuesUrl?: string; ciUrl?: string }) =>
+  getRepoStats(req?.issuesUrl, req?.ciUrl, req?.ciUrl ? await planetHeadSha(checkoutsRoot(), String(req.ciUrl)) : undefined))
 
 handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
 

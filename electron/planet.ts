@@ -103,6 +103,18 @@ async function configurePlanet(dir: string) {
   await git(dir, ['config', '--add', 'remote.origin.fetch', '+refs/tags/*:refs/tags/*'])
 }
 
+/** The commit the planet's HEAD (the remote's default branch, as last fetched) is at, or undefined if there is no planet yet. */
+export async function planetHeadSha(root: string, gitUrl: string): Promise<string | undefined> {
+  const dir = planetPath(root, gitUrl)
+  if (!fs.existsSync(dir)) return undefined
+  try {
+    const sha = (await git(dir, ['rev-parse', '--verify', '-q', 'HEAD'], 10000)).trim()
+    return /^[0-9a-f]{40,64}$/i.test(sha) ? sha : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function planetHealthy(dir: string): Promise<boolean> {
   if (!fs.existsSync(dir)) return false
   try {

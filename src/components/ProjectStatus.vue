@@ -13,6 +13,14 @@ const ci = computed(() => {
   if (!s.ciQueued && !s.ciRunning) return 'CI idle'
   return `CI: ${s.ciRunning} running, ${s.ciQueued} queued`
 })
+/** Whether CI passed on the latest commit: a tick or a cross, or nothing while any CI is running or queued, or the verdict is unknown. */
+const verdict = computed(() => {
+  if (props.stats?.ciRunning || props.stats?.ciQueued) return undefined
+  const st = props.stats?.ciLatest?.state
+  if (st === 'passed') return { mark: '✓', cls: 'pass', text: 'CI passed on the latest commit' }
+  if (st === 'failed') return { mark: '✗', cls: 'fail', text: `CI failed on the latest commit${props.stats?.ciLatest?.failedName ? `: ${props.stats.ciLatest.failedName}` : ''}` }
+  return undefined
+})
 const ciUrl = computed(() => (props.stats?.ciRepo ? `https://github.com/${props.stats.ciRepo}/actions` : undefined))
 const problems = computed(() => Object.values(props.stats?.errors ?? {}).filter(Boolean))
 const title = computed(() => {
@@ -32,8 +40,8 @@ const title = computed(() => {
     <template v-else>
       <span v-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
-      <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" target="_blank" rel="noopener noreferrer">{{ ci }}</a>
-      <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }">{{ ci }}</span>
+      <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
+      <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>
       <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? ' (some figures unavailable)' : 'status unavailable' }}</span>
     </template>
   </div>
@@ -45,5 +53,8 @@ const title = computed(() => {
 .ci-link { color: inherit; text-decoration: none; }
 .ci-link:hover { text-decoration: underline; }
 .busy { color: var(--c-running); }
+.verdict { margin-right: 4px; font-weight: 700; }
+.pass { color: #2da44e; }
+.fail { color: #cf222e; }
 .warn { color: var(--c-await); }
 </style>

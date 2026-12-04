@@ -45,6 +45,7 @@ import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getRepoStats } from '../electron/github'
+import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
 import { explainChanges, validateExplain } from '../electron/explain'
@@ -209,7 +210,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
     const { issuesUrl, ciUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, await getRepoStats(issuesUrl, ciUrl))
+    return json(res, 200, await getRepoStats(issuesUrl, ciUrl, typeof ciUrl === 'string' && ciUrl ? await planetHeadSha(CHECKOUTS, ciUrl) : undefined))
   }
   if (req.method === 'POST' && url.pathname === '/api/commit-ci') {
     const { ciUrl, sha } = JSON.parse(await readBody(req))

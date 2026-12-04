@@ -9,13 +9,15 @@ export interface RepoStats {
   ciQueued?: number
   ciRunning?: number
   /** Why a figure is missing, keyed by figure name. */
-  errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning', string>>
+  errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning' | 'ciLatest', string>>
   issuesRepo?: string
   ciRepo?: string
   /** True if the figures came via the user's own `gh` login; false if the (heavily rate-limited) anonymous API was used. */
   authenticated?: boolean
   /** Runs GitHub still lists as queued/running but that are too old to be real (see classifyRuns). Not counted above. */
   ciStale?: StaleRun[]
+  /** CI's verdict on the planet's latest commit, when the caller supplied that commit. */
+  ciLatest?: CommitCi
 }
 
 export interface StaleRun {
@@ -91,7 +93,7 @@ async function count(promise: Promise<any>): Promise<number> {
  * Counts open issues in `issuesUrl`'s repo and queued/running CI runs in `ciUrl`'s repo.
  * They're separate because for a fork, issues usually live upstream while CI runs on the fork.
  */
-export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined): Promise<RepoStats> {
+export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats> {
   const issuesRepo = parseGitHubRepo(issuesUrl)
   const ciRepo = parseGitHubRepo(ciUrl)
   const stats: RepoStats = {
@@ -101,7 +103,7 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
   }
   const jobs: Promise<void>[] = []
   const via = { gh: false }
-  const job = (key: keyof RepoStats['errors'], p: Promise<number>) =>
+  const job = (key: 'issues' | 'ciQueued' | 'ciRunning', p: Promise<number>) =>
     jobs.push(p.then((n) => void (stats[key] = n), (e) => void (stats.errors[key] = String(e?.message ?? e))))
 
   if (issuesRepo) {
@@ -118,6 +120,9 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
       }))
     ci('ciQueued', 'queued')
     ci('ciRunning', 'in_progress')
+    if (latestSha) {
+      jobs.push(getCommitCi(ciUrl, latestSha).then((v) => void (stats.ciLatest = v), (e) => void (stats.errors.ciLatest = String(e?.message ?? e))))
+    }
   }
   await Promise.all(jobs)
   if (jobs.length) stats.authenticated = via.gh

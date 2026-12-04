@@ -60,13 +60,15 @@ export interface RepoStats {
   issues?: number
   ciQueued?: number
   ciRunning?: number
-  errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning', string>>
+  errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning' | 'ciLatest', string>>
   issuesRepo?: string
   ciRepo?: string
   /** True if fetched with the user's own GitHub login; false if anonymously (tightly rate-limited). */
   authenticated?: boolean
   /** Runs GitHub lists as queued/running for over a day: stuck, so not included in the counts. */
   ciStale?: { name: string; status: 'queued' | 'in_progress'; createdAt: string; url: string }[]
+  /** CI's verdict on the project's latest commit (the head of its shared history). */
+  ciLatest?: CommitCi
 }
 
 /** A ticket from an issue tracker, in a shape that does not depend on which tracker it came from. */
