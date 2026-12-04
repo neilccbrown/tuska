@@ -39,6 +39,7 @@ async function loadStore() {
         removeCheckout: async (cwd: string) => { removed.push(cwd); if (removeFails) throw new Error('busy') },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
         cloneRepo: (id: string) => cloneImpl(id),
+        cancelClone: async () => {},
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
         sendPrompt: async (r: any) => { sent.push(r) },
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
@@ -117,6 +118,17 @@ describe('archiving', () => {
     await S.requestArchive(task('busy'))
     expect(task('busy').archived).toBeFalsy()
     expect(checks).toBe(0)
+  })
+  it('cancels a clone in progress and deletes the blank task', async () => {
+    let reject!: (e: Error) => void
+    cloneImpl = () => new Promise((_, r) => { reject = r })
+    S.addTask('p')
+    const t = S.projects.value[0].tasks.find((x) => x.checkout?.state === 'cloning')!
+    await S.requestArchive(t)
+    expect(S.projects.value[0].tasks.some((x) => x.id === t.id)).toBe(false)
+    reject(new Error('Cancelled'))
+    await new Promise((r) => setTimeout(r, 5))
+    expect(setupCalls).toEqual([])
   })
   it('archives a task with no checkout without checking', async () => {
     await S.requestArchive(task('nocheckout'))

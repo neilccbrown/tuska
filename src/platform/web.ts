@@ -93,6 +93,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ path: string }>('POST', '/api/clone', JSON.stringify({ taskId, gitUrl }))).path
   },
+  async cancelClone(taskId) {
+    await needBackend()
+    await api('POST', '/api/clone/cancel', JSON.stringify({ taskId }))
+  },
   async setupCheckout(taskId, cwd, takenPorts) {
     await needBackend()
     return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts }))

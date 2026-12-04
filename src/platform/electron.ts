@@ -3,6 +3,7 @@ import type { CommitCi, ContentSearchRequest, ContentSearchResult, FileRead, Fil
 interface ElectronAPI {
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
@@ -45,6 +46,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
       return { runtime: 'electron', version: i.version, details: `Electron ${i.electron} on ${i.platform}` }
     },
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
+    cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
     setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),

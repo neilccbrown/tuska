@@ -157,6 +157,8 @@ export interface Platform {
   dogfoodStatus?(): Promise<DogfoodStatus>
   /** Clones a repository into a fresh per-task checkout; resolves to its path. */
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  /** Stops a clone in progress (its half-made folder is deleted and cloneRepo rejects). Does nothing if none is running. */
+  cancelClone(taskId: string): Promise<void>
   /**
    * Called when the connection to the agents is (re)established, with the ids of the tasks whose agent is really running.
    * Only the browser needs this: its event stream can drop (for example when the dev server restarts) and events are lost.

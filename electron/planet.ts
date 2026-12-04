@@ -51,9 +51,11 @@ export function git(cwd: string, args: string[], timeout = 30000): Promise<strin
 }
 
 /** Runs a long git command (clone/fetch), reporting each progress line git prints. Rejects with git's fatal message. */
-function gitStreaming(args: string[], cwd: string | undefined, onProgress: (line: string) => void): Promise<void> {
+function gitStreaming(args: string[], cwd: string | undefined, onProgress: (line: string) => void, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('Cancelled'))
     const child = spawn('git', ['-c', 'protocol.ext.allow=never', ...args], { cwd, env: ENV, stdio: ['ignore', 'ignore', 'pipe'] })
+    signal?.addEventListener('abort', () => { child.kill(); reject(new Error('Cancelled')) }, { once: true })
     let pending = ''
     const tail: string[] = []
     const flush = (final: boolean) => {
@@ -142,7 +144,7 @@ async function followRemoteHead(dir: string) {
  * Makes sure the planet exists and is up to date, creating it on first use. Returns its path.
  * A failed refresh is not fatal when a planet already exists (e.g. offline): we carry on with what we have.
  */
-export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}): Promise<string> {
+export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal): Promise<string> {
   const dir = planetPath(root, gitUrl)
   return withLock(dir, async () => {
     if (fs.existsSync(dir) && !(await planetHealthy(dir))) {
@@ -153,7 +155,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
       onProgress(`Setting up shared history for ${repoNameFromUrl(gitUrl)} (one time per project)`)
       fs.mkdirSync(path.dirname(dir), { recursive: true })
       try {
-        await gitStreaming(['clone', '--bare', '--progress', '--', gitUrl, dir], undefined, onProgress)
+        await gitStreaming(['clone', '--bare', '--progress', '--', gitUrl, dir], undefined, onProgress, signal)
         await configurePlanet(dir)
         await followRemoteHead(dir)
       } catch (e) {
@@ -166,9 +168,10 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
     onProgress('Updating shared history')
     try {
       // No --prune: deleting a ref would also delete its reflog, and with it the protection for rewritten history.
-      await gitStreaming(['fetch', '--progress', 'origin'], dir, onProgress)
+      await gitStreaming(['fetch', '--progress', 'origin'], dir, onProgress, signal)
       await followRemoteHead(dir)
     } catch (e) {
+      if (signal?.aborted) throw e
       onProgress(`Could not update shared history (${(e as Error).message.split('\n')[0]}); using what is already here`)
     }
     return dir
@@ -265,14 +268,15 @@ export function readPlanetFile(root: string, gitUrl: string, file: string): Prom
 }
 
 /** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
-export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}) {
+export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal) {
   onProgress('Cloning satellite from local planet copy')
-  await gitStreaming(['clone', '--shared', '--progress', '--', planetDir, dest], undefined, onProgress)
+  await gitStreaming(['clone', '--shared', '--progress', '--', planetDir, dest], undefined, onProgress, signal)
   await git(dest, ['remote', 'set-url', 'origin', gitUrl])
   try {
     // Sync with the real remote and drop remote-tracking branches deleted upstream. Quick: nearly all objects are already shared.
-    await gitStreaming(['fetch', '--prune', '--progress', 'origin'], dest, onProgress)
+    await gitStreaming(['fetch', '--prune', '--progress', 'origin'], dest, onProgress, signal)
   } catch (e) {
+    if (signal?.aborted) throw e
     onProgress(`Could not reach the remote (${(e as Error).message.split('\n')[0]}); the checkout is as of the last update`)
   }
 }

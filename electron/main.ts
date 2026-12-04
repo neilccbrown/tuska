@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'ele
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getRepoStats } from './github'
 import { planetHeadSha } from './planet'
@@ -92,6 +92,8 @@ handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   })
   return dest
 })
+
+handle('repo:cancel-clone', (_e, taskId: string) => cancelClone(String(taskId)))
 
 handle('repo:files', (_e, gitUrl: string) => listProjectFiles(checkoutsRoot(), String(gitUrl)))
 

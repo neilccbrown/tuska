@@ -17,6 +17,14 @@ export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 export { detachFromPlanet, repairSatellite, repoNameFromUrl } from './planet'
 
+/** Clones in progress, so one can be cancelled. */
+const cloning = new Map<string, AbortController>()
+
+/** Stops a task's clone, if one is running; its half-made folder is deleted and the clone rejects. */
+export function cancelClone(taskId: string): void {
+  cloning.get(String(taskId))?.abort()
+}
+
 /**
  * Creates a task's checkout (a "satellite") at <root>/<repo>/<taskId> and returns its path. It borrows its history from
  * the project's shared "planet" (created on first use, refreshed on later ones); see planet.ts.
@@ -34,13 +42,17 @@ export async function cloneRepo(
   const dest = path.join(root, repoNameFromUrl(gitUrl), taskId)
   if (fs.existsSync(dest)) throw new Error(`Checkout already exists: ${dest}`)
   fs.mkdirSync(path.dirname(dest), { recursive: true })
+  const ctl = new AbortController()
+  cloning.set(taskId, ctl)
   try {
-    const planet = await ensurePlanet(root, gitUrl, onProgress)
-    await createSatellite(planet, dest, gitUrl, onProgress)
+    const planet = await ensurePlanet(root, gitUrl, onProgress, ctl.signal)
+    await createSatellite(planet, dest, gitUrl, onProgress, ctl.signal)
     return dest
   } catch (e) {
     fs.rmSync(dest, { recursive: true, force: true })
     throw e
+  } finally {
+    if (cloning.get(taskId) === ctl) cloning.delete(taskId)
   }
 }
 

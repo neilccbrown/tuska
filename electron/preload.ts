@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 contextBridge.exposeInMainWorld('electronAPI', {
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   cloneRepo: (taskId: string, gitUrl: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl),
+  cancelClone: (taskId: string) => ipcRenderer.invoke('repo:cancel-clone', taskId),
   listProjectFiles: (gitUrl: string) => ipcRenderer.invoke('repo:files', gitUrl),
   searchProjectContent: (req: unknown) => ipcRenderer.invoke('repo:search', req),
   readProjectFile: (req: unknown) => ipcRenderer.invoke('repo:file', req),

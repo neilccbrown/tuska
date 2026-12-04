@@ -43,7 +43,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { planetHeadSha } from '../electron/planet'
@@ -139,6 +139,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const { taskId, gitUrl } = JSON.parse(await readBody(req))
     const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }))
     return json(res, 200, { path: dest })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/clone/cancel') {
+    cancelClone(String(JSON.parse(await readBody(req)).taskId))
+    return json(res, 200, {})
   }
   if (req.method === 'POST' && url.pathname === '/api/project-files') {
     const { gitUrl } = JSON.parse(await readBody(req))

@@ -90,8 +90,8 @@ function openMenu(e: MouseEvent, task: Task) {
     ? [{ label: 'Rename', onSelect: () => startRename(task) }, { label: 'Unarchive', onSelect: () => emit('unarchive', task) }]
     : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, { label: 'Rename', onSelect: () => startRename(task) }, {
         label: 'Archive',
-        disabled: isBusy(task),
-        title: isBusy(task) ? 'Wait for the task to finish first' : undefined,
+        disabled: isBusy(task) && task.checkout?.state !== 'cloning',
+        title: isBusy(task) && task.checkout?.state !== 'cloning' ? 'Wait for the task to finish first' : undefined,
         onSelect: () => emit('archive', task),
       }]
   menu.value = { x: e.clientX, y: e.clientY, items }

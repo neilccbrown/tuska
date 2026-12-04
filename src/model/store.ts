@@ -215,9 +215,22 @@ export function addTask(projectId: string) {
   const task = project.tasks[project.tasks.length - 1] // reactive proxy
   selectedId.value = task.id
 
-  platform.cloneRepo(task.id, project.gitUrl).then(
-    (path) => beginSetup(task, path),
+  runClone(task, project.gitUrl)
+}
+
+/** Tasks whose clone the user cancelled by archiving; their clone's outcome is ignored. */
+const cancelledClones = new Set<string>()
+
+function runClone(task: Task, gitUrl: string) {
+  cancelledClones.delete(task.id)
+  platform.cloneRepo(task.id, gitUrl).then(
+    (path) => {
+      if (!cancelledClones.delete(task.id)) return beginSetup(task, path)
+      // Cancelled too late to stop it: the copy is not wanted.
+      platform.removeCheckout(path).catch((e) => console.error('Could not delete the cancelled clone', e))
+    },
     (e) => {
+      if (cancelledClones.delete(task.id)) return
       task.checkout = { state: 'error', error: String(e?.message ?? e) }
       task.status = 'error'
     },
@@ -296,7 +309,16 @@ let archiveCheckInFlight = false
 
 /** Archives a task, first checking its checkout for work that exists nowhere else. */
 export async function requestArchive(task: Task) {
-  if (archiveCheckInFlight || task.archived || isBusy(task)) return
+  const cloningNow = task.checkout?.state === 'cloning'
+  if (archiveCheckInFlight || task.archived || (isBusy(task) && !cloningNow)) return
+  if (cloningNow) {
+    // Nothing exists yet but a half-made copy: stop the clone, then archive (which deletes a blank task).
+    cancelledClones.add(task.id)
+    platform.cancelClone(task.id).catch(() => {})
+    task.checkout = { state: 'removed' } // a re-cloning archived task goes back to having no copy
+    task.status = 'idle'
+    return archive(task, false)
+  }
   if (task.checkout?.state !== 'ready') return archive(task, false) // nothing on disk to lose
   archiveCheckInFlight = true
   try {
@@ -343,13 +365,7 @@ export function unarchive(task: Task) {
 function recloneRemoved(task: Task, gitUrl: string) {
   task.checkout = { state: 'cloning', log: [`Updating from ${gitUrl}`], percent: 0 }
   task.status = 'running'
-  platform.cloneRepo(task.id, gitUrl).then(
-    (path) => beginSetup(task, path),
-    (e) => {
-      task.checkout = { state: 'error', error: String(e?.message ?? e) }
-      task.status = 'error'
-    },
-  )
+  runClone(task, gitUrl)
 }
 
 /** Deletes the working copy without holding up the UI. A failure keeps the copy: nothing is lost. */
