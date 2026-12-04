@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
-import FileBrowser from './components/FileBrowser.vue'
+import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
@@ -10,7 +10,7 @@ import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { t } from './i18n'
-import { confirmLeave } from './model/fileEditing'
+import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { taskLabel } from './model/taskLabel'
 import {
@@ -43,32 +43,45 @@ const settingsOpen = ref(false)
  * (editable). `path` and `line` are a file to open straight away.
  */
 const filesTarget = ref<{ projectId: string; taskId?: string; path?: string; line?: number } | null>(null)
+/** Tasks left while in their file view, and the file each had open, so coming back returns to it. */
+const taskFiles = new Map<string, FileViewState>()
+function showTaskFiles(projectId: string, taskId: string, path?: string, line?: number) {
+  const prev = taskFiles.get(taskId)
+  taskFiles.set(taskId, { open: [], scroll: 0, treeWidth: null, ...prev, path, ...(path !== prev?.path && { scroll: 0 }) })
+  filesTarget.value = { projectId, taskId, path, line }
+}
+function closeFiles() {
+  if (filesTarget.value?.taskId) taskFiles.delete(filesTarget.value.taskId)
+  filesTarget.value = null
+}
 const filesProject = computed(() => projects.value.find((p) => p.id === filesTarget.value?.projectId))
 const filesTask = computed(() => filesProject.value?.tasks.find((t) => t.id === filesTarget.value?.taskId))
 
-function onSelect(id: string) {
-  if (!confirmLeave()) return
+async function onSelect(id: string) {
+  if (!await leaveFile()) return
   selectedId.value = id
-  filesTarget.value = null
+  const projectId = projects.value.find((p) => p.tasks.some((t) => t.id === id))?.id
+  const remembered = taskFiles.get(id)
+  filesTarget.value = remembered && projectId ? { projectId, taskId: id, path: remembered.path } : null
 }
-function onAddTask(projectId: string) {
-  if (confirmLeave()) addTask(projectId)
+async function onAddTask(projectId: string) {
+  if (await leaveFile()) addTask(projectId)
 }
-function onShowFiles(projectId: string) {
-  if (confirmLeave()) filesTarget.value = { projectId }
+async function onShowFiles(projectId: string) {
+  if (await leaveFile()) filesTarget.value = { projectId }
 }
-function onShowTaskFiles(taskId: string) {
+async function onShowTaskFiles(taskId: string) {
   const project = projects.value.find((p) => p.tasks.some((t) => t.id === taskId))
-  if (!project || !confirmLeave()) return
+  if (!project || !await leaveFile()) return
   selectedId.value = taskId
-  filesTarget.value = { projectId: project.id, taskId }
+  showTaskFiles(project.id, taskId, taskFiles.get(taskId)?.path)
 }
 /** Edit on a file of the shared repository: a new task (with its own checkout) opens that file for editing. */
 function onEditFile(path: string, line?: number) {
   const projectId = filesTarget.value?.projectId
   if (!projectId) return
   addTask(projectId) // selects the new task
-  filesTarget.value = { projectId, taskId: selectedId.value, path, line }
+  if (selectedId.value) showTaskFiles(projectId, selectedId.value, path, line)
 }
 const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
@@ -118,7 +131,9 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         :task="filesTask"
         :initial-path="filesTarget?.path"
         :initial-line="filesTarget?.line"
-        @close="filesTarget = null"
+        :initial-state="filesTarget?.taskId ? taskFiles.get(filesTarget.taskId) : undefined"
+        @close="closeFiles"
+        @state="(taskId, st) => taskFiles.set(taskId, st)"
         @edit="onEditFile"
       />
       <template v-else-if="selected">

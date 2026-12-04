@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
-import { unsavedFile } from '../model/fileEditing'
+import { setLeaveSaver, unsavedFile } from '../model/fileEditing'
 import { ancestors, likelyBinary, matchFileNames, treeRows } from '../model/fileTree'
 import { taskLabel } from '../model/taskLabel'
 import type { Project, Task } from '../model/types'
@@ -12,8 +12,9 @@ import CodeEditor from './CodeEditor.vue'
  * Browses the files of a project's shared repository (read-only; opening a file offers Edit, which starts a task), or,
  * when given a task, the files of that task's own checkout, where an opened file is editable straight away.
  */
-const props = defineProps<{ project: Project; task?: Task; initialPath?: string; initialLine?: number }>()
-const emit = defineEmits<{ close: []; edit: [path: string, line?: number] }>()
+export interface FileViewState { path?: string; open: string[]; scroll: number; treeWidth: number | null }
+const props = defineProps<{ project: Project; task?: Task; initialPath?: string; initialLine?: number; initialState?: FileViewState }>()
+const emit = defineEmits<{ close: []; edit: [path: string, line?: number]; state: [taskId: string, state: FileViewState] }>()
 
 const MIN_CONTENT_QUERY = 2
 const MAX_NAMES = 500
@@ -27,7 +28,7 @@ const readOnly = computed(() => !props.task)
 const files = ref<string[]>([])
 const loading = ref(true)
 const error = ref('')
-const open = ref(new Set<string>())
+const open = ref(new Set<string>(props.initialState?.open))
 const selectedPath = ref('')
 const rows = computed(() => treeRows(files.value, open.value))
 /** Files that turned out not to be shown as text (binary or too large), found when they were opened. */
@@ -103,6 +104,8 @@ async function reveal(path: string) {
 // ---- The open file
 const openPath = ref('')
 const openLine = ref<number>()
+/** The editor scroll position to restore the first time the remembered file is shown. */
+const restoreScroll = ref<number | undefined>(props.initialState?.scroll)
 const file = ref<FileRead>()
 const fileLoading = ref(false)
 const fileError = ref('')
@@ -113,6 +116,30 @@ const saved = ref(false)
 const saveError = ref('')
 const conflict = ref(false)
 const editorKey = ref(0)
+
+const treeWidth = ref<number | null>(props.initialState?.treeWidth ?? null)
+const bodyEl = ref<HTMLElement>()
+const resizing = ref(false)
+const MIN_PANE = 120
+function clampTree(w: number) {
+  const total = bodyEl.value?.getBoundingClientRect().width ?? 0
+  return Math.max(MIN_PANE, total ? Math.min(w, total - MIN_PANE) : w)
+}
+function onSplitDown(e: PointerEvent) {
+  resizing.value = true
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+}
+function onSplitMove(e: PointerEvent) {
+  if (!resizing.value || !bodyEl.value) return
+  treeWidth.value = clampTree(e.clientX - bodyEl.value.getBoundingClientRect().left)
+}
+function onSplitUp() { resizing.value = false }
+function onSplitKey(e: KeyboardEvent) {
+  if (!bodyEl.value) return
+  const cur = treeWidth.value ?? (bodyEl.value.getBoundingClientRect().width * 0.3)
+  if (e.key === 'ArrowLeft') treeWidth.value = clampTree(cur - 20)
+  else if (e.key === 'ArrowRight') treeWidth.value = clampTree(cur + 20)
+}
 const editor = ref<InstanceType<typeof CodeEditor>>()
 let fileGeneration = 0
 
@@ -120,8 +147,10 @@ let fileGeneration = 0
 async function openFile(path: string, line?: number) {
   if (dirty.value && path !== openPath.value && !window.confirm(t('files.discard', { path: openPath.value }))) return
   void reveal(path)
+  if (path !== props.initialPath) restoreScroll.value = undefined
   openPath.value = path
   openLine.value = line
+  if (path !== props.initialPath) lastScroll = 0
   await loadFile()
 }
 async function loadFile() {
@@ -153,27 +182,42 @@ function closeFile() {
   file.value = undefined
   dirty.value = false
 }
+let closing = false // closing the view for good: nothing to remember
 function closeAll() {
   if (dirty.value && !window.confirm(t('files.discard', { path: openPath.value }))) return
   dirty.value = false
+  closing = true
   emit('close')
 }
 
-async function save(force = false) {
-  if (readOnly.value || !cwd.value || !editor.value || saving.value) return
+async function save(force = false): Promise<boolean> {
+  if (readOnly.value || !cwd.value || !editor.value || saving.value) return false
   saving.value = true
   saveError.value = ''
   try {
     const r = await platform.writeCheckoutFile({ cwd: cwd.value, path: openPath.value, text: editor.value.getText(), baseVersion: version.value, force })
     if (r.ok) { version.value = r.version; dirty.value = false; saved.value = true; conflict.value = false }
     else conflict.value = true
+    return r.ok
   } catch (e: any) {
     saveError.value = String(e?.message ?? e)
+    return false
   } finally {
     saving.value = false
   }
 }
 
+/** Saves unsaved edits (before the view is left); says whether nothing is left unsaved. */
+async function flush(): Promise<boolean> {
+  if (!dirty.value) return true
+  return save()
+}
+/** What the parent remembers of this view, to put it back as it was. */
+let lastScroll = props.initialState?.scroll ?? 0
+function snapshot(): FileViewState {
+  return { path: openPath.value || undefined, open: [...open.value], scroll: lastScroll, treeWidth: treeWidth.value }
+}
+watch([openPath, open, treeWidth], () => { if (props.task) emit('state', props.task.id, snapshot()) })
 watch(dirty, (d) => { unsavedFile.value = d ? openPath.value : undefined })
 const warnOnUnload = (e: BeforeUnloadEvent) => { if (dirty.value) e.preventDefault() }
 
@@ -193,9 +237,11 @@ async function load() {
   }
   if (!gone && !error.value && props.initialPath) void openFile(props.initialPath, props.initialLine)
 }
-onMounted(() => { window.addEventListener('beforeunload', warnOnUnload); void load() })
+onMounted(() => { window.addEventListener('beforeunload', warnOnUnload); if (props.task) setLeaveSaver(flush); void load() })
 watch(cwd, (now, before) => { if (now && !before) void load() })
+onBeforeUnmount(() => { if (props.task && !closing) emit('state', props.task.id, snapshot()) }) // the scroll position, which is not otherwise reported
 onUnmounted(() => {
+  setLeaveSaver(undefined)
   gone = true; generation++; fileGeneration++; clearTimeout(timer)
   window.removeEventListener('beforeunload', warnOnUnload)
   unsavedFile.value = undefined
@@ -217,8 +263,8 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
         <label><input v-model="matchCase" type="checkbox" /> {{ t('files.matchCase') }}</label>
       </div>
     </div>
-    <div class="body">
-      <div class="tree" role="tree" :aria-label="heading" :class="{ narrow: searching || openPath }">
+    <div ref="bodyEl" class="body" :class="{ resizing }">
+      <div class="tree" role="tree" :aria-label="heading" :class="{ narrow: searching || openPath }" :style="(searching || openPath) && treeWidth !== null ? { flexBasis: treeWidth + 'px' } : undefined">
         <p v-if="waiting" class="empty" role="status">{{ t('files.waiting') }}</p>
         <p v-else-if="checkoutError" class="error" role="alert">{{ checkoutError }}</p>
         <p v-else-if="loading" class="empty">{{ task ? t('files.loadingTask') : t('files.loading') }}</p>
@@ -248,6 +294,8 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
         </template>
       </div>
 
+      <div v-if="searching || openPath" class="splitter" role="separator" aria-orientation="vertical" tabindex="0"
+           data-testid="splitter" @pointerdown="onSplitDown" @pointermove="onSplitMove" @pointerup="onSplitUp" @keydown="onSplitKey" />
       <div v-if="openPath" class="viewer" data-testid="viewer">
         <div class="vbar">
           <span class="vpath" :title="openPath">{{ openPath }}</span>
@@ -276,6 +324,8 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
           :path="openPath"
           :read-only="readOnly"
           :line="openLine"
+          :scroll="restoreScroll"
+          @scroll="lastScroll = $event"
           @change="dirty = true; saved = false"
           @save="save()"
         />
@@ -320,7 +370,12 @@ h2 { margin: 0 0 4px; font-size: 1.154rem; }
 .search label { flex: none; font-size: 0.923rem; color: var(--fg-dim); white-space: nowrap; }
 .body { flex: 1; min-height: 0; display: flex; }
 .tree { flex: 1; min-width: 0; overflow: auto; padding: 8px 14px 16px; font-family: ui-monospace, monospace; font-size: 0.923rem; }
-.tree.narrow { flex: 0 0 30%; border-right: 1px solid var(--border); }
+.tree.narrow { flex: 0 0 30%; }
+.splitter { flex: none; width: 5px; margin: 0 -2px; z-index: 1; cursor: col-resize; position: relative; }
+.splitter::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.splitter:hover::after, .splitter:focus-visible::after, .resizing .splitter::after { background: var(--c-running); width: 2px; left: 1.5px; }
+.splitter:focus { outline: none; }
+.body.resizing { cursor: col-resize; user-select: none; }
 .row { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; cursor: pointer; }
 .row.dir { font-weight: 600; }
 .row:hover { background: var(--bg-hover); }

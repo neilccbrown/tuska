@@ -13,8 +13,8 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
  * A code editor (CodeMirror 6) with syntax highlighting chosen by file name. Mount it afresh (`:key`) for each file;
  * it keeps its own text and only reports that something changed. The parent asks for the text with getText().
  */
-const props = defineProps<{ text: string; path: string; readOnly: boolean; line?: number }>()
-const emit = defineEmits<{ change: []; save: [] }>()
+const props = defineProps<{ text: string; path: string; readOnly: boolean; line?: number; scroll?: number }>()
+const emit = defineEmits<{ change: []; save: []; scroll: [top: number] }>()
 
 const host = ref<HTMLElement>()
 let view: EditorView | undefined
@@ -63,6 +63,12 @@ onMounted(() => {
     view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) })
   }
 
+  if (props.scroll) {
+    const top = props.scroll
+    requestAnimationFrame(() => { if (!gone && view) view.scrollDOM.scrollTop = top })
+  }
+  view.scrollDOM.addEventListener('scroll', () => { if (view) emit('scroll', view.scrollDOM.scrollTop) }, { passive: true })
+
   // Highlighting is loaded on demand, per language, once the file's type is known from its name.
   const desc = LanguageDescription.matchFilename(languages, props.path.slice(props.path.lastIndexOf('/') + 1))
   desc?.load().then((support) => { if (!gone) view?.dispatch({ effects: language.reconfigure(support) }) }, () => {})
@@ -74,6 +80,7 @@ onBeforeUnmount(() => { gone = true; observer?.disconnect(); view?.destroy() })
 
 defineExpose({
   getText: () => view?.state.doc.toString() ?? props.text,
+  getScroll: () => view?.scrollDOM.scrollTop ?? 0,
   focus: () => view?.focus(),
 })
 </script>

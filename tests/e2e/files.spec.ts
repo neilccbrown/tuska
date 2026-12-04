@@ -268,3 +268,63 @@ test('markdown headings are coloured, and the tree marks which files are text', 
   expect(h3).not.toBe(h1) // levels differ
   expect(h3).not.toBe(body)
 })
+
+test('leaving a task while it is in the file view and coming back returns to the same file, with its latest content', async ({ page, request }) => {
+  await addProject(page)
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  const dir = await checkoutPath(request)
+  await taskRow(page, 'Task 1').click({ button: 'right' })
+  await page.getByRole('menu').getByText('Files…').click()
+  await page.getByRole('tree', { name: 'Task files' }).getByRole('treeitem', { name: 'README.md' }).click({ timeout: 30000 })
+  await expect(editorText(page)).toContainText('hello')
+
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true }) // another task, which is not in the file view
+  await expect(page.getByRole('tree', { name: 'Task files' })).toBeHidden()
+  fs.writeFileSync(`${dir}/README.md`, 'changed while away\n')
+
+  await taskRow(page, 'Task 1').click()
+  await expect(page.getByRole('tree', { name: 'Task files' })).toBeVisible()
+  await expect(editorText(page)).toContainText('changed while away', { timeout: 30000 })
+  await expect(page.getByTestId('viewer')).toContainText('README.md')
+
+  // Closing the file view forgets it: the task comes back as its normal start page next time.
+  await page.getByRole('button', { name: 'Close file view' }).click()
+  await taskRow(page, 'Task 2').click()
+  await taskRow(page, 'Task 1').click()
+  await expect(page.getByRole('tree', { name: 'Task files' })).toHaveCount(0)
+  await expect(page.getByTestId('viewer')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Close file view' })).toHaveCount(0)
+})
+
+test('leaving a task in the file view saves its edits without asking, and coming back restores scroll position and expanded folders', async ({ page, request }) => {
+  page.on('dialog', (d) => { throw new Error(`unexpected dialog: ${d.message()}`) })
+  await addProject(page)
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  const dir = await checkoutPath(request)
+  fs.mkdirSync(`${dir}/deep/er`, { recursive: true })
+  fs.writeFileSync(`${dir}/deep/er/long.txt`, Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join('\n') + '\n')
+  await taskRow(page, 'Task 1').click({ button: 'right' })
+  await page.getByRole('menu').getByText('Files…').click()
+  const files = page.getByRole('tree', { name: 'Task files' })
+  await files.getByRole('treeitem', { name: 'deep' }).click({ timeout: 30000 })
+  await files.getByRole('treeitem', { name: 'er' }).click()
+  await files.getByRole('treeitem', { name: 'long.txt' }).click()
+  await expect(editorText(page)).toContainText('line 1')
+
+  await editorText(page).click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  await page.keyboard.type('EDIT ')
+  await expect(page.getByTestId('dirty')).toBeVisible()
+  await page.waitForTimeout(300) // let the editor finish scrolling the cursor into view
+  await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop = 3000 })
+  await expect.poll(() => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)).toBeGreaterThan(2000)
+
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await expect(files).toBeHidden()
+  await expect.poll(() => fs.readFileSync(`${dir}/deep/er/long.txt`, 'utf8').startsWith('EDIT line 1')).toBe(true)
+
+  await taskRow(page, 'Task 1').click()
+  await expect(files.getByRole('treeitem', { name: 'long.txt' })).toBeVisible({ timeout: 30000 }) // folders are still open
+  await expect(page.getByTestId('dirty')).toHaveCount(0)
+  await expect.poll(() => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)).toBeGreaterThan(2000)
+})
