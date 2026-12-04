@@ -14,19 +14,14 @@ concurrency:
 
 jobs:
   test:
-    name: Node ${{ matrix.node }}
+    name: Test
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # The dependencies need Node 22.12+ (Vitest also supports 24 and 26+).
-        node: [22, 24]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v6
         with:
-          node-version: ${{ matrix.node }}
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -65,7 +60,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-node-${{ matrix.node }}
+          name: playwright-report
           path: |
             playwright-report
             test-results

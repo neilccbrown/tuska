@@ -5,7 +5,7 @@ small focused fixes, and tests.
 
 ## Setting up
 
-You need Node.js 22.12 or newer, git, and (to use the app for real) the Claude Code CLI. See the
+You need Node.js 24 or newer, git, and (to use the app for real) the Claude Code CLI. See the
 [README](README.md#requirements).
 
 ```sh

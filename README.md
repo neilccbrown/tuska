@@ -50,7 +50,7 @@ from one window. Each task works in its own checkout of the project, so tasks ne
 
 ## Requirements
 
-- **Node.js 22.12 or newer**, and npm.
+- **Node.js 24 or newer**, and npm.
 - **git**.
 - **The [Claude Code CLI](https://docs.claude.com/en/docs/claude-code)** (`claude`) installed and logged in.
 - Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), logged in, for the issues and CI status line. Without it
