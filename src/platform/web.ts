@@ -7,9 +7,23 @@ import type { Platform } from './types'
 const STATE_KEY = 'tuska:state'
 const HEADERS = { 'x-tuska': '1' }
 
-const backend: Promise<boolean> = fetch('/api/info', { headers: HEADERS })
-  .then((r) => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
-  .catch(() => false)
+/**
+ * After a dogfood restart Vite is back (and reloads the page) before the backend is, so the first probe can fail.
+ * A network error or a 5xx (what the dev proxy returns while the backend is down) is retried for a while instead of
+ * being taken as "no backend", which would drop the app into the localStorage fallback with no projects.
+ * Any other answer (e.g. the static HTML fallback) is final.
+ */
+async function probeBackend(): Promise<boolean> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      const r = await fetch('/api/info', { headers: HEADERS })
+      if (r.status < 500) return r.ok && (r.headers.get('content-type') ?? '').includes('json')
+    } catch { /* not reachable yet */ }
+    await new Promise((res) => setTimeout(res, 500))
+  }
+  return false
+}
+const backend: Promise<boolean> = probeBackend()
 
 async function api<T = void>(method: string, path: string, body?: string): Promise<T> {
   const res = await fetch(path, { method, headers: { ...HEADERS, 'content-type': 'application/json' }, body })
