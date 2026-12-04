@@ -6,6 +6,7 @@ import { decideFinish, loadFinishTiming } from './finish'
 import { explainPromptFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
+import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
@@ -571,6 +572,7 @@ function handleAgentEvent(taskId: string, ev: unknown) {
     return
   }
   if (type === 'remote_updated') return noteRemoteUpdated(task)
+  if (type === 'system') noteInit(ev)
   applyAgentEvent(task, ev)
   if (type === 'result') {
     const last = task.messages[task.messages.length - 1]

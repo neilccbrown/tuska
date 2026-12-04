@@ -120,7 +120,9 @@ process.stdin.on('end', async () => {
   const total = (resumed && fs.existsSync(totalFile) ? Number(fs.readFileSync(totalFile, 'utf8')) : 0) + turnCost
   fs.writeFileSync(totalFile, String(total))
 
-  out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-model', tools: ['Bash', 'Read', 'Edit'], cwd, permissionMode: flag('--permission-mode') })
+  out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake-model', tools: ['Bash', 'Read', 'Edit'], cwd, permissionMode: flag('--permission-mode'),
+    slash_commands: ['model', 'compact', 'clear', 'doctor', 'remote-control', 'code-review', 'my-skill', '__internal'],
+    terminal_slash_commands: ['doctor'] })
   if (/dirty/i.test(prompt)) fs.writeFileSync(path.join(cwd, 'dirty.txt'), 'uncommitted\n')
   if (/dirty/i.test(prompt)) execSync('git add dirty.txt', { cwd }) // like the real agent is told to
 

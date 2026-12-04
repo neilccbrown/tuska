@@ -7,6 +7,7 @@ import { canResend, isBusy } from '../model/taskState'
 import { hasUnsavedWork, repoStates } from '../model/store'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
+import { matchCommands, slashCommands } from '../model/slashCommands'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
@@ -55,7 +56,25 @@ const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready
 // On a task with no type yet the first keystroke turns it into a free text task.
 function onInput() { if (!props.task.type && draft.value) emit('freeText', draft.value) }
 function submit() { if (canSend()) emit('send') }
+// "/" command completion: offered while the whole draft is a "/word"; Esc hides it until the draft changes.
+const picked = ref(0)
+const dismissedFor = ref<string | null>(null)
+const completions = computed(() => dismissedFor.value === draft.value ? [] : matchCommands(slashCommands.value, draft.value))
+watch(draft, () => { picked.value = 0 })
+function complete(name: string) {
+  draft.value = `/${name} `
+  nextTick(() => box.value?.setSelectionRange(draft.value.length, draft.value.length))
+}
 function onKey(e: KeyboardEvent) {
+  if (completions.value.length && !e.isComposing) {
+    const n = completions.value.length
+    if (e.key === 'ArrowDown') { e.preventDefault(); picked.value = (picked.value + 1) % n; return }
+    if (e.key === 'ArrowUp') { e.preventDefault(); picked.value = (picked.value + n - 1) % n; return }
+    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && completions.value[picked.value].name !== draft.value.slice(1))) {
+      e.preventDefault(); complete(completions.value[picked.value].name); return
+    }
+    if (e.key === 'Escape') { e.preventDefault(); dismissedFor.value = draft.value; return }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
 }
 
@@ -210,6 +229,11 @@ const diff = computed(() => {
     </div>
 
     <form class="input" @submit.prevent="submit">
+      <ul v-if="completions.length" class="completions" role="listbox" data-testid="slash-completions">
+        <li v-for="(c, i) in completions" :key="c.name" role="option" :aria-selected="i === picked" :class="{ picked: i === picked }" @mousedown.prevent="complete(c.name)">
+          <code>/{{ c.name }}</code><span v-if="c.description" class="cmd-desc">{{ c.description }}</span>
+        </li>
+      </ul>
       <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
         :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
@@ -241,6 +265,10 @@ header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 1.077rem; }
 .desc { margin: 4px 0 0; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.completions { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; max-height: 240px; overflow-y: auto; z-index: 10; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.completions li { display: flex; gap: 12px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.completions li.picked { background: color-mix(in srgb, var(--c-running) 18%, transparent); }
+.cmd-desc { color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resend { align-self: flex-start; margin: 4px 0; }
 .meta { color: var(--fg-dim); font-size: 0.923rem; margin-top: 2px; }
 code { font-size: 0.846rem; }
@@ -270,7 +298,7 @@ code { font-size: 0.846rem; }
 .bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.846rem; font-variant-numeric: tabular-nums; }
 .log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 0.923rem ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { color: var(--fg-dim); margin: 0; }
-.input { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+.input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
 .finish .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
