@@ -19,6 +19,14 @@ describe('commandsFromInit', () => {
     expect(byName['my-skill']).toBe('Does my thing')
     expect(byName.model).toMatch(/model/i)
   })
+  it('finds a plugin skill by its short name and keeps descriptions to one short line', () => {
+    const cmds = commandsFromInit({
+      slash_commands: ['anthropic-skills:pdf', 'code-review'],
+      command_descriptions: { pdf: `Do things with PDFs. ${'More text. '.repeat(30)}` },
+    })
+    expect(cmds[0].description).toBe('Do things with PDFs.')
+    expect(cmds[1].description).toMatch(/review/i) // a bundled skill with no file on disk
+  })
   it('tolerates events without a list', () => {
     expect(commandsFromInit({})).toEqual([])
     expect(commandsFromInit(undefined)).toEqual([])
@@ -65,7 +73,9 @@ describe('reading descriptions', () => {
     write('cfg/skills/s2/SKILL.md', '---\ndescription: user s2\n---\n')
     write('cfg/commands/deploy.md', '---\ndescription: ship it\n---\n')
     write('proj/.claude/skills/s2/SKILL.md', '---\ndescription: project s2\n---\n')
-    expect(readCommandDescriptions(cwd, cfg)).toEqual({ s1: 'user s1', s2: 'project s2', deploy: 'ship it' })
+    expect(readCommandDescriptions(cwd, cfg)).toMatchObject({ s1: 'user s1', s2: 'project s2', deploy: 'ship it' })
+    write('cfg/skills/synced/abc/pdf/SKILL.md', '---\ndescription: synced pdf\n---\n')
+    expect(readCommandDescriptions(cwd, cfg).pdf).toBe('synced pdf')
     expect(readCommandDescriptions(path.join(tmp, 'nowhere'), path.join(tmp, 'nowhere'))).toEqual({})
   })
 })

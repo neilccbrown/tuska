@@ -21,15 +21,23 @@ export function readDescription(file: string): string | undefined {
 
 /**
  * Descriptions for the user's and the project's own skills and custom commands, by command name. The CLI lists
- * commands by name only. Plugin skills are not found here and simply have no description.
+ * commands by name only. Plugin skills are matched by their short name, so `anthropic-skills:pdf` finds a `pdf` skill.
  */
 export function readCommandDescriptions(cwd: string, configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')): Record<string, string> {
   const out: Record<string, string> = {}
   // Project entries come last so they win over the user's, as they do in Claude.
   for (const base of [configDir, path.join(cwd, '.claude')]) {
-    for (const dir of safeDirs(path.join(base, 'skills'))) {
-      const d = readDescription(path.join(base, 'skills', dir, 'SKILL.md'))
-      if (d) out[dir] = d
+    const skills = path.join(base, 'skills')
+    for (const dir of safeDirs(skills)) {
+      const d = readDescription(path.join(skills, dir, 'SKILL.md'))
+      if (d) { out[dir] = d; continue }
+      // Synced skills sit one folder deeper (skills/synced/<id>/<name>/SKILL.md).
+      for (const sub of safeDirs(path.join(skills, dir))) {
+        for (const leaf of safeDirs(path.join(skills, dir, sub))) {
+          const dd = readDescription(path.join(skills, dir, sub, leaf, 'SKILL.md'))
+          if (dd) out[leaf] = dd
+        }
+      }
     }
     for (const file of safeFiles(path.join(base, 'commands'))) {
       const d = readDescription(path.join(base, 'commands', file))

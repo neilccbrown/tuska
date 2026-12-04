@@ -33,6 +33,29 @@ const BUILTIN_DESCRIPTIONS: Record<string, string> = {
   'list-agents': 'List running agents',
   import: 'Import settings from another tool',
   'skill-doctor': 'Check skills for problems',
+  'code-review': 'Review the current diff or a PR for bugs',
+  simplify: 'Review changed code for reuse and simplification, then fix',
+  loop: 'Run a prompt or command repeatedly on an interval',
+  schedule: 'Create or manage scheduled cloud agents',
+  'claude-api': 'Reference for building with the Claude API and SDKs',
+  run: "Launch the project's app to see a change working",
+  dataviz: 'Guidance for making charts and dashboards',
+  'update-config': 'Change Claude Code settings, hooks and permissions',
+  'fewer-permission-prompts': 'Add an allowlist to cut down permission prompts',
+  'claude-approvals': 'Work with Claude Approvals policy files',
+  'plugin-authoring': 'Make a mod: theme, panel, slash command or hook',
+  debug: 'Help debug a problem',
+  verify: 'Verify that a change works',
+  batch: 'Run a change across many files in parallel',
+  design: 'Design help',
+  'design-sync': 'Sync a design',
+  doctor: 'Check the health of the installation',
+}
+
+/** One short line: the first sentence, cut to fit a popup row. */
+function shorten(text: string, max = 110): string {
+  const first = text.split(/(?<=[.!?])\s/)[0]
+  return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`
 }
 
 /** Turns the init event's names (and the descriptions the host read from skill files) into the commands to offer. */
@@ -43,8 +66,10 @@ export function commandsFromInit(ev: any): SlashCommand[] {
   const out: SlashCommand[] = []
   for (const n of ev.slash_commands) {
     if (typeof n !== 'string' || !n || n.startsWith('__') || hidden.has(n) || HEADLESS_HIDDEN.has(n)) continue
-    const d = described[n]
-    out.push({ name: n, description: typeof d === 'string' && d ? d : BUILTIN_DESCRIPTIONS[n] })
+    // A plugin skill ("anthropic-skills:pdf") is described by the skill file of its short name.
+    const d = described[n] ?? described[n.slice(n.lastIndexOf(':') + 1)]
+    const text = typeof d === 'string' && d ? d : BUILTIN_DESCRIPTIONS[n]
+    out.push({ name: n, description: text ? shorten(text) : undefined })
   }
   return out
 }

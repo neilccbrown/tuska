@@ -264,9 +264,10 @@ h2 { margin: 0; font-size: 1.077rem; }
 .desc { margin: 4px 0 0; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .completions { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; max-height: 240px; overflow-y: auto; z-index: 10; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
-.completions li { display: flex; gap: 12px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.completions li { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: 16px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .completions li.picked { background: color-mix(in srgb, var(--c-running) 18%, transparent); }
-.cmd-desc { color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.completions code { white-space: nowrap; }
+.cmd-desc { min-width: 0; color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resend { align-self: flex-start; margin: 4px 0; }
 .meta { color: var(--fg-dim); font-size: 0.923rem; margin-top: 2px; }
 code { font-size: 0.846rem; }
