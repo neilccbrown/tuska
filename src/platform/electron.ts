@@ -18,6 +18,7 @@ interface ElectronAPI {
   interruptAgent(taskId: string): Promise<boolean>
   explainChanges(req: { cwd: string; prompt: string }): Promise<{ text: string }>
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
+  listProjectFiles(gitUrl: string): Promise<string[]>
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
@@ -53,6 +54,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     interruptAgent: (taskId) => api.interruptAgent(taskId),
     explainChanges: (req) => api.explainChanges(req),
     summarizeCommand: (req) => api.summarizeCommand(req),
+    listProjectFiles: (gitUrl) => api.listProjectFiles(gitUrl),
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),
     saveState: (json) => api.saveState(json),

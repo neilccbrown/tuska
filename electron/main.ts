@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'ele
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { getCommitCi, getRepoStats } from './github'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
@@ -90,6 +90,8 @@ handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   })
   return dest
 })
+
+handle('repo:files', (_e, gitUrl: string) => listProjectFiles(checkoutsRoot(), String(gitUrl)))
 
 handle('agent:send', async (_e, req: Record<string, unknown>) => {
   const v = validateSend(checkoutsRoot(), req)

@@ -10,6 +10,7 @@
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
  *   POST /api/discard-planet { gitUrl } -> { removed }
+ *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
  *   POST /api/repo-state { cwd } -> { uncommitted, unpushed, stashes }
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/commit-ci { ciUrl, sha } -> { state: 'none'|'pending'|'passed'|'failed', runs, failedName? }
@@ -35,7 +36,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, listProjectFiles, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { getCommitCi, getRepoStats } from '../electron/github'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
@@ -125,6 +126,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const { taskId, gitUrl } = JSON.parse(await readBody(req))
     const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }))
     return json(res, 200, { path: dest })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/project-files') {
+    const { gitUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, { files: await listProjectFiles(CHECKOUTS, String(gitUrl)) })
   }
   if (req.method === 'POST' && url.pathname === '/api/send') {
     const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))

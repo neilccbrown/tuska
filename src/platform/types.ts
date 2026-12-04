@@ -163,6 +163,8 @@ export interface Platform {
   explainChanges(req: { cwd: string; prompt: string }): Promise<{ text: string }>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
+  /** Updates the project's shared repository (its planet) from the remote, then lists the paths of the files committed there. Rejects if it can't be set up. */
+  listProjectFiles(gitUrl: string): Promise<string[]>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** App state as JSON text, or null on first run. */

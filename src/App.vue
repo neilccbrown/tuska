@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
+import FileBrowser from './components/FileBrowser.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
@@ -25,7 +26,12 @@ const issueSources = (p: { gitUrl: string; upstreamUrl?: string }) =>
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
 const projectDialog = ref<'new' | string | null>(null)
 const settingsOpen = ref(false)
+/** The project whose files fill the right-hand pane, instead of a task. */
+const filesProjectId = ref<string | null>(null)
+const filesProject = computed(() => projects.value.find((p) => p.id === filesProjectId.value))
 const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
+
+watch(selectedId, () => { filesProjectId.value = null }) // adding or selecting a task leaves the file view
 
 onMounted(initDogfood)
 
@@ -51,7 +57,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       </div>
       <UsageMeter />
       <div class="side-list">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="selectedId = $event; filesProjectId = null" @add-task="addTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="filesProjectId = $event" />
       </div>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
@@ -63,7 +69,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       </div>
     </template>
     <template #right>
-      <template v-if="selected">
+      <FileBrowser v-if="filesProject" :key="filesProject.id" :project-name="filesProject.name" :git-url="filesProject.gitUrl" @close="filesProjectId = null" />
+      <template v-else-if="selected">
         <IssueBrowser
           v-if="selected.task.type === 'fix-issue' && selected.task.pickingIssue"
           :key="selected.task.id"

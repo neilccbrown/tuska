@@ -6,7 +6,7 @@ import type { ApprovalBroker } from './approvals'
 import { resolveBinary } from './bin'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { createSatellite, ensurePlanet, listPlanetFiles, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { APPENDED_SYSTEM_PROMPT } from './prompts'
 import { detectProject, repoFilesFromGit, devServerEnv, devServerNote, type ProjectDetection } from './setup'
 
@@ -67,6 +67,12 @@ export function discardPlanet(root: string, gitUrl: string): boolean {
   if (!isInsidePlanets(root, planet)) return false
   fs.rmSync(planet, { recursive: true, force: true })
   return true
+}
+
+/** The files in the project's planet repository, after updating it from the remote. */
+export async function listProjectFiles(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}): Promise<string[]> {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
+  return listPlanetFiles(root, gitUrl, onProgress)
 }
 
 export { resolveBinary } from './bin'

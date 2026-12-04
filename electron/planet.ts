@@ -163,6 +163,13 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
   })
 }
 
+/** Updates the project's planet from its remote, then lists the paths of every file committed at the planet's HEAD (sorted). */
+export async function listPlanetFiles(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}): Promise<string[]> {
+  const dir = await ensurePlanet(root, gitUrl, onProgress)
+  const out = await git(dir, ['ls-tree', '-r', '-z', '--name-only', 'HEAD'], 60000)
+  return out.split('\0').filter(Boolean).sort()
+}
+
 /** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
 export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}) {
   onProgress('Creating checkout')

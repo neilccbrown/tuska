@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
+import { t } from '../i18n'
 import { parseGitHubUrl } from '../model/git'
 import { isBusy } from '../model/taskState'
 import { projectStats } from '../model/store'
@@ -15,6 +16,7 @@ const emit = defineEmits<{
   archive: [task: Task]
   unarchive: [task: Task]
   'edit-project': [projectId: string]
+  'show-files': [projectId: string]
 }>()
 
 const collapsed = ref(new Set<string>())
@@ -44,7 +46,7 @@ function openMenu(e: MouseEvent, task: Task) {
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
 function openProjectMenu(e: MouseEvent, p: Project) {
-  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: 'Edit project…', onSelect: () => emit('edit-project', p.id) }] }
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: 'Edit project…', onSelect: () => emit('edit-project', p.id) }] }
 }
 </script>
 
