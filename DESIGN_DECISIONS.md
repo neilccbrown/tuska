@@ -28,7 +28,7 @@ Terms: the **planet** is the one full-history copy kept per project; a **satelli
 | Option | Full history lives… | Cost per task | Verdict |
 | --- | --- | --- | --- |
 | **A. Full clone per task** | in every task | ~570 MB, a full download each time | Simple and robust, but the cost grows with every task. Rejected as the default. |
-| **B. `git worktree`** from one clone | once, in the base clone | Small | Rejected: worktrees *share* one repository, so branches, stashes, config and the reflog are shared. A task can see, check out or delete another task's branches, and "uncommitted and unpushed work" can no longer be judged per task. A branch can also only be checked out in one worktree. Deleting the base clone breaks every worktree. |
+| **B. `git worktree`** from one clone | once, in the base clone | Small | Rejected: worktrees *share* one repository, so branches, tags, the stash, config and remote-tracking refs are shared (only `HEAD` and the index are per-worktree). The stash in particular cannot be attributed to a task, so "unsaved work" cannot be judged per task, and an agent running `git branch -D`, `git stash clear`, `git remote set-url` or `git fetch --prune` would affect every other task. The base repository would also be the one agents commit into, so their `gc`, `reflog expire` or `prune` would act on it, and the planet's append-only guarantee (below) would have to hold against arbitrary agent commands. Losing the base loses branch tips and the worktree links, which objects cannot restore; a lost planet is fully recoverable. A worktree cannot easily be made standalone (compare `detachFromPlanet`), and its `.git` is a file pointing back to the base, which some tools handle badly. |
 | **C. Shallow clone per task** (`--depth`) | nowhere locally | Small | Rejected as the default: agents lose `git log`/`blame` depth, and fetching more history later is a per-task cost. |
 | **D. Local clone with hard links** | in the planet; objects hard-linked | Small | Rejected: it depends on hard links, which are unreliable on Windows and cannot cross drives. |
 | **E. Planet and satellites sharing objects through git *alternates*** (`git clone --shared`) | **once, in the planet** | Only the working tree (~90 MB for Strype), created in about 0.3 to 0.5 s | **Chosen.** |
@@ -40,6 +40,11 @@ The deciding points:
 2. **Each satellite is still a complete, independent repository.** Its own branches, stash, index, config and
    remote-tracking refs. Archiving checks, `git status`, pushes and everything else work exactly as they would in an
    ordinary clone. That is the property worktrees could not give.
+   Worktrees *would* be cheaper, and some of their drawbacks are minor on their own: "one branch per worktree" is
+   harmless if each task has its own branch, and "ahead of upstream" can be judged per branch. They would be workable if
+   tasks were fully trusted, used uniquely named branches and never stashed. Agents run arbitrary git commands and each
+   task's state must be judged independently, so shared refs and a shared stash are a real problem, not a theoretical
+   one. Alternates give the same object sharing without sharing any mutable state.
 3. **Plain paths only.** Alternates are a text file with a path in it, so this works on Windows and across drives, with
    no symlink or hard-link privileges.
 4. **Pushes, pulls and fetches never touch the planet.** A satellite's `origin` is re-pointed at the *real* remote (the

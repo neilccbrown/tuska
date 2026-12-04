@@ -60,8 +60,8 @@ independent repository that borrows the planet's objects through git *alternates
 - A satellite has its own branches, stash, config and remote refs. Its `origin` is the real remote, so fetch, pull and
   push never touch the planet; the planet is refreshed from the remote before each new satellite.
 - It uses plain paths, not hard links or worktrees, so it does not depend on filesystem features and works across
-  drives. (Worktrees were rejected because they share branches and stashes, which breaks per-task "unsaved work"
-  checks.)
+  drives. (Worktrees were rejected because they share branches, the stash and config, which breaks per-task "unsaved work"
+  checks and lets one task affect another. See `DESIGN_DECISIONS.md`.)
 - **The planet must never lose objects.** It keeps reflogs and has pruning, reflog expiry and auto-gc switched off, and
   it is fetched without `--prune` (deleting a ref deletes its reflog, which is what keeps rewritten history alive). This
   is tested against `git gc`, `gc --prune=now` and `git prune` after an upstream force-push.
