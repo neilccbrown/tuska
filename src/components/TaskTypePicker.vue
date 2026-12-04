@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { taskTypes, type TaskTypeId } from '../model/taskTypes'
-const emit = defineEmits<{ pick: [type: TaskTypeId] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; editFile: [] }>()
 const guided = taskTypes.filter((t) => t.id !== 'prompt')
 </script>
 
@@ -11,6 +11,10 @@ const guided = taskTypes.filter((t) => t.id !== 'prompt')
       <button v-for="t in guided" :key="t.id" @click="emit('pick', t.id)">
         <strong>{{ t.label }}</strong>
         <span>{{ t.description }}</span>
+      </button>
+      <button @click="emit('editFile')">
+        <strong>Edit a file directly</strong>
+        <span>Open this task’s files and edit them yourself</span>
       </button>
     </div>
     <p class="or">or enter a free text prompt below</p>

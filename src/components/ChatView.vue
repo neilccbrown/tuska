@@ -14,7 +14,7 @@ import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 
 const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; send: []; progress: []; interrupt: []; upload: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 
 const descOpen = ref(false)
@@ -183,7 +183,7 @@ const diff = computed(() => {
     </header>
 
     <div ref="transcript" class="transcript">
-      <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" />
+      <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" @edit-file="emit('editFile')" />
       <p v-else-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
       <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
         <div class="hint">Preparing a checkout — you can edit your prompt now, and Enter unlocks when it's done.</div>

@@ -75,6 +75,13 @@ test('shows an error, and the cross cancels back to choosing a task type', async
   await expect(page.getByRole('button', { name: /Fix ticket \/ issue/ })).toBeVisible()
 })
 
+test('"Edit a file directly" opens the new task\'s own file view', async ({ page }) => {
+  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await page.getByRole('button', { name: /Edit a file directly/ }).click()
+  await expect(page.getByRole('button', { name: 'Close file view' })).toBeVisible()
+  await expect(page.getByText('What kind of task is this?')).toHaveCount(0)
+})
+
 test('typing in the picker\'s free text box starts a free text task', async ({ page }) => {
   await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
   await expect(page.getByRole('button', { name: /Address CI failure/ })).toBeVisible()

@@ -125,6 +125,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           v-model:draft="selected.task.draft"
           @pick="chooseType(selected.task, $event)"
           @free-text="startFreeText(selected.task, $event)"
+          @edit-file="onShowTaskFiles(selected.task.id)"
           @send="sendPrompt(selected.task)"
           @progress="askProgress(selected.task)"
           @interrupt="interruptTask(selected.task)"
