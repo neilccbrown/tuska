@@ -2,10 +2,10 @@
 
 # Tuska
 
-Tuska is an IDE for programming via Claude sessions that are organised by project and task.  In concrete details:
+Tuska is an experimental IDE for programming via Claude sessions that are organised by **project** and **task** (where tasks belong to a project).  In concrete details:
 
- - A project is a remote Git repository (or origin/upstream pair).
- - A task is a clone of that repository + a Claude session for that clone.
+ - A **project** is a remote Git repository (or origin/upstream pair).
+ - A **task** is a git clone of that repository + a Claude session for that clone.
 
 The intention is that tasks are quite short-lived, and you continually start new tasks for each separate change you want to make.
 
