@@ -145,12 +145,16 @@ const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
  */
 export function resolveSuperseded(runs: any[], branchRuns: any[]): any[] {
   return runs.map((r) => {
-    if (r.status !== 'completed' || r.conclusion !== 'cancelled') return r
+    if (r.status !== 'completed' || OK_CONCLUSIONS.includes(r.conclusion)) return r
     const created = Date.parse(r.created_at)
+    const ended = Date.parse(r.updated_at)
     const later = branchRuns
       .filter((o) => o.workflow_id === r.workflow_id && o.head_branch === r.head_branch && o.head_sha !== r.head_sha && Date.parse(o.created_at) > created)
-      .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))[0]
-    return later ?? r
+      .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
+    // A run that ended 'failure' after a newer run had already started was most likely killed by that run's concurrency
+    // group (a step dies when the runner is cancelled), so it is superseded too; a failure from before then is real.
+    if (r.conclusion !== 'cancelled' && !later.some((o) => Date.parse(o.created_at) <= ended)) return r
+    return later[0] ?? r
   })
 }
 
@@ -176,8 +180,8 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
   const runs: any[] = body.workflow_runs
   let branchRuns: any[] = []
-  const cancelled = runs.filter((r) => r.status === 'completed' && r.conclusion === 'cancelled' && typeof r.head_branch === 'string')
-  for (const branch of new Set(cancelled.map((r) => r.head_branch as string))) {
+  const unsuccessful = runs.filter((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion) && typeof r.head_branch === 'string')
+  for (const branch of new Set(unsuccessful.map((r) => r.head_branch as string))) {
     // If this lookup fails (e.g. a rate limit) let the error propagate so the caller retries: swallowing it would make a
     // superseded run look like a real cancellation, and CI would be reported as failed.
     const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' })

@@ -27,6 +27,12 @@ describe('superseded runs', () => {
     expect(classifyCommitRuns([old], [old, r('b', '2026-01-01T00:01:00Z', 'completed', 'success')]).state).toBe('passed')
     expect(classifyCommitRuns([old], [old, r('b', '2026-01-01T00:01:00Z', 'completed', 'failure')]).state).toBe('failed')
   })
+  it('a run that failed after a newer run had started was killed by it, so the newer run decides', () => {
+    const killed = { ...r('a', '2026-01-01T00:00:00Z', 'completed', 'failure'), updated_at: '2026-01-01T00:02:00Z' }
+    const newer = r('b', '2026-01-01T00:01:00Z', 'in_progress', null)
+    expect(classifyCommitRuns([killed], [killed, newer]).state).toBe('pending')
+    expect(classifyCommitRuns([{ ...killed, updated_at: '2026-01-01T00:00:30Z' }], [killed, newer]).state).toBe('failed') // failed before the newer run began
+  })
   it('a cancelled run with nothing newer is still a failure', () => {
     expect(classifyCommitRuns([old], [old]).state).toBe('failed')
     expect(classifyCommitRuns([old], [old, { ...r('b', '2026-01-01T00:01:00Z', 'completed', 'success'), workflow_id: 2 }]).state).toBe('failed')
