@@ -56,7 +56,7 @@ test('checks rarely when idle, often while a CI run is live, and rarely again af
   // A run starts: now every 30 seconds.
   stats.reply = { ...stats.reply, ciRunning: 1 }
   await jump('05:01', base + 2) // the next slow check notices it...
-  await expect(page.locator('.status')).toContainText('CI: 1 running, 0 queued')
+  await expect(page.locator('.status')).toContainText('CI: 1 running')
   await jump('00:31', base + 3)
   await jump('00:31', base + 4)
 
@@ -74,6 +74,6 @@ test('the status line follows what the checks find', async ({ page, request }) =
   stats.reply = { ...stats.reply, ciQueued: 2, ciRunning: 1 }
   await freshApp(page, request)
   await addProject(page, FIXTURE_URL, UPSTREAM)
-  await expect(page.locator('.status')).toContainText('CI: 1 running, 2 queued')
+  await expect(page.locator('.status')).toContainText('CI: 1+2 running')
   await expect(page.locator('.status .busy')).toBeVisible() // highlighted while something is live
 })

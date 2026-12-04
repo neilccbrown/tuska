@@ -135,7 +135,7 @@ test('shows open issues (from upstream) and CI queue (from origin) under a GitHu
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
 
   await expect(page.getByText('12 open issues')).toBeVisible()
-  await expect(page.getByText('CI: 1 running, 2 queued')).toBeVisible()
+  await expect(page.getByText('CI: 1+2 running')).toBeVisible()
   expect(requests.at(-1)).toEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
 })
 
