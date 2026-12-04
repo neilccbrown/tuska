@@ -116,6 +116,8 @@ export interface Task {
   status: TaskStatus
   /** Short label shown in the task list; from the agent, or provisionally from the first prompt. */
   title?: string
+  /** Name the user chose via Rename; permanently overrides `title`. Blank/unset means the AI title shows. */
+  customTitle?: string
   /** What the task is trying to achieve; shown at the top of the task's pane. */
   description?: string
   /** Actions the user allowed for the rest of this task (keys from approval requests). */

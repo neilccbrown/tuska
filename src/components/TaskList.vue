@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import { t } from '../i18n'
 import { parseGitHubUrl } from '../model/git'
 import { isBusy } from '../model/taskState'
 import { projectStats } from '../model/store'
+import { renameTask, taskLabel } from '../model/taskLabel'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
 
@@ -33,12 +34,30 @@ const toggleArchived = (id: string) => (archivedOpen.value = flip(archivedOpen.v
 const active = (p: Project) => p.tasks.filter((t) => !t.archived)
 const archived = (p: Project) => p.tasks.filter((t) => t.archived)
 
+// Inline rename
+const renaming = ref<{ id: string; value: string }>()
+const renameInput = ref<HTMLInputElement[] | HTMLInputElement>()
+function startRename(task: Task) {
+  renaming.value = { id: task.id, value: taskLabel(task) }
+  void nextTick(() => {
+    const el = Array.isArray(renameInput.value) ? renameInput.value[0] : renameInput.value
+    el?.focus()
+    el?.select()
+  })
+}
+function commitRename(task: Task) {
+  if (!renaming.value || renaming.value.id !== task.id) return
+  // Leaving the text as shown must not turn the AI title into a permanent manual one.
+  if (renaming.value.value !== taskLabel(task)) renameTask(task, renaming.value.value)
+  renaming.value = undefined
+}
+
 // Right-click menu
 const menu = ref<{ x: number; y: number; items: MenuItem[] }>()
 function openMenu(e: MouseEvent, task: Task) {
   const items: MenuItem[] = task.archived
-    ? [{ label: 'Unarchive', onSelect: () => emit('unarchive', task) }]
-    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, {
+    ? [{ label: 'Rename', onSelect: () => startRename(task) }, { label: 'Unarchive', onSelect: () => emit('unarchive', task) }]
+    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, { label: 'Rename', onSelect: () => startRename(task) }, {
         label: 'Archive',
         disabled: isBusy(task),
         title: isBusy(task) ? 'Wait for the task to finish first' : undefined,
@@ -64,7 +83,18 @@ function openProjectMenu(e: MouseEvent, p: Project) {
       <ProjectStatus :stats="projectStats[p.id]" :supported="!!parseGitHubUrl(p.upstreamUrl || p.gitUrl) || !!parseGitHubUrl(p.gitUrl)" />
       <ul v-show="!collapsed.has(p.id)">
         <li v-for="t in active(p)" :key="t.id" @contextmenu.prevent="openMenu($event, t)">
-          <TaskRow :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
+          <input
+            v-if="renaming?.id === t.id"
+            ref="renameInput"
+            v-model="renaming.value"
+            class="rename"
+            aria-label="Task name"
+            placeholder="Blank to use the automatic name"
+            @keydown.enter.prevent="commitRename(t)"
+            @keydown.esc.prevent="renaming = undefined"
+            @blur="commitRename(t)"
+          />
+          <TaskRow v-else :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
         </li>
         <li v-if="archived(p).length" class="archived-section">
           <button class="archived-head" :aria-expanded="archivedOpen.has(p.id)" @click="toggleArchived(p.id)">
@@ -73,7 +103,18 @@ function openProjectMenu(e: MouseEvent, p: Project) {
           </button>
           <ul v-show="archivedOpen.has(p.id)">
             <li v-for="t in archived(p)" :key="t.id" @contextmenu.prevent="openMenu($event, t)">
-              <TaskRow :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
+              <input
+            v-if="renaming?.id === t.id"
+            ref="renameInput"
+            v-model="renaming.value"
+            class="rename"
+            aria-label="Task name"
+            placeholder="Blank to use the automatic name"
+            @keydown.enter.prevent="commitRename(t)"
+            @keydown.esc.prevent="renaming = undefined"
+            @blur="commitRename(t)"
+          />
+          <TaskRow v-else :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
             </li>
           </ul>
         </li>
@@ -97,4 +138,5 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .chevron.closed { transform: rotate(-90deg); }
 .archived-head { padding: 4px 10px 4px 30px; font-size: 0.923rem; color: var(--fg-dim); }
 .archived-head:hover { background: var(--bg-hover); }
+.rename { box-sizing: border-box; width: calc(100% - 20px); margin: 2px 10px; padding: 3px 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: text; }
 </style>
