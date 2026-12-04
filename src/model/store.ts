@@ -527,6 +527,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.uploaded = isUpload || undefined
   task.finish = undefined
   task.finishError = undefined
+  task.finishCiFailed = undefined // a stale CI failure would keep the red cross over the running icon
   // Until the agent supplies a proper title/description, derive them from the first prompt.
   if (!task.description) {
     task.title = provisionalTitle(text)
