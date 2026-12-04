@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, API, freshApp, prompt } from './helpers'
+import { addProject, API, mockClone, freshApp, prompt } from './helpers'
 
 const issue = (n: number, title: string, over = {}) => ({
   id: String(n), key: `#${n}`, title, url: `https://github.com/up/stream/issues/${n}`, state: 'open',
@@ -102,6 +102,7 @@ test('the choice survives switching to another task and back', async ({ page }) 
 })
 
 test('with an upstream, tickets come from upstream by default and a dropdown switches to origin', async ({ page }) => {
+  await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
   const requests: any[] = []
   await page.route('**/api/issues', (route) => {
