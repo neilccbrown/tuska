@@ -130,6 +130,8 @@ export interface CommitCi {
   runs: number
   /** Name of a failed workflow, when state is 'failed'. */
   failedName?: string
+  /** Link to the failed run on GitHub. */
+  failedUrl?: string
 }
 
 const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
@@ -154,7 +156,7 @@ export function classifyCommitRuns(runs: any[], branchRuns: any[] = []): CommitC
   runs = resolveSuperseded(runs, branchRuns)
   if (!runs.length) return { state: 'none', runs: 0 }
   const failed = runs.find((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion))
-  if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow') }
+  if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow'), ...(typeof failed.html_url === 'string' && /^https:\/\//.test(failed.html_url) ? { failedUrl: failed.html_url } : {}) }
   if (runs.some((r) => r.status !== 'completed')) return { state: 'pending', runs: runs.length }
   return { state: 'passed', runs: runs.length }
 }

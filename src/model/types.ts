@@ -130,6 +130,10 @@ export interface Task {
   finish?: { startedAt: number; sha?: string; shaSeenAt?: number; note?: string }
   /** Why a pending "Done" was abandoned (CI failed, or work was left unpushed). */
   finishError?: string
+  /** Link to the failed CI run, when finishError is a CI failure. */
+  finishErrorUrl?: string
+  /** True when finishError is a CI failure (the task's icon then shows an error). */
+  finishCiFailed?: boolean
   /** Unset until the user picks a type for a newly created task. */
   type?: TaskTypeId
   /** True while a "fix ticket" task is still choosing its ticket from the issue browser (before the chat opens). */

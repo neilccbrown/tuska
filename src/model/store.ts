@@ -451,6 +451,8 @@ export function markDone(task: Task) {
   if (!task.uploaded || task.finish || task.archived) return
   task.finish = { startedAt: Date.now() }
   task.finishError = undefined
+  task.finishErrorUrl = undefined
+  task.finishCiFailed = undefined
   finishNextCheck.delete(task.id)
   void advanceFinish(task)
 }
@@ -459,8 +461,10 @@ export function cancelFinish(task: Task) {
   task.finish = undefined
 }
 
-function abandonFinish(task: Task, why: string) {
+function abandonFinish(task: Task, why: string, ci?: { url?: string }) {
   task.finish = undefined
+  task.finishErrorUrl = ci?.url
+  task.finishCiFailed = ci ? true : undefined
   task.uploaded = undefined // back to "Upload", so the work can be tried again
   task.finishError = why
 }
@@ -487,7 +491,7 @@ async function advanceFinish(task: Task) {
     const ci = await platform.getCommitCi({ ciUrl: project.gitUrl, sha: f.sha })
     if (task.finish !== f) return
     const decision = decideFinish(ci, Date.now() - (f.shaSeenAt ?? Date.now()), timing)
-    if (decision === 'fail') return abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`)
+    if (decision === 'fail') return abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`, { url: ci.failedUrl })
     if (decision === 'archive') {
       task.finish = undefined
       task.uploaded = undefined

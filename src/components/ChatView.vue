@@ -194,7 +194,7 @@ const diff = computed(() => {
       <span>Will archive once CI passes<template v-if="task.finish.note"> — {{ task.finish.note }}</template></span>
       <button type="button" class="link" @click="emit('cancelDone')">Cancel</button>
     </div>
-    <div v-else-if="task.finishError" class="finish failed" role="alert">{{ task.finishError }}</div>
+    <div v-else-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template></div>
 
     <div v-if="task.explain" class="explain" :class="task.explain.status" role="region" aria-label="Explanation of the changes">
       <div class="explain-head">
