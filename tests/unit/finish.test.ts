@@ -35,7 +35,16 @@ describe('superseded runs', () => {
   })
   it('a cancelled run with nothing newer is still a failure', () => {
     expect(classifyCommitRuns([old], [old]).state).toBe('failed')
+    expect(classifyCommitRuns([old], [old], new Set(['other'])).state).toBe('failed')
     expect(classifyCommitRuns([old], [old, { ...r('b', '2026-01-01T00:01:00Z', 'completed', 'success'), workflow_id: 2 }]).state).toBe('failed')
+  })
+})
+
+describe('superseded before the newer run is listed', () => {
+  const cancelled = { status: 'completed', conclusion: 'cancelled', name: 'CI', workflow_id: 1, head_branch: 'main', head_sha: 'a', created_at: '2026-01-01T00:00:00Z' }
+  const ok = { status: 'completed', conclusion: 'success', name: 'Other', workflow_id: 2, head_branch: 'main', head_sha: 'a', created_at: '2026-01-01T00:00:00Z' }
+  it('waits when the branch has moved on, even though no newer run is visible yet', () => {
+    expect(classifyCommitRuns([ok, cancelled], [ok, cancelled], new Set(['main'])).state).toBe('pending')
   })
 })
 

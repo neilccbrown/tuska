@@ -148,7 +148,7 @@ const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
  * later run of that workflow on that branch for it, so the verdict follows the commit that superseded this one.
  * `branchRuns` are recent runs on the same branch(es); a cancelled run with nothing newer is a real cancellation.
  */
-export function resolveSuperseded(runs: any[], branchRuns: any[]): any[] {
+export function resolveSuperseded(runs: any[], branchRuns: any[], movedOn: ReadonlySet<string> = new Set()): any[] {
   return runs.map((r) => {
     if (r.status !== 'completed' || OK_CONCLUSIONS.includes(r.conclusion)) return r
     const created = Date.parse(r.created_at)
@@ -159,12 +159,16 @@ export function resolveSuperseded(runs: any[], branchRuns: any[]): any[] {
     // A run that ended 'failure' after a newer run had already started was most likely killed by that run's concurrency
     // group (a step dies when the runner is cancelled), so it is superseded too; a failure from before then is real.
     if (r.conclusion !== 'cancelled' && !later.some((o) => Date.parse(o.created_at) <= ended)) return r
-    return later[0] ?? r
+    if (later[0]) return later[0]
+    // The branch has moved past this commit but its newer run is not listed yet (GitHub is slow to show it): a cancellation
+    // is most likely the newer push's doing, so keep waiting rather than report a failure.
+    if (r.conclusion === 'cancelled' && movedOn.has(r.head_branch)) return { ...r, status: 'queued', conclusion: null }
+    return r
   })
 }
 
-export function classifyCommitRuns(runs: any[], branchRuns: any[] = []): CommitCi {
-  runs = resolveSuperseded(runs, branchRuns)
+export function classifyCommitRuns(runs: any[], branchRuns: any[] = [], movedOn: ReadonlySet<string> = new Set()): CommitCi {
+  runs = resolveSuperseded(runs, branchRuns, movedOn)
   if (!runs.length) return { state: 'none', runs: 0 }
   const failed = runs.find((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion))
   if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow'), ...(typeof failed.html_url === 'string' && /^https:\/\//.test(failed.html_url) ? { failedUrl: failed.html_url } : {}) }
@@ -185,6 +189,7 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
   const runs: any[] = body.workflow_runs
   let branchRuns: any[] = []
+  const movedOn = new Set<string>()
   const unsuccessful = runs.filter((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion) && typeof r.head_branch === 'string')
   for (const branch of new Set(unsuccessful.map((r) => r.head_branch as string))) {
     // If this lookup fails (e.g. a rate limit) let the error propagate so the caller retries: swallowing it would make a
@@ -192,6 +197,9 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
     const b = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { branch, per_page: '100' })
     if (!Array.isArray(b?.workflow_runs)) throw new Error('Unexpected response from GitHub')
     branchRuns.push(...b.workflow_runs)
+    const head = await ghGet(`repos/${repo.owner}/${repo.repo}/commits/${encodeURIComponent(branch)}`, {})
+    if (typeof head?.sha !== 'string') throw new Error('Unexpected response from GitHub')
+    if (head.sha.toLowerCase() !== sha.toLowerCase() && !head.sha.toLowerCase().startsWith(sha.toLowerCase())) movedOn.add(branch)
   }
-  return classifyCommitRuns(runs, branchRuns)
+  return classifyCommitRuns(runs, branchRuns, movedOn)
 }
