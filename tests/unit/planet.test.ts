@@ -92,7 +92,7 @@ describe('creating checkouts from a shared planet', () => {
     const lines: string[] = []
     await cloneRepo(root, 't1', url, (l) => lines.push(l))
     expect(lines.some((l) => /Setting up shared history/.test(l))).toBe(true)
-    expect(lines).toContain('Creating checkout')
+    expect(lines).toContain('Cloning satellite from local planet copy')
     const again: string[] = []
     await cloneRepo(root, 't2', url, (l) => again.push(l))
     expect(again.some((l) => /Setting up shared history/.test(l))).toBe(false)

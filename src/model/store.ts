@@ -206,7 +206,7 @@ export function addTask(projectId: string) {
     id: newId('task'),
     name: `Task ${project.tasks.length + 1}`,
     status: 'running',
-    checkout: { state: 'cloning', log: [`Cloning ${project.gitUrl}`], percent: 0 },
+    checkout: { state: 'cloning', log: [`Updating from ${project.gitUrl}`], percent: 0 },
     sessionId: uuid(),
     sessionStarted: false,
     messages: [],
@@ -341,7 +341,7 @@ export function unarchive(task: Task) {
 }
 
 function recloneRemoved(task: Task, gitUrl: string) {
-  task.checkout = { state: 'cloning', log: [`Cloning ${gitUrl}`], percent: 0 }
+  task.checkout = { state: 'cloning', log: [`Updating from ${gitUrl}`], percent: 0 }
   task.status = 'running'
   platform.cloneRepo(task.id, gitUrl).then(
     (path) => beginSetup(task, path),

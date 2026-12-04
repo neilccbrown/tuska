@@ -11,7 +11,7 @@ const ci = computed(() => {
   const s = props.stats
   if (!s || s.ciQueued === undefined || s.ciRunning === undefined) return undefined
   if (!s.ciQueued && !s.ciRunning) return 'CI idle'
-  return `CI: ${s.ciRunning} running, ${s.ciQueued} queued`
+  return `CI: ${s.ciQueued ? `${s.ciRunning}+${s.ciQueued}` : s.ciRunning} running`
 })
 /** Whether CI passed on the latest commit: a tick or a cross, or nothing while any CI is running or queued, or the verdict is unknown. */
 const verdict = computed(() => {

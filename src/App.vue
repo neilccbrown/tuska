@@ -25,6 +25,17 @@ const issueSources = (p: { gitUrl: string; upstreamUrl?: string }) =>
     : [{ label: 'Origin', url: p.gitUrl }]
 
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
+/** "HH:MM" if `iso` is today, otherwise "YYYY-MM-DD HH:MM" (local time). */
+function formatUpdated(iso: string) {
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  const time = `${p(d.getHours())}:${p(d.getMinutes())}`
+  const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  const n = new Date()
+  const today = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`
+  return day === today ? time : `${day} ${time}`
+}
+
 const projectDialog = ref<'new' | string | null>(null)
 const settingsOpen = ref(false)
 /**
@@ -94,7 +105,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="settingsOpen = true">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0a1 1 0 0 1 1 1v.6a5.5 5.5 0 0 1 1.4.6l.4-.4a1 1 0 0 1 1.4 0l.8.8a1 1 0 0 1 0 1.4l-.4.4c.3.4.5.9.6 1.4h.6a1 1 0 0 1 1 1v1.2a1 1 0 0 1-1 1h-.6a5.5 5.5 0 0 1-.6 1.4l.4.4a1 1 0 0 1 0 1.4l-.8.8a1 1 0 0 1-1.4 0l-.4-.4a5.5 5.5 0 0 1-1.4.6v.6a1 1 0 0 1-1 1H6.8a1 1 0 0 1-1-1v-.6a5.5 5.5 0 0 1-1.4-.6l-.4.4a1 1 0 0 1-1.4 0l-.8-.8a1 1 0 0 1 0-1.4l.4-.4a5.5 5.5 0 0 1-.6-1.4H1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.6c.1-.5.3-1 .6-1.4l-.4-.4a1 1 0 0 1 0-1.4l.8-.8a1 1 0 0 1 1.4 0l.4.4c.4-.3.9-.5 1.4-.6V1a1 1 0 0 1 1-1zm-.6 5.2a2.4 2.4 0 1 0 1.2 0z" fill-rule="evenodd" transform="translate(.4 0)"/></svg>
         </button>
-        <span v-if="dogfoodEnabled && dogfoodStatus" class="dogfood-status" :title="`Last updated ${new Date(dogfoodStatus.updatedAt).toLocaleString()}`">Updated {{ new Date(dogfoodStatus.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) }}<template v-if="dogfoodStatus.behind"> ({{ dogfoodStatus.behind }} behind)</template></span>
+        <span v-if="dogfoodEnabled && dogfoodStatus" class="dogfood-status" :title="`Last updated ${new Date(dogfoodStatus.updatedAt).toLocaleString()}`">Updated {{ formatUpdated(dogfoodStatus.updatedAt) }}<template v-if="dogfoodStatus.behind"> ({{ dogfoodStatus.behind }} behind)</template></span>
         <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
       </div>
       </div>

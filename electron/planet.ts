@@ -266,7 +266,7 @@ export function readPlanetFile(root: string, gitUrl: string, file: string): Prom
 
 /** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
 export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}) {
-  onProgress('Creating checkout')
+  onProgress('Cloning satellite from local planet copy')
   await gitStreaming(['clone', '--shared', '--progress', '--', planetDir, dest], undefined, onProgress)
   await git(dest, ['remote', 'set-url', 'origin', gitUrl])
   try {
