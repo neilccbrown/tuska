@@ -38,7 +38,9 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
 
 export const project = (page: Page, name: string) => page.locator('.project', { hasText: name })
 /** A task's row by its internal name ("Task 1"), which stays put while its visible label changes to the agent's title. */
-export const taskRow = (page: Page, name: string) => page.locator(`.task[title="${name}"], .task[title^="${name}: "]`)
+// The tooltip helper moves `title` to `data-tip` while the pointer is over an element, so match either.
+export const taskRow = (page: Page, name: string) =>
+  page.locator(`.task[title="${name}"], .task[title^="${name}: "], .task[data-tip="${name}"], .task[data-tip^="${name}: "]`)
 export const prompt = (page: Page) => page.locator('form.input textarea')
 
 /** On the task-type picker: types into the free text box, which opens the chat, then empties the prompt again. */
