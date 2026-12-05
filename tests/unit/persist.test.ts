@@ -42,6 +42,14 @@ describe('persistence', () => {
     expect(idle.status).toBe('awaiting-input')
   })
 
+  it('keeps the Engage conversation, and repairs it if the app closed while it was answering', () => {
+    const engage = makeTask({ id: 'engage-a', status: 'running', checkout: { state: 'ready', path: '/c' }, messages: [{ kind: 'user', text: 'quiz me' }] })
+    const [t] = deserialize(serialize([project([makeTask({ id: 'a', checkout: { state: 'ready', path: '/c' }, engage })])], undefined)).projects[0].tasks
+    expect(t.engage?.messages[0]).toMatchObject({ kind: 'user', text: 'quiz me' })
+    expect(t.engage?.status).toBe('error')
+    expect(t.engage?.messages.at(-1)).toMatchObject({ kind: 'error', interrupted: true })
+  })
+
   it('upgrades tool items saved in the old { name, detail } shape', () => {
     const old = { version: 1, projects: [project([{ id: 'a', name: 'A', status: 'idle', sessionId: 's', sessionStarted: true, draft: '', messages: [{ kind: 'tool', name: 'Bash', detail: 'ls' }] }])] }
     const t = deserialize(JSON.stringify(old)).projects[0].tasks[0]

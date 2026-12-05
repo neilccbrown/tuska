@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { gitTargetChanged } from '../model/store'
@@ -33,10 +33,9 @@ function setAiValue(key: keyof AiChoice, v: string) {
   if (props.project) props.project.ai = { ...props.project.ai, [key]: v }
 }
 
-// The built-in upload/explain prompts are sent to the agent, so they stay in English and are not translated.
+// The built-in upload prompt is sent to the agent, so they stay in English and are not translated.
 const entries = computed<{ key: PromptKey; label: string; multiline: boolean; hint: string; placeholder: string }[]>(() => [
   { key: 'upload', label: t('settings.prompt.upload'), multiline: false, hint: t('settings.prompt.upload.hint'), placeholder: DEFAULT_UPLOAD_PROMPT },
-  { key: 'explain', label: t('settings.prompt.explain'), multiline: true, hint: t('settings.prompt.explain.hint'), placeholder: DEFAULT_EXPLAIN_PROMPT },
   { key: 'instructions', label: t('settings.prompt.instructions'), multiline: true, hint: t('settings.prompt.instructions.hint'), placeholder: t('settings.prompt.instructions.placeholder') },
 ])
 

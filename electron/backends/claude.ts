@@ -233,6 +233,9 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
 
 // ---- The backend ----
 
+/** What a read-only session may do: look at files and read git history. Anything else is refused outright (dontAsk). */
+const READ_ONLY_TOOLS = ['Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git status:*)', 'Bash(git blame:*)', 'Read', 'Grep', 'Glob']
+
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
 export class ClaudeBackend implements AgentBackend {
   readonly id = 'claude'
@@ -246,7 +249,7 @@ export class ClaudeBackend implements AgentBackend {
       '-p',
       '--output-format', 'stream-json',
       '--verbose',
-      '--permission-mode', permissionMode(),
+      ...(req.readOnly ? ['--tools', 'Bash,Read,Grep,Glob', '--allowedTools', ...READ_ONLY_TOOLS, '--permission-mode', 'dontAsk'] : ['--permission-mode', permissionMode()]),
       ...projectConfigArgs(),
       ...sandboxArgs(),
       ...(req.model ? ['--model', req.model] : []),
@@ -256,7 +259,7 @@ export class ClaudeBackend implements AgentBackend {
       req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,
     ]
     // Without a broker, anything needing approval is simply denied (the headless default).
-    const approval = ctx.broker?.ready ? ctx.broker.beginRun(ctx.taskId, req.allowRules) : undefined
+    const approval = !req.readOnly && ctx.broker?.ready ? ctx.broker.beginRun(ctx.taskId, req.allowRules) : undefined
     if (approval) args.push(...approval.args)
     const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, ctx.portGuardPath) })
 

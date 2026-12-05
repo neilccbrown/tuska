@@ -207,6 +207,13 @@ describe('AgentRunner with approvals (fake claude)', () => {
     })
     expect(toolResult(evs, 'tool_3')).toMatchObject({ ok: false, output: 'This command requires approval' })
   })
+  it('passes a read-only request through only when it is exactly true', async () => {
+    const cwd = await cloneRepo(root, 'ro1', `file://${origin}`)
+    const base = { taskId: 'a', cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', prompt: 'x' }
+    expect(validateSend(root, { ...base, readOnly: true }).req.readOnly).toBe(true)
+    expect(validateSend(root, { ...base, readOnly: 'yes' }).req.readOnly).toBeUndefined()
+    expect(validateSend(root, base).req.readOnly).toBeUndefined()
+  })
   it('validates allow rules from the renderer', async () => {
     const cwd = await cloneRepo(root, 'rules1', `file://${origin}`)
     const base = { taskId: 'a', cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', prompt: 'x' }

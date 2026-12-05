@@ -12,7 +12,6 @@ import { DevServerRunner, validateDevStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
-import { explainChanges, validateExplain } from './explain'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFolder, openTerminal } from './tools'
 
@@ -163,7 +162,6 @@ handle('agent:interrupt', (_e, taskId: string) => {
   if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
   return runner.interrupt(String(taskId))
 })
-handle('agent:explain', async (_e, req: unknown) => ({ text: await explainChanges(validateExplain(checkoutsRoot(), req)) }))
 
 handle('checkout:open-folder', (_e, cwd: string) => openFolder(validateCheckout(checkoutsRoot(), cwd)))
 handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerminal(validateCheckout(checkoutsRoot(), cwd), typeof command === 'string' ? command : undefined))

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import CogIcon from './components/CogIcon.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
+import EngagePane from './components/EngagePane.vue'
 import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
@@ -21,7 +22,7 @@ import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, uploadTask, explainTask, dismissExplain, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
+  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, uploadTask, sendEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -40,6 +41,14 @@ function formatUpdated(iso: string) {
   const n = new Date()
   const today = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`
   return day === today ? time : `${day} ${time}`
+}
+
+/** Tasks whose Engage pane (a second chat, to the right of the task's) is open; coming back to a task finds it as it was left. */
+const engageOpen = reactive(new Set<string>())
+const engageShown = computed(() => !!selected.value && engageOpen.has(selected.value.task.id))
+function toggleEngage(taskId: string) {
+  if (engageOpen.has(taskId)) engageOpen.delete(taskId)
+  else engageOpen.add(taskId)
 }
 
 const projectDialog = ref<'new' | string | null>(null)
@@ -160,6 +169,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       </div>
     </template>
     <template #right>
+      <SplitPane fixed="right" :initial="420" :min="300" :open="engageShown">
+      <template #left>
       <FileBrowser
         v-if="filesProject"
         :key="`${filesProject.id}/${filesTarget?.taskId ?? ''}`"
@@ -185,6 +196,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           v-else
           :project="selected.project"
           :task="selected.task"
+          :engaged="engageShown"
           v-model:draft="selected.task.draft"
           @pick="chooseType(selected.task, $event)"
           @free-text="startFreeText(selected.task, $event)"
@@ -194,8 +206,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @interrupt="interruptTask(selected.task)"
           @upload="uploadTask(selected.project, selected.task)"
           @archive="requestArchive(selected.task)"
-          @explain="explainTask(selected.project, selected.task)"
-          @dismiss-explain="dismissExplain(selected.task)"
+          @engage="toggleEngage(selected.task.id)"
           @done="markDone(selected.task)"
           @cancel-done="cancelFinish(selected.task)"
           @resend="resendLastPrompt(selected.task)"
@@ -206,6 +217,19 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         />
       </template>
       <div v-else class="detail"><p class="empty">Select a task</p></div>
+      </template>
+      <template #right>
+        <EngagePane
+          v-if="selected"
+          :key="selected.task.id"
+          :task="selected.task"
+          :session="selected.task.engage"
+          @send="sendEngage(selected.project, selected.task, $event)"
+          @interrupt="selected.task.engage && interruptTask(selected.task.engage)"
+          @close="engageOpen.delete(selected.task.id)"
+        />
+      </template>
+      </SplitPane>
     </template>
   </SplitPane>
   <ArchiveDialog

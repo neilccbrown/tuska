@@ -338,7 +338,7 @@ test('the Interface tab switches the language live, falls back to English for un
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
 })
 
-test('French also translates the usage meter, New project and the Explain/Upload/Send buttons', async ({ page }) => {
+test('French also translates the usage meter, New project and the Engage/Upload/Send buttons', async ({ page }) => {
   await addProject(page)
   await newTask(page)
   await ask(page, 'dirty') // gives the usage meter a reading and enables Upload
@@ -350,7 +350,7 @@ test('French also translates the usage meter, New project and the Explain/Upload
   await expect(page.locator('.usage .five .bars')).toHaveAttribute('title', /réinitialisation dans 2h/)
   await expect(page.locator('.usage .five .bars')).not.toHaveAttribute('title', /resets in/)
   await expect(page.getByRole('button', { name: '+ Ajouter un projet' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Expliquer' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approfondir' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Téléverser' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Envoyer' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0)
@@ -370,7 +370,7 @@ test('German is offered in the language picker and translates the main screen', 
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
   await expect(page.locator('.usage .five .bars')).toHaveAttribute('title', /Zurücksetzung in 2h/)
   await expect(page.getByRole('button', { name: '+ Projekt hinzufügen' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Erklären' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Vertiefen' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hochladen' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible()
 })

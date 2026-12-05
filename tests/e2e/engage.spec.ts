@@ -1,0 +1,135 @@
+import { expect, test } from '@playwright/test'
+import { addProject, ask, chooseFreeText, clickNewTask, freshApp, newTask, taskRow } from './helpers'
+
+type P = import('@playwright/test').Page
+const engageButton = (page: P) => page.getByRole('button', { name: 'Engage', exact: true })
+const pane = (page: P) => page.getByRole('region', { name: 'Engage' })
+const engageBox = (page: P) => pane(page).getByRole('textbox', { name: 'Message to Engage' })
+const engageSend = (page: P) => pane(page).getByRole('button', { name: 'Enter', exact: true })
+
+test.beforeEach(async ({ page, request }) => {
+  await freshApp(page, request)
+  await addProject(page)
+  await newTask(page)
+})
+
+test('Engage sits above Contribute and Enter, and opens nothing until clicked', async ({ page }) => {
+  await ask(page, 'dirty')
+  await expect(pane(page)).toHaveCount(0)
+  const e = await engageButton(page).boundingBox()
+  const u = await page.getByRole('button', { name: 'Contribute' }).boundingBox()
+  const s = await page.getByRole('button', { name: 'Enter', exact: true }).boundingBox()
+  expect(e!.y).toBeLessThan(u!.y)
+  expect(u!.y).toBeLessThan(s!.y)
+  await expect(page.getByRole('button', { name: 'Explain' })).toHaveCount(0)
+})
+
+test('it opens a second pane to the right, with starters, and toggles shut again', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await expect(pane(page)).toBeVisible()
+  await expect(engageButton(page)).toHaveAttribute('aria-pressed', 'true')
+  const main = (await page.locator('.chat').first().boundingBox())!
+  const side = (await pane(page).boundingBox())!
+  expect(side.x).toBeGreaterThanOrEqual(main.x + main.width - 4)
+  for (const name of ['Review the change with me', 'Quiz me on these changes', 'Justify it to a mentor', 'Weigh the alternatives', 'Predict, then check', 'Quiz me on the project']) {
+    await expect(pane(page).getByRole('button', { name })).toBeVisible()
+  }
+  await engageButton(page).click()
+  await expect(pane(page)).toHaveCount(0)
+  await engageButton(page).click() // and back
+  await pane(page).getByRole('button', { name: 'Close Engage' }).click()
+  await expect(pane(page)).toHaveCount(0)
+})
+
+test('the splitter between the two panes can be dragged and moved with the keyboard', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  const dividers = page.getByRole('separator')
+  await expect(dividers).toHaveCount(2)
+  const divider = dividers.nth(1)
+  const before = (await pane(page).boundingBox())!.width
+  const box = (await divider.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(box.x - 120, box.y + 200, { steps: 5 })
+  await page.mouse.up()
+  const wider = (await pane(page).boundingBox())!.width
+  expect(wider).toBeGreaterThan(before + 80)
+  await divider.focus()
+  await page.keyboard.press('ArrowRight') // moves the divider right: the right pane narrows
+  expect((await pane(page).boundingBox())!.width).toBeLessThan(wider)
+  // It cannot be dragged so far that the task's own pane disappears.
+  const b2 = (await divider.boundingBox())!
+  await page.mouse.move(b2.x + 2, b2.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(5, b2.y + 200, { steps: 5 })
+  await page.mouse.up()
+  expect((await page.locator('.chat').first().boundingBox())!.width).toBeGreaterThanOrEqual(290)
+})
+
+test('a starter begins a separate read-only conversation, which the task never sees', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await pane(page).getByRole('button', { name: 'Quiz me on these changes' }).click()
+  await expect(pane(page)).toContainText('Quiz me on the current change')
+  await expect(pane(page)).toContainText('Read-only: tools=Bash,Read,Grep,Glob mode=dontAsk approval=no')
+  await expect(pane(page).getByRole('button', { name: 'Quiz me on these changes' })).toHaveCount(0) // the starters give way to the conversation
+  await expect(page.locator('.chat .transcript')).not.toContainText('Quiz me on the current change')
+  await expect(page.getByRole('button', { name: 'Enter', exact: true }).first()).toBeDisabled() // the task's own prompt is untouched
+})
+
+test('follow-up messages continue the same session; Enter sends and Shift+Enter does not', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await pane(page).getByRole('button', { name: 'Justify it to a mentor' }).click()
+  await expect(pane(page)).toContainText('Session was new')
+  await engageBox(page).fill('my answer')
+  await engageBox(page).press('Shift+Enter')
+  await expect(engageBox(page)).toHaveValue('my answer\n')
+  await engageBox(page).fill('my answer')
+  await engageBox(page).press('Enter')
+  await expect(pane(page)).toContainText('You said: my answer')
+  await expect(pane(page)).toContainText('Session was resumed')
+  await expect(engageBox(page)).toHaveValue('')
+})
+
+test('an empty message cannot be sent', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await expect(engageSend(page)).toBeDisabled()
+  await engageBox(page).fill('   ')
+  await expect(engageSend(page)).toBeDisabled()
+})
+
+test('a running answer can be interrupted', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await engageBox(page).fill('glacial please')
+  await engageBox(page).press('Enter')
+  await expect(pane(page).getByText('Thinking…')).toBeVisible()
+  await pane(page).getByRole('button', { name: 'Interrupt' }).click()
+  await expect(engageSend(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Interrupt' })).toHaveCount(0) // the task itself was never running
+})
+
+test('each task has its own pane and conversation', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await engageBox(page).fill('first task question')
+  await engageBox(page).press('Enter')
+  await expect(pane(page)).toContainText('You said: first task question')
+
+  await clickNewTask(page)
+  await chooseFreeText(page)
+  await expect(pane(page)).toHaveCount(0) // the new task has not opened one
+  await taskRow(page, 'Task 1').click()
+  await expect(pane(page)).toContainText('You said: first task question') // back to the first task: its pane was left open
+  await taskRow(page, 'Task 2').click()
+  await expect(pane(page)).toHaveCount(0)
+})
+
+test('it is disabled while the task is still choosing its type', async ({ page }) => {
+  await clickNewTask(page)
+  await expect(engageButton(page)).toBeDisabled()
+})

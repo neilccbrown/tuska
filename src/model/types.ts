@@ -162,8 +162,8 @@ export interface Task {
   messages: ChatMessage[]
   /** Archived tasks are tucked into their project's "Archived" section; their working copy is normally deleted. */
   archived?: boolean
-  /** The latest result of the Explain button (a separate agent session). Not persisted. */
-  explain?: { status: 'running' | 'done' | 'error'; text?: string; error?: string }
+  /** The Engage pane's own conversation (a separate, read-only agent session in the same checkout). Shaped like a task so its events can be handled the same way. */
+  engage?: Task
   /** Unsent text in the prompt box. */
   draft: string
   /** When the current run started (ms since epoch); set when a prompt is sent. */
@@ -197,7 +197,7 @@ export interface Project {
   /** When a task is Done and archived: CI passed on the pushed commit (the default), the work is in the target branch, or a pull request exists for it. */
   doneWhen?: DoneWhen
   /** Prompt texts that override the central ones in Settings, for this project only. */
-  prompts?: { upload?: string; explain?: string; instructions?: string }
+  prompts?: { upload?: string; instructions?: string }
   /** The coding agent new tasks in this project use. Claude Code when absent. */
   harness?: HarnessId
   /** Model and effort that override the central defaults in Settings, for this project's tasks. '' means Claude's own default. */

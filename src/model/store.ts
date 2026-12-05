@@ -5,9 +5,10 @@ import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
-import { aiFor, autoFetchMinutesFor, explainPromptFor, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
+import { aiFor, autoFetchMinutesFor, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
+import { ENGAGE_INSTRUCTIONS } from './engage'
 import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
@@ -38,8 +39,10 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.ra
 
 function findTask(taskId: string): Task | undefined {
   for (const p of projects.value) {
-    const t = p.tasks.find((t) => t.id === taskId)
-    if (t) return t
+    for (const t of p.tasks) {
+      if (t.id === taskId) return t
+      if (t.engage?.id === taskId) return t.engage // the Engage pane's own session
+    }
   }
 }
 
@@ -492,23 +495,44 @@ export function uploadTask(project: Project, task: Task) {
 }
 
 /**
- * The Explain button: a separate, read-only agent session summarises what a pull request filed right now would
- * contain. It does not touch the task's own conversation, so it can run at any time the checkout is ready.
+ * The Engage pane: a separate, read-only agent session in the task's checkout, for learning from the change (review,
+ * quizzes, justifying decisions) rather than for doing work. It has its own conversation, shaped like a task so the
+ * same events and transcript apply, and it never touches the task's own conversation.
  */
-export async function explainTask(project: Project, task: Task) {
-  if (task.checkout?.state !== 'ready' || task.explain?.status === 'running') return
-  const run = { status: 'running' as const }
-  task.explain = run
-  try {
-    const { text } = await platform.explainChanges({ cwd: task.checkout.path, prompt: explainPromptFor(project) })
-    if (toRaw(task.explain) === run) task.explain = { status: 'done', text }
-  } catch (e) {
-    if (toRaw(task.explain) === run) task.explain = { status: 'error', error: e instanceof Error ? e.message : String(e) }
+export function engageTask(task: Task): Task {
+  // Read back through `task` (a reactive proxy): the plain object assigned here would not be tracked.
+  task.engage ??= {
+    id: `engage-${task.id}`,
+    name: 'Engage',
+    status: 'idle',
+    checkout: task.checkout,
+    sessionId: uuid(),
+    sessionStarted: false,
+    messages: [],
+    draft: '',
   }
+  return task.engage
 }
 
-export function dismissExplain(task: Task) {
-  if (task.explain?.status !== 'running') task.explain = undefined
+export function sendEngage(project: Project, task: Task, text?: string) {
+  const e = engageTask(task)
+  const prompt = (text ?? e.draft).trim()
+  if (!prompt || isBusy(e) || task.checkout?.state !== 'ready') return
+  if (text === undefined) e.draft = ''
+  e.checkout = task.checkout // the checkout may have been re-made since
+  e.messages.push({ kind: 'user', text: prompt })
+  e.status = 'running'
+  e.reportedState = undefined
+  e.runStartedAt = Date.now()
+  const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
+  e.runModel = ai.model
+  e.runEffort = ai.effort
+  sending.add(e.id)
+  beginRun(e.id)
+  platform
+    .sendPrompt({ taskId: e.id, cwd: task.checkout.path, sessionId: e.sessionId, resume: e.sessionStarted, prompt, readOnly: true, extraInstructions: ENGAGE_INSTRUCTIONS, model: ai.model || undefined, effort: ai.effort || undefined })
+    .catch((err) => fail(e, String(err?.message ?? err)))
+    .finally(() => sending.delete(e.id))
 }
 
 // ---- Done: archive once CI has passed for the pushed commit ----
@@ -777,7 +801,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     task.devServer = { status: ev.status, code: ev.code, log: Array.isArray(ev.log) ? ev.log : [] }
     return
   }
-  if (type === 'remote_updated') return noteRemoteUpdated(task)
+  if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task)
   if (ev.type === 'session') noteInit(ev)
   applyAgentEvent(task, ev)
   if (type === 'result') {
@@ -786,7 +810,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
   }
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
-  if (type === 'process_exit' || type === 'result') { void refreshRepoState(task); void advanceFinish(task) }
+  if ((type === 'process_exit' || type === 'result') && !task.id.startsWith('engage-')) { void refreshRepoState(task); void advanceFinish(task) }
 }
 
 // Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer
@@ -852,8 +876,7 @@ export function syncAgents(running: string[], runningDevServers: string[] = []) 
   reportedDevServers = runningDevServers
   applyDevServers(runningDevServers)
   for (const p of projects.value) {
-    for (const task of p.tasks) {
-
+    for (const task of p.tasks.flatMap((t) => (t.engage ? [t, t.engage] : [t]))) {
       // Only a prompt in flight counts: a task that is still cloning or setting up is 'running' too, but has no agent yet.
       if (task.status !== 'running' || task.checkout?.state !== 'ready' || running.includes(task.id)) continue
       if (sending.has(task.id)) continue

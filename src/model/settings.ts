@@ -52,24 +52,11 @@ export function autoFetchMinutesFor(project?: { autoFetchMinutes?: number }): nu
 
 // ---- Prompts ----
 
-export type PromptKey = 'upload' | 'explain' | 'instructions'
+export type PromptKey = 'upload' | 'instructions'
 export type PromptTexts = Record<PromptKey, string>
 
 export const DEFAULT_UPLOAD_PROMPT = 'Commit and push to main'
-/**
- * The built-in instructions for the Explain button. The saved setting is blank by default, meaning "use this", so
- * improving this text reaches everyone who has not written their own.
- */
-export const DEFAULT_EXPLAIN_PROMPT = `Explain, for a busy reviewer, what a pull request filed right now would contain: the commits on this branch that are not on the base branch, plus any uncommitted or untracked changes. Read the real diff first.
-
-Be brief: the whole answer should fit in about 8 lines. Write plain Markdown in exactly this shape.
-
-- First, 2-3 sentences on the change at a high level: what it does and why, in terms of behaviour and design (for example "Adds a configurable Explain button that summarises the pending change, wired through the settings dialog"). Do not describe individual functions, commands or implementation steps.
-- Then one line of numbers, like "6 files, +120 -35", saying so if some of it is not yet committed.
-- Then a short bullet list of the directories that were modified (for example \`src/components\`, \`electron\`, \`tests/e2e\`), each with at most a few words on what changed there.
-
-Mention a risk or oddity (missing tests, unrelated changes mixed in, leftover debugging) only if there is one, in a single line. Use inline code formatting for names of directories, files and identifiers. Do not invent anything you did not see in the diff.`
-export const DEFAULT_PROMPTS: PromptTexts = { upload: DEFAULT_UPLOAD_PROMPT, explain: '', instructions: '' }
+export const DEFAULT_PROMPTS: PromptTexts = { upload: DEFAULT_UPLOAD_PROMPT, instructions: '' }
 const PROMPTS_KEY = 'tuska.prompts'
 
 function loadPrompts(): PromptTexts {
@@ -77,7 +64,6 @@ function loadPrompts(): PromptTexts {
     const saved = JSON.parse(localStorage.getItem(PROMPTS_KEY) ?? '{}') ?? {}
     return {
       upload: typeof saved.upload === 'string' ? saved.upload : DEFAULT_PROMPTS.upload,
-      explain: typeof saved.explain === 'string' ? saved.explain : DEFAULT_PROMPTS.explain,
       instructions: typeof saved.instructions === 'string' ? saved.instructions : DEFAULT_PROMPTS.instructions,
     }
   } catch { return { ...DEFAULT_PROMPTS } }
@@ -95,11 +81,6 @@ type Overrides = { prompts?: Partial<PromptTexts> }
 /** The text the Upload button sends for a project: its own override if set, else the central one. */
 export function uploadPromptFor(project?: Overrides): string {
   return (project?.prompts?.upload ?? prompts.value.upload).trim() || DEFAULT_UPLOAD_PROMPT
-}
-
-/** The instructions the Explain button gives its separate agent session: the project's own override if set, else the central one, else the built-in default. */
-export function explainPromptFor(project?: Overrides): string {
-  return (project?.prompts?.explain ?? prompts.value.explain).trim() || DEFAULT_EXPLAIN_PROMPT
 }
 
 /** The user's extra instructions for a project's agent runs: its own override if set (even blank), else the central ones. */

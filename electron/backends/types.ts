@@ -17,6 +17,8 @@ export interface SendRequest {
   extraInstructions?: string
   /** A model name or alias the harness understands; its own default when absent. */
   model?: string
+  /** Claude only: a session that may look at the checkout (read files, read-only git) but change nothing and never asks for approval. */
+  readOnly?: boolean
   /** An effort level; the harness's own default when absent. */
   effort?: string
 }

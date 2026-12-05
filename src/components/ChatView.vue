@@ -19,8 +19,8 @@ import TaskTypePicker from './TaskTypePicker.vue'
 import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
-const props = defineProps<{ project: Project; task: Task }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; archive: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -69,7 +69,7 @@ const nothingToContribute = computed(() => {
   return !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!r && !hasUnsavedWork(props.task) && !r.added && !r.removed
 })
 const progressPending = computed(() => props.task.messages.some((m) => m.kind === 'note' && m.pending))
-const canExplain = () => !!props.task.type && props.task.checkout?.state === 'ready' && props.task.explain?.status !== 'running'
+const canEngage = () => !!props.task.type && props.task.checkout?.state === 'ready'
 const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
 
 // On a task with no type yet the first keystroke turns it into a free text task.
@@ -270,16 +270,6 @@ const diff = computed(() => {
     </div>
     <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template></div>
 
-    <div v-if="task.explain" class="explain" :class="task.explain.status" role="region" aria-label="Explanation of the changes">
-      <div class="explain-head">
-        <strong>Changes</strong>
-        <button v-if="task.explain.status !== 'running'" type="button" class="link" @click="emit('dismissExplain')">Dismiss</button>
-      </div>
-      <p v-if="task.explain.status === 'running'" class="hint">Reading the changes…</p>
-      <p v-else-if="task.explain.status === 'error'" class="msg error">{{ task.explain.error }}</p>
-      <Markdown v-else class="explain-text" :source="task.explain.text ?? ''" />
-    </div>
-
     <form class="input" @submit.prevent="submit">
       <ul v-if="completions.length" class="completions" role="listbox" data-testid="slash-completions">
         <li v-for="(c, i) in completions" :key="c.name" role="option" :aria-selected="i === picked" :class="{ picked: i === picked }" @mousedown.prevent="complete(c.name)">
@@ -289,7 +279,7 @@ const diff = computed(() => {
       <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
         :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
-        <button type="button" class="secondary" :disabled="!canExplain()" :title="t('chat.explain.title')" @click="emit('explain')">{{ t('chat.explain') }}</button>
+        <button type="button" class="secondary" :disabled="!canEngage()" :aria-pressed="engaged" :title="t('chat.engage.title')" @click="emit('engage')">{{ t('chat.engage') }}</button>
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting', { until: untilText(task.finish.mode) }) : t('chat.done.title', { until: untilText(doneWhenFor(project)) })" @click="emit('done')">{{ t('chat.done') }}</button>
         <button v-else-if="nothingToContribute" type="button" :title="t('chat.archive.title')" @click="emit('archive')">{{ t('chat.archive') }}</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? t('chat.upload.title') : t('chat.upload.nothing')" @click="emit('upload')">{{ t('chat.upload') }}</button>
@@ -356,10 +346,6 @@ code { font-size: 0.846rem; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
 .finish .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
-.explain { padding: 8px 16px; border-top: 1px solid var(--border); max-height: 40%; overflow: auto; display: flex; flex-direction: column; gap: 4px; background: var(--bg-hover); }
-.explain-head { display: flex; justify-content: space-between; align-items: baseline; }
-.explain .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
-.explain-text { overflow-wrap: anywhere; }
 button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }

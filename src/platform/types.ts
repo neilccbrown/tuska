@@ -21,6 +21,8 @@ export interface SendPromptRequest {
   model?: string
   /** Effort level for `--effort`; omitted for Claude's default. */
   effort?: string
+  /** A session that can only look (read files, read-only git), never change anything or ask for approval. Claude Code only. */
+  readOnly?: boolean
 }
 
 /** The outcome of preparing a new checkout: dependencies installed, and a dev-server port for web apps. */
@@ -237,8 +239,6 @@ export interface Platform {
   askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
   /** Stops the task's running agent (its session is kept). Resolves false if nothing was running. */
   interruptAgent(taskId: string): Promise<boolean>
-  /** Runs a separate read-only Claude session in the checkout to explain what a pull request filed now would contain. Slow and costs a model run. */
-  explainChanges(req: { cwd: string; prompt: string }): Promise<{ text: string }>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   /** Updates the project's shared repository (its planet) from the remote, then lists the paths of the files committed there. Rejects if it can't be set up. */

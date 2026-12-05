@@ -21,11 +21,11 @@
  *   "which settings" - also reports which settings sources it was told to read (the app limits it to the user's own)
  *   "which sandbox" - also reports whether it was started with sandbox settings (--settings) and what they enable
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
+ *   "--tools" given (the Engage pane's read-only session) - also reports the tools, permission mode and whether an approval tool was wired up
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
  *                  and whether a tool was running; "progress-fail" in the log makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
- *   "--output-format text" with a <changes_overview> (the Explain button) - prints the tools it was given and the whole prompt; "explainer-fail" in the prompt makes it fail
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given on the first reply of a session only.
  */
@@ -89,11 +89,6 @@ process.stdin.on('end', async () => {
     }
     fs.appendFileSync(process.env.FAKE_CLAUDE_SUMMARY_LOG ?? path.join(os.tmpdir(), 'fake-claude-summaries.log'), prompt.length + '\n')
     if (/summarizer-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
-    if (/<changes_overview>/.test(prompt)) {
-      if (/explainer-fail/.test(prompt)) { process.stderr.write('explainer boom'); process.exit(1) }
-      process.stdout.write(`Explained with tools=${flag('--tools')} mode=${flag('--permission-mode')}\n${prompt}\n`)
-      return
-    }
     const cmd = /<command>\n([^\n]*)/.exec(prompt)?.[1] ?? ''
     process.stdout.write(`Checking what ${cmd.split(' ')[0]} reports\n`)
     return
@@ -171,11 +166,12 @@ process.stdin.on('end', async () => {
   const instrReport = /which instructions/i.test(prompt)
     ? `\n\nInstructions: ${/Additional instructions from the user:\n([^\n]*)/.exec(flag('--append-system-prompt') ?? '')?.[1] ?? 'none'}`
     : ''
+  const readOnlyReport = flag('--tools') ? `\n\nRead-only: tools=${flag('--tools')} mode=${flag('--permission-mode')} approval=${flag('--permission-prompt-tool') ? 'yes' : 'no'}` : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${settingsReport}${sandboxReport}${instrReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)
