@@ -193,6 +193,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @progress="askProgress(selected.task)"
           @interrupt="interruptTask(selected.task)"
           @upload="uploadTask(selected.project, selected.task)"
+          @archive="requestArchive(selected.task)"
           @explain="explainTask(selected.project, selected.task)"
           @dismiss-explain="dismissExplain(selected.task)"
           @done="markDone(selected.task)"

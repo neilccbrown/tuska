@@ -102,6 +102,8 @@ export const de: Messages = {
   'chat.upload': 'Hochladen',
   'chat.upload.title': 'Den Hochladen-Prompt senden (in den Einstellungen konfigurierbar)',
   'chat.upload.nothing': 'Nichts hochzuladen: Alles ist committet und gepusht',
+  'chat.archive': 'Archivieren',
+  'chat.archive.title': 'Diese Aufgabe archivieren: nichts beizutragen',
   'chat.done': 'Fertig',
   'chat.done.title': 'Diese Aufgabe archivieren, sobald {until}',
   'chat.done.waiting': 'Wartet auf die Archivierung, sobald {until}',

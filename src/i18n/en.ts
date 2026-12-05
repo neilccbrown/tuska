@@ -103,6 +103,8 @@ export const en = {
   'chat.upload': 'Contribute',
   'chat.upload.title': 'Send the upload prompt (configurable in Settings)',
   'chat.upload.nothing': 'Nothing to upload: everything is committed and pushed',
+  'chat.archive': 'Archive',
+  'chat.archive.title': 'Archive this task: there is nothing to contribute',
   'chat.done': 'Done',
   'chat.done.title': 'Archive this task once {until}',
   'chat.done.waiting': 'Waiting to archive once {until}',

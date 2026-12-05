@@ -40,6 +40,8 @@ export const fr: Messages = {
   'chat.upload': 'Téléverser',
   'chat.upload.title': 'Envoyer le prompt de téléversement (configurable dans les paramètres)',
   'chat.upload.nothing': 'Rien à téléverser : tout est déjà validé et poussé',
+  'chat.archive': 'Archiver',
+  'chat.archive.title': 'Archiver cette tâche : rien à contribuer',
   'chat.done': 'Terminé',
   'chat.done.title': 'Archiver cette tâche dès que {until}',
   'chat.done.waiting': 'En attente d’archivage dès que {until}',
