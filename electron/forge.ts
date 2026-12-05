@@ -1,0 +1,104 @@
+/**
+ * Project status (open issues, CI) across Git hosts. Each host (GitHub, GitLab) implements `Forge`; the functions
+ * exported here find the host a URL belongs to (see detect.ts) and hand the work to it, so callers (the IPC handlers,
+ * the dev backend) never need to know which hosts exist. To add a host, implement `Forge` and list it in `forges`.
+ */
+import { detectForge, type ForgeId } from './detect'
+import * as github from './github'
+import * as gitlab from './gitlab'
+import type { CommitCi, DefaultBranchCi, RepoStats } from './github'
+import { parseGitLabRepo } from './gitlab'
+
+export interface Forge {
+  id: ForgeId
+  name: string
+  /** The page listing a project's CI runs. */
+  ciLink(url: string, repoName: string): string | undefined
+  getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats>
+  getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi>
+  getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>>
+  getDefaultBranchCi(ciUrl: string | undefined, shas: unknown): Promise<DefaultBranchCi | undefined>
+}
+
+export const forges: Record<ForgeId, Forge> = {
+  github: {
+    id: 'github',
+    name: 'GitHub',
+    ciLink: (_url, repo) => `https://github.com/${repo}/actions`,
+    ...github,
+  },
+  gitlab: {
+    id: 'gitlab',
+    name: 'GitLab',
+    ciLink: (url) => {
+      const r = parseGitLabRepo(url)
+      return r && `${r.base}/${r.path}/-/pipelines`
+    },
+    ...gitlab,
+  },
+}
+
+/** The host a repository URL belongs to, or undefined (a local path, or a host that is neither GitHub nor GitLab). */
+export async function forgeFor(url: string | undefined): Promise<Forge | undefined> {
+  const id = await detectForge(url)
+  return id && forges[id]
+}
+
+const SHA = /^[0-9a-f]{7,64}$/i
+const checkSha = (sha: unknown) => { if (typeof sha !== 'string' || !SHA.test(sha)) throw new Error('Invalid commit') }
+const checkShas = (shas: unknown) => { if (!Array.isArray(shas) || shas.length > 200 || shas.some((s) => typeof s !== 'string' || !SHA.test(s))) throw new Error('Invalid commit') }
+
+/** Merges the figures two hosts gave for one project (issues may live upstream on one host while CI runs on a fork elsewhere). */
+function mergeStats(parts: RepoStats[]): RepoStats {
+  const out: RepoStats = { errors: {} }
+  for (const p of parts) {
+    for (const k of ['issues', 'ciQueued', 'ciRunning', 'issuesRepo', 'ciRepo', 'ciLatest', 'ciLink'] as const) if (p[k] !== undefined) (out as any)[k] = p[k]
+    Object.assign(out.errors, p.errors)
+    if (p.ciStale) out.ciStale = [...(out.ciStale ?? []), ...p.ciStale]
+  }
+  const known = parts.filter((p) => p.authenticated !== undefined)
+  if (known.length) {
+    out.authenticated = known.every((p) => p.authenticated)
+    out.anonymousReason = known.find((p) => !p.authenticated)?.anonymousReason
+  }
+  out.forge = [...new Set(parts.map((p) => p.forge).filter(Boolean))].join(' + ') || undefined
+  return out
+}
+
+/**
+ * Counts open issues in `issuesUrl`'s project and queued/running CI runs in `ciUrl`'s project. They are separate because
+ * for a fork, issues usually live upstream while CI runs on the fork. `unsupported` is set when neither is on a known host.
+ */
+export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats & { unsupported?: boolean }> {
+  const [issuesForge, ciForge] = await Promise.all([forgeFor(issuesUrl), forgeFor(ciUrl)])
+  if (!issuesForge && !ciForge) return { errors: {}, unsupported: true }
+  const parts: Promise<RepoStats>[] = []
+  const tag = (f: Forge, p: Promise<RepoStats>, ci: boolean, url: string | undefined) =>
+    p.then((s) => ({ ...s, forge: f.name, ...(ci && s.ciRepo && url ? { ciLink: f.ciLink(url, s.ciRepo) } : {}) }))
+  if (issuesForge && issuesForge === ciForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, ciUrl, latestSha), true, ciUrl))
+  else {
+    if (issuesForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, undefined), false, undefined))
+    if (ciForge) parts.push(tag(ciForge, ciForge.getRepoStats(undefined, ciUrl, latestSha), true, ciUrl))
+  }
+  return mergeStats(await Promise.all(parts))
+}
+
+/** CI's verdict on one commit in `ciUrl`'s project. Where there is no known host there is no CI we can see ('none'). */
+export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi> {
+  checkSha(sha)
+  const f = await forgeFor(ciUrl)
+  return f ? f.getCommitCi(ciUrl, sha) : { state: 'none', runs: 0 }
+}
+
+export async function getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>> {
+  checkShas(shas)
+  const f = await forgeFor(ciUrl)
+  if (f) return f.getCommitsCi(ciUrl, shas)
+  return Object.fromEntries([...new Set(shas as string[])].map((s) => [s, { state: 'none', runs: 0 } as CommitCi]))
+}
+
+export async function getDefaultBranchCi(ciUrl: string | undefined, shas: unknown): Promise<DefaultBranchCi | undefined> {
+  checkShas(shas)
+  const f = await forgeFor(ciUrl)
+  return f?.getDefaultBranchCi(ciUrl, shas)
+}

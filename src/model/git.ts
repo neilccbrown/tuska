@@ -8,11 +8,14 @@ export function isValidGitUrl(url: string): boolean {
   )
 }
 
-/** True for github.com remotes; only those have status figures. Mirrors electron/github.ts. */
-export function parseGitHubUrl(url: string | undefined): boolean {
+/**
+ * True for remotes on a server (https, ssh or scp-style), as opposed to a local path. Only these can have status figures,
+ * but whether the host is one we can query (GitHub, GitLab) is decided by the backend, which reports `unsupported` if not.
+ */
+export function isRemoteUrl(url: string | undefined): boolean {
   if (!url) return false
   const u = url.trim()
-  return /^https?:\/\/(?:[^@/]+@)?github\.com\/[\w.-]+\/[\w.-]+?(?:\.git)?\/?$/i.test(u) || /^(?:ssh:\/\/)?git@github\.com[:/][\w.-]+\/[\w.-]+?(?:\.git)?\/?$/i.test(u)
+  return /^(?:https?|ssh):\/\/[^\s/]+\/[^\s/]+\/\S+$/i.test(u) || /^[\w.-]+@[\w.-]+:(?!\/\/)[^\s/]+\/\S+$/.test(u)
 }
 
 /** Derives a display name from a Git URL, e.g. ".../Strype.git" -> "Strype". */

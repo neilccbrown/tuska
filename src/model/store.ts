@@ -1,6 +1,6 @@
 import { computed, ref, toRaw, watch } from 'vue'
 import { platform, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
-import { parseGitHubUrl, projectNameFromUrl } from './git'
+import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
 import { aiFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
@@ -120,8 +120,8 @@ export interface ProjectStats extends RepoStats {
 }
 export const projectStats = ref<Record<string, ProjectStats>>({})
 
-/** True for projects whose status we can fetch (GitHub only). */
-const hasStatus = (p: Project) => parseGitHubUrl(p.upstreamUrl || p.gitUrl) || parseGitHubUrl(p.gitUrl)
+/** True for projects that might have status figures (the backend says if the host turns out not to be queryable). */
+export const hasStatus = (p: Project) => isRemoteUrl(p.upstreamUrl || p.gitUrl) || isRemoteUrl(p.gitUrl)
 
 const statsTimers = new Map<string, ReturnType<typeof setTimeout>>()
 /** When each project's post-push burst of frequent checks ends. */
@@ -597,7 +597,7 @@ async function recoverFromCiFailures(project: Project) {
     const shas = [...new Set(failed.map((t) => t.finishFailedSha).filter((s): s is string => !!s))]
     const result = shas.length ? await platform.getDefaultBranchCi({ ciUrl: project.gitUrl, shas }) : undefined
     if (!result) return
-    // Without a GitHub login the API allows very few requests an hour, and the status poll shares them.
+    // Without a login the API allows very few requests an hour, and the status poll shares them.
     if (result.authenticated === false) recoverNextCheck.set(project.id, Date.now() + DEFAULT_POLL.anonymousMinMs)
     for (const t of failed) {
       if (!t.finishFailedSha || !result.contained.includes(t.finishFailedSha)) continue

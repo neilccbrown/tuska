@@ -63,6 +63,16 @@ test('search and state filter re-query, and "Load more" appends the next page', 
   await expect(page.getByText('closed', { exact: true })).toBeVisible()
 })
 
+test('an anonymous GitLab listing says which command signs in', async ({ page }) => {
+  await page.route('**/api/issues', (route) => route.fulfill({ json: list([issue(7, 'A GitLab ticket')], {
+    tracker: 'gitlab', trackerName: 'GitLab', project: 'grp/sub/proj', authenticated: false, signIn: 'glab auth login --hostname git.example.org',
+  }) }))
+  await openBrowser(page)
+  await expect(page.getByText('A GitLab ticket')).toBeVisible()
+  await expect(page.locator('.sub')).toContainText('GitLab grp/sub/proj')
+  await expect(page.locator('.sub code')).toHaveText('glab auth login --hostname git.example.org')
+})
+
 test('shows an error, and the cross cancels back to choosing a task type', async ({ page }) => {
   await page.route('**/api/issues', (route) => route.fulfill({ status: 400, json: { error: 'API rate limit exceeded' } }))
   await openBrowser(page)

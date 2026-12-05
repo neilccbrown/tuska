@@ -65,11 +65,11 @@ export interface CommitCi {
   failedName?: string
   failedUrl?: string
   pendingRuns?: { name: string; url?: string }[]
-  /** False if answered through the rate-limited anonymous API instead of the user's `gh` login. */
+  /** False if answered through the rate-limited anonymous API instead of the user's own login. */
   authenticated?: boolean
 }
 
-/** Open-issue and CI-queue counts for a project (GitHub only). A figure is absent if it couldn't be fetched. */
+/** Open-issue and CI-queue counts for a project (GitHub and GitLab). A figure is absent if it couldn't be fetched. */
 export interface RepoStats {
   issues?: number
   ciQueued?: number
@@ -77,11 +77,17 @@ export interface RepoStats {
   errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning' | 'ciLatest', string>>
   issuesRepo?: string
   ciRepo?: string
-  /** True if fetched with the user's own GitHub login; false if anonymously (tightly rate-limited). */
+  /** True if fetched with the user's own login (`gh` / `glab`); false if anonymously (tightly rate-limited). */
   authenticated?: boolean
-  /** When `authenticated` is false: why the user's `gh` login was not used. */
+  /** When `authenticated` is false: why the user's login was not used. */
   anonymousReason?: string
-  /** Runs GitHub lists as queued/running for over a day: stuck, so not included in the counts. */
+  /** Which host the figures came from, e.g. "GitHub" or "GitLab". */
+  forge?: string
+  /** The page listing the project's CI runs. */
+  ciLink?: string
+  /** True if neither the issues nor the CI repository is on a host we can query (so there is nothing to show). */
+  unsupported?: boolean
+  /** Runs the host lists as queued/running for over a day: stuck, so not included in the counts. */
   ciStale?: { name: string; status: 'queued' | 'in_progress'; createdAt: string; url: string }[]
   /** CI's verdict on the project's latest commit (the head of its shared history). */
   ciLatest?: CommitCi
@@ -116,6 +122,8 @@ export interface IssueList {
   issues: Issue[]
   hasMore: boolean
   authenticated?: boolean
+  /** The command that signs in to this tracker, e.g. "gh auth login". */
+  signIn?: string
 }
 
 export interface AppInfo {
