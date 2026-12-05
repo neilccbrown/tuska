@@ -112,7 +112,7 @@ export const en = {
   'done.until.ci': 'CI passes',
   'done.until.merged': 'the change is in the target branch',
   'done.until.pr': 'a pull request has been created for it',
-  'chat.progress': 'Progress?',
+  'chat.progress': 'Check progress',
   'chat.progress.title': 'Ask what the agent is doing now and why it is taking a while, without disturbing it',
   'chat.interrupt': 'Interrupt',
   'chat.interrupt.title': 'Stop the agent now. Its work so far is kept and your next prompt carries on from it',

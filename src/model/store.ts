@@ -460,7 +460,7 @@ export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | '
     .catch(() => { item.state = 'cancelled' }) // the run had already ended
 }
 
-/** The "Progress?" button: asks a small side run what the agent is up to. The agent itself is not disturbed. */
+/** The "Check progress" button: asks a small side run what the agent is up to. The agent itself is not disturbed. */
 export function askProgress(task: Task) {
   if (!isBusy(task) || task.messages.some((m) => m.kind === 'note' && m.pending)) return
   task.messages.push({ kind: 'note', label: 'Progress', text: '', pending: true })

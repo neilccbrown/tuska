@@ -111,7 +111,7 @@ export const de: Messages = {
   'done.until.ci': 'die CI erfolgreich ist',
   'done.until.merged': 'die Änderung im Zielbranch ist',
   'done.until.pr': 'ein Pull Request erstellt wurde',
-  'chat.progress': 'Fortschritt?',
+  'chat.progress': 'Fortschritt prüfen',
   'chat.progress.title': 'Fragen, was der Agent gerade tut und warum es so lange dauert, ohne ihn zu stören',
   'chat.interrupt': 'Unterbrechen',
   'chat.interrupt.title': 'Den Agenten jetzt stoppen. Seine bisherige Arbeit bleibt erhalten und dein nächster Prompt setzt sie fort',

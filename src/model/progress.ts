@@ -4,7 +4,7 @@ import type { Task } from './types'
 const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t }
 
 /**
- * A plain-text digest of what the agent has been doing, for the "Progress?" button: the request, the most recent
+ * A plain-text digest of what the agent has been doing, for the "Check progress" button: the request, the most recent
  * steps, and (last, so it is what the answer focuses on) whatever is running right now. Kept short on purpose:
  * it goes to a small model and only has to explain what the person can already see scrolling past.
  */

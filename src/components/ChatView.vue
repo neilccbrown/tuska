@@ -309,7 +309,7 @@ const diff = computed(() => {
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
 .agent-choice { margin-left: auto; display: flex; gap: 6px; flex: none; }
-.agent-choice select { font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); }
+.agent-choice select { font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
 .diffstat .add { color: #2da44e; }
 .diffstat .del { color: #cf222e; }
@@ -335,7 +335,7 @@ code { font-size: 0.846rem; }
 .dev-status.running { color: var(--c-done); }
 .dev-status.failed { color: var(--c-error); }
 .tool-error { margin-left: 6px; color: var(--danger, #c0392b); }
-.dev-btn { margin-left: 4px; padding: 0 8px; font-size: 0.846rem; background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
+.dev-btn { margin-left: 4px; padding: 0 8px; font-size: 0.846rem; background: var(--bg); color: var(--fg); border: 1px solid var(--border); }
 .dev-ask { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-running); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 0.923rem; }
 .dev-ask label { display: flex; flex-direction: column; gap: 4px; }
 .dev-ask input { font: 0.923rem ui-monospace, monospace; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }

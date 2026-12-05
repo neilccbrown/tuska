@@ -45,7 +45,7 @@ export type ChatMessage =
       /** True if the user chose to allow this action for the rest of the task. */
       remembered?: boolean
     }
-  /** A line from the app itself rather than the agent: a "Progress?" answer (pending until it arrives) or a note that the user interrupted the run. */
+  /** A line from the app itself rather than the agent: a "Check progress" answer (pending until it arrives) or a note that the user interrupted the run. */
   | { kind: 'note'; label: string; text: string; pending?: boolean }
   | { kind: 'session'; model: string; toolCount: number; cwd: string; permissionMode?: string }
   | {

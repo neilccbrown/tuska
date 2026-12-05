@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { addProject, ask, freshApp, newTask, prompt } from './helpers'
 
 type P = import('@playwright/test').Page
-const progress = (page: P) => page.getByRole('button', { name: 'Progress?' })
+const progress = (page: P) => page.getByRole('button', { name: 'Check progress' })
 const interrupt = (page: P) => page.getByRole('button', { name: 'Interrupt' })
 
 test.beforeEach(async ({ page, request }) => {

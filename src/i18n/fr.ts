@@ -49,7 +49,7 @@ export const fr: Messages = {
   'done.until.ci': 'la CI réussit',
   'done.until.merged': 'la modification est dans la branche cible',
   'done.until.pr': 'une pull request est créée',
-  'chat.progress': 'Progression ?',
+  'chat.progress': 'Vérifier la progression',
   'chat.progress.title': 'Demander ce que fait l’agent et pourquoi cela prend du temps, sans le perturber',
   'chat.interrupt': 'Interrompre',
   'chat.interrupt.title': 'Arrêter l’agent maintenant. Son travail est conservé et votre prochain prompt le reprend',
