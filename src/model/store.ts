@@ -5,10 +5,10 @@ import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
-import { aiFor, autoFetchMinutesFor, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
+import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
-import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from './engage'
+import { ENGAGE_STARTERS } from './engage'
 import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
@@ -536,7 +536,7 @@ export function sendEngage(project: Project, task: Task, text?: string) {
   if (!prompt || isBusy(e) || task.checkout?.state !== 'ready') return
   if (text === undefined) e.draft = ''
   e.checkout = task.checkout // the checkout may have been re-made since
-  if (!e.messages.length) e.name = ENGAGE_STARTERS.find((s) => s.prompt === prompt)?.label ?? provisionalTitle(prompt) // its name when offered for resuming (the agent's own title for the chat is no use for that)
+  if (!e.messages.length) e.name = ENGAGE_STARTERS.find((s) => starterPrompt(s) === prompt)?.label ?? provisionalTitle(prompt) // its name when offered for resuming (the agent's own title for the chat is no use for that)
   e.messages.push({ kind: 'user', text: prompt })
   e.status = 'running'
   e.reportedState = undefined
@@ -547,7 +547,7 @@ export function sendEngage(project: Project, task: Task, text?: string) {
   sending.add(e.id)
   beginRun(e.id)
   platform
-    .sendPrompt({ taskId: e.id, cwd: task.checkout.path, sessionId: e.sessionId, resume: e.sessionStarted, prompt, readOnly: true, extraInstructions: ENGAGE_INSTRUCTIONS, model: ai.model || undefined, effort: ai.effort || undefined })
+    .sendPrompt({ taskId: e.id, cwd: task.checkout.path, sessionId: e.sessionId, resume: e.sessionStarted, prompt, readOnly: true, extraInstructions: engageInstructions(), model: ai.model || undefined, effort: ai.effort || undefined })
     .catch((err) => fail(e, String(err?.message ?? err)))
     .finally(() => sending.delete(e.id))
 }

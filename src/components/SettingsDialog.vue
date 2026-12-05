@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
+import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
 import { gitTargetChanged } from '../model/store'
 import type { HarnessId } from '../../electron/agentEvents'
 import type { Project } from '../model/types'
@@ -14,7 +15,7 @@ const dialog = ref<HTMLDialogElement>()
 // Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
 const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
   ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
-  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }])
+  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'engage', label: 'settings.tab.engage' }, { id: 'tools', label: 'settings.tab.tools' }])
 const title = computed(() => props.project ? t('settings.project.title', { project: props.project.name }) : t('settings.title'))
 
 const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; choices: readonly string[] }[]>(() => [
@@ -37,6 +38,12 @@ function setAiValue(key: keyof AiChoice, v: string) {
 const entries = computed<{ key: PromptKey; label: string; multiline: boolean; hint: string; placeholder: string }[]>(() => [
   { key: 'upload', label: t('settings.prompt.upload'), multiline: false, hint: t('settings.prompt.upload.hint'), placeholder: DEFAULT_UPLOAD_PROMPT },
   { key: 'instructions', label: t('settings.prompt.instructions'), multiline: true, hint: t('settings.prompt.instructions.hint'), placeholder: t('settings.prompt.instructions.placeholder') },
+])
+
+// The Engage pane's instructions and starters, for every project (there are no per-project versions). They are sent to the agent, so the built-in texts are English.
+const engageEntries = computed(() => [
+  { key: ENGAGE_INSTRUCTIONS_KEY, label: t('settings.engage.instructions'), hint: t('settings.engage.instructions.hint'), placeholder: ENGAGE_INSTRUCTIONS, rows: 10 },
+  ...ENGAGE_STARTERS.map((s) => ({ key: s.id, label: s.label, hint: s.hint, placeholder: s.prompt, rows: 6 })),
 ])
 
 const overridden = (key: PromptKey) => props.project?.prompts?.[key] !== undefined
@@ -194,6 +201,16 @@ watch(() => props.open, (open) => {
               >
             </template>
           </fieldset>
+          <template v-if="section === 'engage'">
+            <p class="hint">{{ t('settings.engage.hint') }}</p>
+            <fieldset v-for="e in engageEntries" :key="e.key">
+              <legend>{{ e.label }}</legend>
+              <label class="stack">
+                <span class="hint">{{ e.hint }}</span>
+                <textarea v-model="engagePrompts[e.key]" :aria-label="t('settings.engage.aria', { label: e.label })" :rows="e.rows" spellcheck="true" :placeholder="e.placeholder" />
+              </label>
+            </fieldset>
+          </template>
           <template v-if="section === 'prompts'">
             <fieldset v-for="e in entries" :key="e.key">
               <legend>{{ e.label }}</legend>

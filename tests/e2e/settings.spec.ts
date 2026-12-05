@@ -543,3 +543,50 @@ test('the Git tabs set how often the remote is fetched: globally, and per projec
   await expect(override).toBeChecked()
   await expect(own).toHaveValue('0')
 })
+
+test('the Engage tab sets the instructions and the starters for every project, and has no per-project version', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'hello')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('tab', { name: 'Engage' }).click()
+  // The built-in texts are shown as placeholders, and they are about architecture.
+  const instructions = dialog.getByLabel('Engage pane instructions (Engage)')
+  await expect(instructions).toHaveValue('')
+  await expect(instructions).toHaveAttribute('placeholder', /architecture/)
+  await instructions.fill('Engage custom rules')
+  await dialog.getByLabel('Quiz me on these changes (Engage)').fill('my own quiz prompt')
+  await expect(dialog.getByLabel('Quiz me on the project (Engage)')).toHaveValue('')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'Engage', exact: true }).click()
+  const pane = page.getByRole('region', { name: 'Engage' })
+  await pane.getByRole('button', { name: 'Quiz me on these changes' }).click()
+  await expect(pane).toContainText('You said: my own quiz prompt') // the configured starter text was sent
+  await expect(pane).toContainText('Session was new')
+  // The instructions reach the agent (the fake reports them when asked).
+  await pane.getByRole('textbox', { name: 'Message to Engage' }).fill('which instructions')
+  await pane.getByRole('textbox', { name: 'Message to Engage' }).press('Enter')
+  await expect(pane).toContainText('Instructions: Engage custom rules')
+
+  // Another starter still sends its built-in text.
+  await pane.getByRole('button', { name: 'Finish' }).click()
+  await pane.getByRole('button', { name: 'Quiz me on the project' }).click()
+  await expect(pane).toContainText('Quiz me on how this project works')
+
+  // Remembered after a restart; blank goes back to the built-in text.
+  await page.waitForTimeout(500)
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await dialog.getByRole('tab', { name: 'Engage' }).click()
+  await expect(dialog.getByLabel('Quiz me on these changes (Engage)')).toHaveValue('my own quiz prompt')
+  await dialog.getByLabel('Quiz me on these changes (Engage)').fill('')
+  await expect(dialog.getByLabel('Quiz me on these changes (Engage)')).toHaveValue('')
+
+  // Projects have no Engage tab of their own.
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const projectDialog = await openProjectSettings(page)
+  await expect(projectDialog.getByRole('tab', { name: 'Prompts' })).toBeVisible()
+  await expect(projectDialog.getByRole('tab', { name: 'Engage' })).toHaveCount(0)
+})

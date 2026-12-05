@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { isHarnessId, type HarnessId } from '../../electron/agentEvents'
+import { ENGAGE_INSTRUCTIONS, type EngageStarter } from './engage'
 
 export type Theme = 'light' | 'dark'
 
@@ -49,6 +50,31 @@ watch(autoFetchMinutes, (m) => {
 export function autoFetchMinutesFor(project?: { autoFetchMinutes?: number }): number {
   return validMinutes(project?.autoFetchMinutes) ?? validMinutes(autoFetchMinutes.value) ?? DEFAULT_AUTO_FETCH_MINUTES
 }
+
+// ---- Engage prompts ----
+
+const ENGAGE_KEY = 'tuska.engagePrompts'
+/** The key for the standing instructions; the starters use their own ids. */
+export const ENGAGE_INSTRUCTIONS_KEY = 'instructions'
+
+function loadEngagePrompts(): Record<string, string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ENGAGE_KEY) ?? '{}') ?? {}
+    return Object.fromEntries(Object.entries(saved).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+  } catch { return {} }
+}
+
+/** The user's own wording for the Engage pane's instructions and starters, by key. Blank or absent means the built-in text. */
+export const engagePrompts = ref<Record<string, string>>(loadEngagePrompts())
+
+watch(engagePrompts, (p) => {
+  try { localStorage.setItem(ENGAGE_KEY, JSON.stringify(p)) } catch { /* keep for this session only */ }
+}, { deep: true })
+
+/** The standing instructions every Engage conversation runs under. */
+export const engageInstructions = (): string => engagePrompts.value[ENGAGE_INSTRUCTIONS_KEY]?.trim() || ENGAGE_INSTRUCTIONS
+/** What a starter sends as the first message. */
+export const starterPrompt = (s: EngageStarter): string => engagePrompts.value[s.id]?.trim() || s.prompt
 
 // ---- Prompts ----
 

@@ -164,6 +164,8 @@ export interface Task {
   archived?: boolean
   /** The Engage pane's own conversation (a separate, read-only agent session in the same checkout). Shaped like a task so its events can be handled the same way. */
   engage?: Task
+  /** True while the Engage pane is showing beside this task; saved, so it is still there after a restart. */
+  engageOpen?: boolean
   /** Engage conversations the user has finished, oldest first; any of them can be resumed. */
   engagements?: Task[]
   /** Unsent text in the prompt box. */

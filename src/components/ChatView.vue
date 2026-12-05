@@ -34,7 +34,8 @@ const compact = ref(false)
 let headObserver: ResizeObserver | undefined
 onMounted(() => {
   if (!head.value || typeof ResizeObserver === 'undefined') return
-  headObserver = new ResizeObserver(([entry]) => { compact.value = entry.contentRect.width < COMPACT_BELOW_PX })
+  // Changing `compact` resizes what is being observed, so apply it a frame later (avoids "ResizeObserver loop" warnings).
+  headObserver = new ResizeObserver(([entry]) => { const narrow = entry.contentRect.width < COMPACT_BELOW_PX; requestAnimationFrame(() => { compact.value = narrow }) })
   headObserver.observe(head.value)
 })
 onUnmounted(() => headObserver?.disconnect())

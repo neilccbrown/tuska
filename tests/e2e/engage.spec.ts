@@ -76,6 +76,7 @@ test('a starter begins a separate read-only conversation, which the task never s
   await engageButton(page).click()
   await pane(page).getByRole('button', { name: 'Quiz me on these changes' }).click()
   await expect(pane(page)).toContainText('Quiz me on the current change')
+  await expect(engageBox(page)).toBeFocused() // the clicked button is gone, so the cursor goes to the reply box
   await expect(pane(page)).toContainText('Read-only: tools=Bash,Read,Grep,Glob mode=dontAsk approval=no')
   await expect(pane(page).getByRole('button', { name: 'Quiz me on these changes' })).toHaveCount(0) // the starters give way to the conversation
   await expect(page.locator('.chat .transcript')).not.toContainText('Quiz me on the current change')
@@ -163,6 +164,7 @@ test('Finish completes the engagement; the starters come back with earlier ones 
   // Resuming the first continues its own session, and it leaves the list while open.
   await pane(page).locator('[data-resume]').first().click()
   await expect(pane(page)).toContainText('Quiz me on the current change')
+  await expect(engageBox(page)).toBeFocused()
   await engageBox(page).fill('next answer')
   await engageBox(page).press('Enter')
   await expect(pane(page)).toContainText('Session was resumed')
@@ -183,7 +185,7 @@ test('earlier engagements survive a reload, and Finish waits for a running answe
   await page.waitForTimeout(1500) // state is saved shortly after a change
   await page.reload()
   await taskRow(page, 'Task 1').click()
-  await engageButton(page).click()
+  await expect(pane(page)).toBeVisible() // still open from before the reload
   await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['glacial thoughts']))
 })
 
@@ -202,6 +204,46 @@ test('an engagement saved before times were recorded still shows when it last ra
   await request.put('/api/state', { headers: { 'x-tuska': '1' }, data: JSON.stringify(saved) })
   await page.reload()
   await taskRow(page, 'Task 1').click()
-  await engageButton(page).click()
+  await expect(pane(page)).toBeVisible() // still open from before the reload
   await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['old chat']))
+})
+
+test('the open pane is remembered across a restart, and so is a closed one', async ({ page, request }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await expect(pane(page)).toBeVisible()
+  await page.waitForTimeout(1500) // state is saved shortly after a change
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await expect(pane(page)).toBeVisible()
+  await expect(engageButton(page)).toHaveAttribute('aria-pressed', 'true')
+
+  await pane(page).getByRole('button', { name: 'Close Engage' }).click()
+  await page.waitForTimeout(1500)
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await expect(pane(page)).toHaveCount(0)
+})
+
+test('the splitter position is remembered across a restart', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  const divider = page.getByRole('separator').nth(1)
+  const box = (await divider.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(box.x - 150, box.y + 200, { steps: 5 })
+  await page.mouse.up()
+  const dragged = (await pane(page).boundingBox())!.width
+  expect(dragged).toBeGreaterThan(520)
+  await page.waitForTimeout(1500)
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await expect(pane(page)).toBeVisible()
+  expect(Math.abs((await pane(page).boundingBox())!.width - dragged)).toBeLessThan(3)
+  // It applies to every task's pane, not just this one.
+  await clickNewTask(page)
+  await chooseFreeText(page)
+  await engageButton(page).click()
+  expect(Math.abs((await pane(page).boundingBox())!.width - dragged)).toBeLessThan(3)
 })

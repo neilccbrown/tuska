@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CogIcon from './components/CogIcon.vue'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
 import EngagePane from './components/EngagePane.vue'
@@ -43,13 +43,8 @@ function formatUpdated(iso: string) {
   return day === today ? time : `${day} ${time}`
 }
 
-/** Tasks whose Engage pane (a second chat, to the right of the task's) is open; coming back to a task finds it as it was left. */
-const engageOpen = reactive(new Set<string>())
-const engageShown = computed(() => !!selected.value && engageOpen.has(selected.value.task.id))
-function toggleEngage(taskId: string) {
-  if (engageOpen.has(taskId)) engageOpen.delete(taskId)
-  else engageOpen.add(taskId)
-}
+/** Whether the selected task's Engage pane (a second chat, to the right of the task's) is open. It is kept on the task, so it survives switching tasks and restarting. */
+const engageShown = computed(() => !!selected.value?.task.engageOpen)
 
 const projectDialog = ref<'new' | string | null>(null)
 /** Which settings dialog is open: the global one, or a project's overrides (by id). */
@@ -169,7 +164,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       </div>
     </template>
     <template #right>
-      <SplitPane fixed="right" :initial="420" :min="300" :open="engageShown">
+      <SplitPane fixed="right" storage-key="tuska.engageWidth" :initial="420" :min="300" :open="engageShown">
       <template #left>
       <FileBrowser
         v-if="filesProject"
@@ -206,7 +201,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @interrupt="interruptTask(selected.task)"
           @upload="uploadTask(selected.project, selected.task)"
           @archive="requestArchive(selected.task)"
-          @engage="toggleEngage(selected.task.id)"
+          @engage="selected.task.engageOpen = !selected.task.engageOpen"
           @done="markDone(selected.task)"
           @cancel-done="cancelFinish(selected.task)"
           @resend="resendLastPrompt(selected.task)"
@@ -229,7 +224,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @resume="resumeEngage(selected.task, $event)"
           @send="sendEngage(selected.project, selected.task, $event)"
           @interrupt="selected.task.engage && interruptTask(selected.task.engage)"
-          @close="engageOpen.delete(selected.task.id)"
+          @close="selected.task.engageOpen = false"
         />
       </template>
       </SplitPane>

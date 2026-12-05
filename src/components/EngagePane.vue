@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { ENGAGE_STARTERS } from '../model/engage'
+import { starterPrompt } from '../model/settings'
 import { isBusy } from '../model/taskState'
 import { groupTranscript } from '../model/transcript'
 import type { Task } from '../model/types'
@@ -30,8 +31,14 @@ function submit() {
   emit('send', draft.value)
   draft.value = ''
 }
+// Choosing a starter or an earlier engagement removes the button that was clicked, so put the cursor where the
+// reply to the conversation goes.
 function start(prompt: string) {
-  if (ready.value && !busy.value) emit('send', prompt)
+  if (ready.value && !busy.value) { emit('send', prompt); box.value?.focus() }
+}
+function resume(index: number) {
+  emit('resume', index)
+  box.value?.focus()
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
@@ -65,7 +72,7 @@ watch(() => props.task.id, () => { draft.value = '' })
           <p class="hint">{{ t('engage.pick') }}</p>
           <ul class="starters">
             <li v-for="s in ENGAGE_STARTERS" :key="s.id">
-              <button type="button" class="starter" :data-starter="s.id" :disabled="busy" @click="start(s.prompt)">
+              <button type="button" class="starter" :data-starter="s.id" :disabled="busy" @click="start(starterPrompt(s))">
                 <strong>{{ s.label }}</strong>
                 <span>{{ s.hint }}</span>
               </button>
@@ -75,7 +82,7 @@ watch(() => props.task.id, () => { draft.value = '' })
             <p class="hint earlier">{{ t('engage.resume') }}</p>
             <ul class="earlier-list">
               <li v-for="(p, i) in past" :key="p.sessionId">
-                <button type="button" class="resume" data-resume :title="t('engage.resume.title')" @click="emit('resume', i)">{{ p.name }}<small v-if="lastMessageAt(p)"> · {{ when(lastMessageAt(p)!) }}</small></button>
+                <button type="button" class="resume" data-resume :title="t('engage.resume.title')" @click="resume(i)">{{ p.name }}<small v-if="lastMessageAt(p)"> · {{ when(lastMessageAt(p)!) }}</small></button>
               </li>
             </ul>
           </template>
