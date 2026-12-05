@@ -468,6 +468,7 @@ test('a project can use GitHub Copilot instead of Claude Code: new tasks follow 
   const agent = project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })
   await expect(agent).toHaveValue('claude')
   await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot'])
+  await project.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
   await agent.selectOption('copilot')
   await project.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByTestId('model-select')).toBeVisible() // the first task keeps Claude Code
@@ -490,6 +491,7 @@ test('a project using OpenAI Codex runs its tasks with it, and a later prompt co
   await project.getByRole('tab', { name: 'AI' }).click()
   const agent = project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })
   await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot'])
+  await project.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
   await agent.selectOption('codex')
   await project.getByRole('button', { name: 'Close' }).click()
 
