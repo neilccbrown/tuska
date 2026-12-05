@@ -5,7 +5,7 @@ import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
-import { aiFor, autoFetchMinutesFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
+import { aiFor, autoFetchMinutesFor, explainPromptFor, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { noteInit } from './slashCommands'
@@ -261,7 +261,7 @@ export function addTask(projectId: string) {
     sessionStarted: false,
     messages: [],
     draft: '',
-    harness: project.harness,
+    harness: harnessFor(project) === 'claude' ? undefined : harnessFor(project), // absent means Claude Code
   })
   const task = project.tasks[project.tasks.length - 1] // reactive proxy
   selectedId.value = task.id

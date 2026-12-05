@@ -35,3 +35,13 @@ describe('defaultEffortLabel', () => {
     expect(defaultEffortLabel()).toBe('Default (medium)')
   })
 })
+
+describe('central coding agent', () => {
+  it('is used unless the project chooses its own', async () => {
+    const { defaultHarness, harnessFor } = await import('../../src/model/settings')
+    defaultHarness.value = 'codex'
+    expect(harnessFor({})).toBe('codex')
+    expect(harnessFor({ harness: 'copilot' })).toBe('copilot')
+    defaultHarness.value = 'claude'
+  })
+})

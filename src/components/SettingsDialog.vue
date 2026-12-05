@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
-import { HARNESS_IDS, harnessLabel, harnessOf } from '../model/harness'
+import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { gitTargetChanged } from '../model/store'
 import type { HarnessId } from '../../electron/agentEvents'
 import type { Project } from '../model/types'
@@ -145,11 +145,20 @@ watch(() => props.open, (open) => {
             </template>
           </fieldset>
           <template v-if="section === 'ai'">
-            <fieldset v-if="project">
+            <fieldset>
               <legend>{{ t('settings.ai.agent') }}</legend>
-              <select :aria-label="t('settings.ai.agentAria')" data-testid="harness-select" :value="harnessOf(project)" @change="project.harness = ($event.target as HTMLSelectElement).value === 'claude' ? undefined : ($event.target as HTMLSelectElement).value as HarnessId">
+              <select v-if="!project" v-model="defaultHarness" :aria-label="t('settings.ai.agentAriaAll')" data-testid="harness-select-all">
                 <option v-for="h in HARNESS_IDS" :key="h" :value="h">{{ harnessLabel(h) }}</option>
               </select>
+              <template v-else>
+                <label>
+                  <input type="checkbox" :aria-label="t('settings.overrideAria', { label: t('settings.ai.agent') })" :checked="project.harness !== undefined" @change="project.harness = ($event.target as HTMLInputElement).checked ? defaultHarness : undefined">
+                  {{ t('settings.override', { project: project.name }) }}
+                </label>
+                <select :aria-label="t('settings.ai.agentAria')" data-testid="harness-select" :disabled="project.harness === undefined" :value="harnessFor(project)" @change="project.harness = ($event.target as HTMLSelectElement).value as HarnessId">
+                  <option v-for="h in HARNESS_IDS" :key="h" :value="h">{{ harnessLabel(h) }}</option>
+                </select>
+              </template>
               <p class="hint">{{ t('settings.ai.agentHint') }}</p>
             </fieldset>
             <p class="hint">{{ t('settings.ai.hint') }}</p>

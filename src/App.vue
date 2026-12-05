@@ -15,7 +15,8 @@ import { t, type MessageKey } from './i18n'
 import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
-import { HARNESS_IDS, harnessOf } from './model/harness'
+import { HARNESS_IDS } from './model/harness'
+import { defaultHarness, harnessFor } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
@@ -99,7 +100,7 @@ watch(selectedId, (id) => { if (filesTarget.value && filesTarget.value.taskId !=
 
 // What is wrong with each coding agent in use (not installed, or not signed in), found before a prompt fails.
 const agentProblems = ref<Partial<Record<HarnessId, 'missing' | 'signed-out'>>>({})
-const agentsInUse = computed(() => new Set<HarnessId>(['claude', ...projects.value.map(harnessOf)]))
+const agentsInUse = computed(() => new Set<HarnessId>(['claude', defaultHarness.value, ...projects.value.map(harnessFor)]))
 // Claude Code is always checked; another agent once a project uses it (a failed check itself is ignored).
 watch(agentsInUse, (now, before) => {
   for (const h of now) {

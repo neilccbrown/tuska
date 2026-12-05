@@ -44,6 +44,7 @@ export const en = {
   'settings.footer.project': 'To configure global defaults, use the cog in the bottom left.',
   'settings.ai.agent': 'Coding agent',
   'settings.ai.agentAria': 'Coding agent for new tasks in this project',
+  'settings.ai.agentAriaAll': 'Coding agent for new tasks in all projects',
   'settings.ai.agentHint': 'Applies to new tasks; a task keeps the agent it was made with. Model and effort apply to Claude Code only.',
   'settings.ai.model': 'Model',
   'settings.ai.effort': 'Effort',

@@ -43,6 +43,7 @@ export const de: Messages = {
   'settings.footer.project': 'Globale Standardwerte finden Sie über das Zahnrad unten links.',
   'settings.ai.agent': 'Coding-Agent',
   'settings.ai.agentAria': 'Coding-Agent für neue Aufgaben in diesem Projekt',
+  'settings.ai.agentAriaAll': 'Coding-Agent für neue Aufgaben in allen Projekten',
   'settings.ai.agentHint': 'Gilt für neue Aufgaben; eine Aufgabe behält den Agenten, mit dem sie erstellt wurde. Modell und Aufwand gelten nur für Claude Code.',
   'settings.ai.model': 'Modell',
   'settings.ai.effort': 'Aufwand',

@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue'
+import { isHarnessId, type HarnessId } from '../../electron/agentEvents'
 
 export type Theme = 'light' | 'dark'
 
@@ -104,6 +105,26 @@ export function explainPromptFor(project?: Overrides): string {
 /** The user's extra instructions for a project's agent runs: its own override if set (even blank), else the central ones. */
 export function instructionsFor(project?: Overrides): string {
   return (project?.prompts?.instructions ?? prompts.value.instructions).trim()
+}
+
+// ---- Coding agent ----
+
+const HARNESS_KEY = 'tuska.harness'
+
+function loadHarness(): HarnessId {
+  try { const v = localStorage.getItem(HARNESS_KEY); return isHarnessId(v) ? v : 'claude' } catch { return 'claude' }
+}
+
+/** The coding agent new tasks use in every project that does not choose its own. */
+export const defaultHarness = ref<HarnessId>(loadHarness())
+
+watch(defaultHarness, (h) => {
+  try { localStorage.setItem(HARNESS_KEY, h) } catch { /* keep for this session only */ }
+})
+
+/** The coding agent new tasks in a project use: the project's own choice if it has one, else the central default. */
+export function harnessFor(project?: { harness?: HarnessId }): HarnessId {
+  return isHarnessId(project?.harness) ? project.harness : defaultHarness.value
 }
 
 // ---- Model and effort ----
