@@ -7,6 +7,8 @@ files:
   - dist/**
   - dist-electron/**
   - package.json
+  # The GitHub Copilot runtime (about 250 MB per platform) is not shipped: Tuska runs the user's own Copilot CLI instead.
+  - "!node_modules/@microsoft/copilot-sdk-*/**"
 # Loaded with `node --require` by the agent's child processes, which cannot read inside the asar archive.
 asarUnpack:
   - dist-electron/port-guard.cjs

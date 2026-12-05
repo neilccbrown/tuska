@@ -10,12 +10,14 @@
  *   git    base + what git needs to reach a remote over ssh (the agent socket, ssh/git command overrides).
  *   agent  git + what Claude Code needs to sign in and run (ANTHROPIC_*, CLAUDE_*, Bedrock/Vertex settings) and what the
  *          agent needs to use `gh` (GH_*, GITHUB_TOKEN). The agent is the one program the user directly supervises.
+ *   codex  git + what OpenAI Codex needs to sign in (OPENAI_*, CODEX_*), and none of the other agents' credentials.
+ *   copilot  git + what GitHub Copilot needs to sign in (COPILOT_*, GH_*, GITHUB_TOKEN), and none of Claude's or the clouds' credentials.
  *
  * Anything else a project genuinely needs can be named in TUSKA_ENV_PASSTHROUGH, a comma-separated list of variable
  * names (`NPM_TOKEN`) or prefixes ending in `*` (`MYCORP_*`). That is an explicit choice by the user, so it is applied
  * to every profile.
  */
-export type EnvProfile = 'base' | 'git' | 'agent'
+export type EnvProfile = 'base' | 'git' | 'agent' | 'copilot' | 'codex'
 
 const BASE_EXACT = [
   'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LANGUAGE', 'TERM', 'COLORTERM', 'TZ', 'TMPDIR', 'TMP', 'TEMP',
@@ -49,13 +51,19 @@ const AGENT_PREFIX = ['ANTHROPIC_', 'CLAUDE_', 'AWS_', 'GOOGLE_CLOUD_', 'VERTEX_
 /** Prefix matches are broad, so anything that looks like a credential is skipped unless it was named exactly. */
 const SECRETISH = /TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|AUTH|PRIVATE/i
 
+const CODEX_PREFIX = ['OPENAI_', 'CODEX_']
+const COPILOT_EXACT = ['GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+const COPILOT_PREFIX = ['COPILOT_', 'GH_']
+
 const lists: Record<EnvProfile, { exact: string[]; prefix: string[] }> = {
   base: { exact: BASE_EXACT, prefix: BASE_PREFIX },
   git: { exact: [...BASE_EXACT, ...GIT_EXACT], prefix: BASE_PREFIX },
   agent: { exact: [...BASE_EXACT, ...GIT_EXACT, ...AGENT_EXACT], prefix: [...BASE_PREFIX, ...AGENT_PREFIX] },
+  copilot: { exact: [...BASE_EXACT, ...GIT_EXACT, ...COPILOT_EXACT], prefix: [...BASE_PREFIX, ...COPILOT_PREFIX] },
+  codex: { exact: [...BASE_EXACT, ...GIT_EXACT], prefix: [...BASE_PREFIX, ...CODEX_PREFIX] },
 }
 // The agent prefixes ARE credentials (ANTHROPIC_API_KEY, AWS_SECRET_ACCESS_KEY), so they are exempt from the SECRETISH skip.
-const EXEMPT_PREFIX = new Set(AGENT_PREFIX)
+const EXEMPT_PREFIX = new Set([...AGENT_PREFIX, ...COPILOT_PREFIX, ...CODEX_PREFIX])
 
 /** Parses TUSKA_ENV_PASSTHROUGH into exact names and `PREFIX*` prefixes (compared case-insensitively). */
 function parsePassthrough(value: string | undefined): { exact: string[]; prefix: string[] } {

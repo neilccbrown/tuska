@@ -1,0 +1,297 @@
+import { execFile, spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '../agentEvents'
+import { resolveBinary } from '../bin'
+import { readCommandDescriptions, readDefaultEffort } from '../commands'
+import { buildEnv } from '../env'
+import { devServerEnv } from '../setup'
+import { systemPromptFor } from './prompt'
+import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
+
+// ---- Environment and command line ----
+
+/**
+ * What Claude Code (and so every command it runs) gets: the agent allow-list from env.ts, this task's dev-server port, and
+ * the dev-server port. CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is always removed: when it is set, Claude Code forces its permission
+ * mode back to `default`, so `auto` stops working and every action asks (it can be inherited from a launching Claude session).
+ */
+export function agentEnv(devPort: number | undefined, guardPath: string | undefined, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const base = buildEnv('agent', source)
+  delete base.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
+  return { ...base, ...(devPort ? devServerEnv(devPort, guardPath, base) : {}) }
+}
+
+export function resolveClaude(): string {
+  return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
+}
+
+export type ClaudeCheck = BackendCheck
+
+/** Reads `claude auth status` output: only an explicit `loggedIn: false` counts as signed out, so an unfamiliar CLI never false-alarms. */
+export function parseAuthStatus(stdout: string): ClaudeCheck {
+  try {
+    return JSON.parse(stdout)?.loggedIn === false ? { ok: false, problem: 'signed-out' } : { ok: true }
+  } catch { return { ok: true } }
+}
+
+function run(bin: string, args: string[]): Promise<{ err: { code?: string | number } | null; stdout: string }> {
+  return new Promise((resolve) => {
+    execFile(bin, args, { timeout: 15000, env: agentEnv(undefined, undefined) }, (err, stdout) => resolve({ err, stdout: String(stdout ?? '') }))
+  })
+}
+
+/** Is the `claude` CLI installed, and signed in? Used at startup to warn before the first prompt fails. */
+export async function checkClaude(): Promise<ClaudeCheck> {
+  const bin = resolveClaude()
+  const v = await run(bin, ['--version'])
+  if (v.err?.code === 'ENOENT') return { ok: false, problem: 'missing' }
+  // `auth status` exits non-zero when signed out but still prints the JSON, so read stdout whatever the exit code.
+  return parseAuthStatus((await run(bin, ['auth', 'status'])).stdout)
+}
+
+/**
+ * How the agent decides whether it may run a tool without asking. Default `auto`: a classifier approves benign
+ * actions on its own (so e.g. `gh issue view` just runs) and the user isn't asked. Override with
+ * TUSKA_PERMISSION_MODE=acceptEdits to get the stricter behaviour where only edits and a short list of
+ * read-only commands run unprompted and everything else goes to the approval card. `bypassPermissions` is
+ * deliberately not selectable.
+ */
+const PERMISSION_MODES = ['auto', 'acceptEdits', 'manual', 'plan', 'dontAsk']
+export function permissionMode(env: NodeJS.ProcessEnv = process.env): string {
+  const m = env.TUSKA_PERMISSION_MODE
+  return m && PERMISSION_MODES.includes(m) ? m : 'auto'
+}
+
+/**
+ * Keeps a cloned repository's own Claude Code configuration from running. `claude -p` never shows a trust dialog, so a
+ * repository's `.claude/settings.json` hooks (and `.mcp.json` servers it switches on) would run commands on the user's
+ * machine as soon as any agent starts in the checkout. Reading settings from the user's own files only stops that, while
+ * the repository's CLAUDE.md still applies and the user's own MCP servers still load. Its `permissions.allow` rules
+ * are already ignored by Claude Code in a workspace the user has not trusted.
+ *
+ * TUSKA_TRUST_PROJECT_CONFIG=1 turns this off, for people who rely on their projects' own hooks and settings and trust
+ * every repository they add.
+ */
+export function projectConfigArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  return env.TUSKA_TRUST_PROJECT_CONFIG === '1' ? [] : ['--setting-sources', 'user']
+}
+
+/** Hosts the sandboxed agent may reach: git hosting and the usual package registries. More via TUSKA_SANDBOX_DOMAINS. */
+const SANDBOX_DOMAINS = [
+  'github.com', '*.github.com', '*.githubusercontent.com', 'gitlab.com', 'bitbucket.org',
+  'registry.npmjs.org', '*.npmjs.org', 'registry.yarnpkg.com', 'pypi.org', 'files.pythonhosted.org', 'crates.io', 'static.crates.io', 'proxy.golang.org',
+]
+/** Folders holding credentials, which a sandboxed command may not read. */
+const SANDBOX_DENY_READ = ['~/.ssh', '~/.aws', '~/.gnupg', '~/.config/gh', '~/.netrc', '~/.npmrc', '~/.docker/config.json']
+
+/**
+ * TUSKA_SANDBOX=1 runs the agent's shell commands inside Claude Code's own OS sandbox (Seatbelt on macOS, bubblewrap on
+ * Linux/WSL2): they can write only inside the task's checkout and the temp folder, cannot read credential folders, and can
+ * reach only the hosts above (plus TUSKA_SANDBOX_DOMAINS, comma-separated). `git` and `gh` stay outside it because they
+ * need the user's ssh and gh credentials to push. It covers the agent's shell commands only, not Claude's file tools, MCP
+ * servers or hooks, nor the dependency installs and dev servers the app starts itself. Off by default: it can break
+ * tools that write elsewhere (global caches) or reach other hosts. If it cannot start, the run fails rather than going
+ * unsandboxed.
+ */
+export function sandboxArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  if (env.TUSKA_SANDBOX !== '1') return []
+  const extra = (env.TUSKA_SANDBOX_DOMAINS ?? '').split(',').map((d) => d.trim()).filter(Boolean)
+  return ['--settings', JSON.stringify({
+    sandbox: {
+      enabled: true,
+      failIfUnavailable: true,
+      excludedCommands: ['git *', 'gh *'],
+      network: { allowedDomains: [...SANDBOX_DOMAINS, ...extra], allowLocalBinding: true },
+      filesystem: { denyRead: SANDBOX_DENY_READ },
+    },
+  })]
+}
+
+/** True if Claude already has a saved session with this id (so it must be resumed, not created again). */
+export function sessionExists(sessionId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const root = path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects')
+  try {
+    return fs.readdirSync(root).some((d) => fs.existsSync(path.join(root, d, `${sessionId}.jsonl`)))
+  } catch { return false }
+}
+
+// ---- Translating Claude's stream-json into AgentEvents ----
+
+const MAX_OUTPUT = 20000
+const clip = (s: string) => (s.length > MAX_OUTPUT ? `${s.slice(0, MAX_OUTPUT)}\n… (${s.length - MAX_OUTPUT} more characters)` : s)
+
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) return content.map((b) => (b?.type === 'text' ? b.text : '')).filter(Boolean).join('\n')
+  return ''
+}
+
+/** Flattens an Edit result's structuredPatch hunks into diff lines. */
+function flattenPatch(result: any): string[] | undefined {
+  const hunks = result?.structuredPatch
+  if (!Array.isArray(hunks) || !hunks.length) return undefined
+  const out: string[] = []
+  for (const h of hunks) {
+    out.push(`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`)
+    out.push(...(h.lines ?? []))
+  }
+  return out
+}
+
+/** Sums Claude's per-model usage map (modelUsage-style) into one cost and token count. */
+function sumModelUsage(map: any): { costUsd: number; tokens: AgentTokens } | undefined {
+  const models = map && typeof map === 'object' ? Object.values<any>(map) : []
+  if (!models.length) return undefined
+  const t: AgentTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  let costUsd = 0
+  for (const m of models) {
+    costUsd += m.costUSD ?? 0
+    t.input += m.inputTokens ?? 0
+    t.output += m.outputTokens ?? 0
+    t.cacheRead += m.cacheReadInputTokens ?? 0
+    t.cacheWrite += m.cacheCreationInputTokens ?? 0
+  }
+  return { costUsd, tokens: t }
+}
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+function quotaWindow(x: any): { utilization: number; resetsAt: number } | undefined {
+  return finite(x?.utilization) && finite(x?.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt } : undefined
+}
+
+/**
+ * Translates one raw Claude `stream-json` event into the harness-neutral events it stands for (none, for the kinds the
+ * interface has no use for). Pure.
+ */
+export function translateClaudeEvent(ev: any): AgentEvent[] {
+  const parentId: string | undefined = ev?.parent_tool_use_id ?? undefined
+  switch (ev?.type) {
+    case 'system': {
+      if (ev.subtype !== 'init') return []
+      const names = Array.isArray(ev.slash_commands) ? ev.slash_commands.filter((n: unknown): n is string => typeof n === 'string') : undefined
+      return [{
+        type: 'session',
+        model: String(ev.model ?? ''),
+        cwd: String(ev.cwd ?? ''),
+        toolCount: ev.tools?.length ?? 0,
+        permissionMode: typeof ev.permissionMode === 'string' ? ev.permissionMode : undefined,
+        defaultEffort: typeof ev.default_effort === 'string' ? ev.default_effort : undefined,
+        commands: names && {
+          names,
+          hidden: Array.isArray(ev.terminal_slash_commands) ? ev.terminal_slash_commands.filter((n: unknown): n is string => typeof n === 'string') : undefined,
+          descriptions: ev.command_descriptions && typeof ev.command_descriptions === 'object' ? ev.command_descriptions : undefined,
+        },
+      }]
+    }
+    case 'rate_limit_event': {
+      const w = ev.rate_limit_info?.unifiedWindows
+      const fiveHour = quotaWindow(w?.five_hour)
+      const sevenDay = quotaWindow(w?.seven_day)
+      return fiveHour || sevenDay ? [{ type: 'quota', fiveHour, sevenDay }] : []
+    }
+    case 'assistant': {
+      const out: AgentEvent[] = []
+      for (const block of ev.message?.content ?? []) {
+        if (block.type === 'text' && block.text?.trim()) out.push({ type: 'text', text: block.text, parentId })
+        else if (block.type === 'thinking' && block.thinking?.trim()) out.push({ type: 'thinking', text: block.thinking, parentId })
+        else if (block.type === 'tool_use') out.push({ type: 'tool_start', id: block.id, name: block.name, input: block.input ?? {}, parentId })
+      }
+      return out
+    }
+    case 'user': {
+      const blocks = (Array.isArray(ev.message?.content) ? ev.message.content : []).filter((b: any) => b.type === 'tool_result')
+      return blocks.map((b: any): AgentEvent => ({
+        type: 'tool_end',
+        id: b.tool_use_id,
+        ok: !b.is_error,
+        output: clip(resultText(b.content)),
+        // The structured result belongs to a single tool call; only trust it when unambiguous.
+        patch: blocks.length === 1 ? flattenPatch(ev.tool_use_result) : undefined,
+      }))
+    }
+    case 'result': {
+      // `total_cost_usd` is cumulative for the whole (resumed) session; the per-prompt figure is in `model_usage_since_last_result`.
+      const perPrompt = sumModelUsage(ev.model_usage_since_last_result)
+      return [{
+        type: 'result',
+        ok: !ev.is_error,
+        durationMs: ev.duration_ms ?? 0,
+        turns: ev.num_turns ?? 0,
+        costUsd: perPrompt?.costUsd,
+        totalCostUsd: finite(ev.total_cost_usd) ? ev.total_cost_usd : undefined,
+        tokens: perPrompt?.tokens,
+        denials: (ev.permission_denials ?? []).map((d: any) => ({ tool: String(d.tool_name), detail: summarizeInput(d.tool_input) })),
+        error: ev.is_error ? String(ev.result ?? 'The agent reported an error') : undefined,
+      }]
+    }
+  }
+  return []
+}
+
+// ---- The backend ----
+
+/** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
+export class ClaudeBackend implements AgentBackend {
+  readonly id = 'claude'
+  readonly label = HARNESSES.claude.label
+  readonly capabilities = HARNESSES.claude.capabilities
+
+  check(): Promise<BackendCheck> { return checkClaude() }
+
+  start(req: SendRequest, ctx: BackendContext): BackendRun {
+    const args = [
+      '-p',
+      '--output-format', 'stream-json',
+      '--verbose',
+      '--permission-mode', permissionMode(),
+      ...projectConfigArgs(),
+      ...sandboxArgs(),
+      ...(req.model ? ['--model', req.model] : []),
+      ...(req.effort ? ['--effort', req.effort] : []),
+      '--append-system-prompt', systemPromptFor(req),
+      // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
+      req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,
+    ]
+    // Without a broker, anything needing approval is simply denied (the headless default).
+    const approval = ctx.broker?.ready ? ctx.broker.beginRun(ctx.taskId, req.allowRules) : undefined
+    if (approval) args.push(...approval.args)
+    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, ctx.portGuardPath) })
+
+    let buf = ''
+    let stderr = ''
+    let exited = false
+    const finish = (code: number | null, text: string) => {
+      if (exited) return
+      exited = true
+      approval?.end()
+      ctx.exit(code, text)
+    }
+    child.stdout.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8')
+      let nl: number
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim()
+        buf = buf.slice(nl + 1)
+        if (!line) continue
+        try {
+          const ev = JSON.parse(line)
+          // The CLI lists "/" commands by name only; add the descriptions found in skill and command files.
+          if (ev?.type === 'system' && ev.subtype === 'init' && Array.isArray(ev.slash_commands)) ev.command_descriptions = readCommandDescriptions(req.cwd)
+          if (ev?.type === 'system' && ev.subtype === 'init') ev.default_effort = readDefaultEffort() // the CLI does not say which effort it runs at
+          for (const e of translateClaudeEvent(ev)) ctx.emit(e)
+        } catch { /* ignore non-JSON output */ }
+      }
+    })
+    child.stderr.on('data', (c: Buffer) => { stderr = (stderr + c.toString('utf8')).slice(-2000) })
+    child.stdin.on('error', () => { /* process exited early; reported via close/error */ })
+    child.on('error', (e) => finish(-1, e.message))
+    child.on('close', (code) => finish(code, stderr))
+
+    // Prompt goes via stdin so it can never be mistaken for a CLI flag.
+    child.stdin.end(req.prompt)
+    return { interrupt: () => { child.kill() } }
+  }
+}

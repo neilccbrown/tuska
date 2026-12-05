@@ -2,7 +2,8 @@ import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'ele
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
-import { AgentRunner, SAFE_ID, checkClaude, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { isHarnessId } from './agentEvents'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
@@ -87,7 +88,7 @@ handle('app:info', () => ({
   checkoutsRoot: checkoutsRoot(),
 }))
 
-handle('agent:check', () => checkClaude())
+handle('agent:check', (_e, harness?: unknown) => runner.backend(isHarnessId(harness) ? harness : 'claude').check())
 
 handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {

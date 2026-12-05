@@ -1,8 +1,10 @@
 import { computed, ref, toRaw, watch } from 'vue'
 import { platform, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
+import { harnessOf } from './harness'
 import { aiFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
@@ -223,6 +225,7 @@ export function addTask(projectId: string) {
     sessionStarted: false,
     messages: [],
     draft: '',
+    harness: project.harness,
   })
   const task = project.tasks[project.tasks.length - 1] // reactive proxy
   selectedId.value = task.id
@@ -639,6 +642,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.reportedState = undefined
   task.effortEstimate = undefined
   const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
+  const claude = harnessOf(task) === 'claude' // the model and effort lists are Claude's; other agents use their own defaults
   task.runModel = ai.model
   task.runEffort = ai.effort
   task.status = 'running'
@@ -646,7 +650,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, extraInstructions: instructionsFor(project) || undefined, model: ai.model || undefined, effort: ai.effort || undefined })
+    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, extraInstructions: instructionsFor(project) || undefined, model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }
@@ -666,9 +670,9 @@ function beginRun(taskId: string) {
   activeRuns.set(taskId, { overlapped })
 }
 
-function handleAgentEvent(taskId: string, ev: unknown) {
-  const type = (ev as { type?: string } | null)?.type
-  if (type === 'rate_limit_event') {
+function handleAgentEvent(taskId: string, ev: AgentEvent) {
+  const type = ev?.type
+  if (ev?.type === 'quota') {
     // Account-wide, so it is handled even if the task it arrived on is gone.
     const reading = readingFromEvent(ev, Date.now())
     if (reading) {
@@ -680,13 +684,12 @@ function handleAgentEvent(taskId: string, ev: unknown) {
   }
   const task = findTask(taskId)
   if (!task) return
-  if (type === 'dev_server') {
-    const e = ev as { status: 'running' | 'stopped' | 'failed'; code?: number | null; log?: string[] }
-    task.devServer = { status: e.status, code: e.code, log: Array.isArray(e.log) ? e.log : [] }
+  if (ev.type === 'dev_server') {
+    task.devServer = { status: ev.status, code: ev.code, log: Array.isArray(ev.log) ? ev.log : [] }
     return
   }
   if (type === 'remote_updated') return noteRemoteUpdated(task)
-  if (type === 'system') noteInit(ev)
+  if (ev.type === 'session') noteInit(ev)
   applyAgentEvent(task, ev)
   if (type === 'result') {
     const last = task.messages[task.messages.length - 1]

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { applyAgentEvent, extractEffortEstimate, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
+import { translateClaudeEvent } from '../../electron/backends/claude'
 import { makeTask, tools } from './helpers'
+
+/** Feeds a raw Claude stream event through the Claude translator into the interface, as the backend and store do. The host's own events pass straight through. */
+const apply = (task: Parameters<typeof applyAgentEvent>[0], raw: any) =>
+  (['process_exit', 'approval_request'].includes(raw?.type) ? [raw] : translateClaudeEvent(raw)).forEach((e) => applyAgentEvent(task, e))
 
 const toolUse = (id: string, name: string, input: object, parent?: string) => ({ type: 'assistant', parent_tool_use_id: parent ?? null, message: { content: [{ type: 'tool_use', id, name, input }] } })
 const toolResult = (id: string, content: unknown, extra: object = {}) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...extra }] } })
@@ -17,7 +22,7 @@ describe('applyAgentEvent', () => {
       { type: 'assistant', message: { content: [{ type: 'text', text: 'Done.\n\n## Verification\nRead it back.' }] } },
       { type: 'result', is_error: false, duration_ms: 5, num_turns: 2, total_cost_usd: 0.5, permission_denials: [{ tool_name: 'Bash', tool_input: { command: 'rm x' } }] },
     ]
-    stream.forEach((e) => applyAgentEvent(task, e))
+    stream.forEach((e) => apply(task, e))
 
     expect(task.messages.map((m) => m.kind)).toEqual(['session', 'tool', 'tool', 'assistant', 'verification', 'summary'])
     expect(task.status).toBe('awaiting-input')
@@ -31,15 +36,15 @@ describe('applyAgentEvent', () => {
 
   it('marks a tool as failed when its result is an error', () => {
     const task = makeTask()
-    applyAgentEvent(task, toolUse('1', 'Bash', { command: 'x' }))
-    applyAgentEvent(task, toolResult('1', 'denied', { is_error: true }))
+    apply(task, toolUse('1', 'Bash', { command: 'x' }))
+    apply(task, toolResult('1', 'denied', { is_error: true }))
     expect(tools(task)[0].status).toBe('error')
   })
 
   it('accepts tool results given as content blocks, and truncates huge output', () => {
     const task = makeTask()
-    applyAgentEvent(task, toolUse('1', 'Bash', { command: 'x' }))
-    applyAgentEvent(task, toolResult('1', [{ type: 'text', text: 'a'.repeat(30000) }]))
+    apply(task, toolUse('1', 'Bash', { command: 'x' }))
+    apply(task, toolResult('1', [{ type: 'text', text: 'a'.repeat(30000) }]))
     const out = tools(task)[0].output!
     expect(out.length).toBeLessThan(21000)
     expect(out).toContain('more characters')
@@ -47,9 +52,9 @@ describe('applyAgentEvent', () => {
 
   it('only trusts the structured patch when a result is unambiguous', () => {
     const task = makeTask()
-    applyAgentEvent(task, toolUse('1', 'Edit', {}))
-    applyAgentEvent(task, toolUse('2', 'Edit', {}))
-    applyAgentEvent(task, {
+    apply(task, toolUse('1', 'Edit', {}))
+    apply(task, toolUse('2', 'Edit', {}))
+    apply(task, {
       type: 'user',
       message: { content: [{ type: 'tool_result', tool_use_id: '1', content: 'a' }, { type: 'tool_result', tool_use_id: '2', content: 'b' }] },
       tool_use_result: { structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-x'] }] },
@@ -60,39 +65,39 @@ describe('applyAgentEvent', () => {
   it('records the session item once per model, not on every prompt', () => {
     const task = makeTask()
     const init = (model: string) => ({ type: 'system', subtype: 'init', model, tools: [] })
-    applyAgentEvent(task, init('a')); applyAgentEvent(task, init('a')); applyAgentEvent(task, init('b'))
+    apply(task, init('a')); apply(task, init('a')); apply(task, init('b'))
     expect(task.messages.filter((m) => m.kind === 'session')).toHaveLength(2)
   })
 
   it('records sub-agent tool calls with their parent', () => {
     const task = makeTask()
-    applyAgentEvent(task, toolUse('1', 'Read', {}, 'parent-1'))
+    apply(task, toolUse('1', 'Read', {}, 'parent-1'))
     expect(tools(task)[0].parentId).toBe('parent-1')
   })
 
   it('treats an error result as a failure', () => {
     const task = makeTask()
-    applyAgentEvent(task, { type: 'result', is_error: true, result: 'boom', total_cost_usd: 0 })
+    apply(task, { type: 'result', is_error: true, result: 'boom', total_cost_usd: 0 })
     expect(task.status).toBe('error')
     expect(task.messages.at(-1)).toEqual({ kind: 'error', text: 'boom' })
   })
 
   it('reports a process that died without a result, but not a clean exit after one', () => {
     const died = makeTask()
-    applyAgentEvent(died, { type: 'process_exit', code: 1, stderr: 'it broke' })
+    apply(died, { type: 'process_exit', code: 1, stderr: 'it broke' })
     expect(died.status).toBe('error')
     expect(died.messages.at(-1)).toEqual({ kind: 'error', text: 'it broke' })
 
     const fine = makeTask()
-    applyAgentEvent(fine, { type: 'result', is_error: false, total_cost_usd: 0 })
-    applyAgentEvent(fine, { type: 'process_exit', code: 0, stderr: '' })
+    apply(fine, { type: 'result', is_error: false, total_cost_usd: 0 })
+    apply(fine, { type: 'process_exit', code: 0, stderr: '' })
     expect(fine.status).toBe('awaiting-input')
     expect(fine.messages.some((m) => m.kind === 'error')).toBe(false)
   })
 
   it('does not treat process_exit as proof the session exists', () => {
     const task = makeTask()
-    applyAgentEvent(task, { type: 'process_exit', code: 1, stderr: 'x' })
+    apply(task, { type: 'process_exit', code: 1, stderr: 'x' })
     expect(task.sessionStarted).toBe(false)
   })
 })
@@ -106,14 +111,14 @@ describe('per-prompt cost', () => {
 
   it("uses the per-prompt figure rather than Claude's cumulative total", () => {
     const task = makeTask()
-    ;[0.1, 0.1, 0.1].forEach((c, i) => applyAgentEvent(task, result(0.1 * (i + 1), c)))
+    ;[0.1, 0.1, 0.1].forEach((c, i) => apply(task, result(0.1 * (i + 1), c)))
     expect(costs(task)).toEqual([0.1, 0.1, 0.1])
     expect(task.messages.at(-1)).toMatchObject({ tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } })
   })
 
   it('falls back to differencing totals when the per-prompt field is missing', () => {
     const task = makeTask()
-    ;[0.03, 0.07, 0.08].forEach((t) => applyAgentEvent(task, result(t)))
+    ;[0.03, 0.07, 0.08].forEach((t) => apply(task, result(t)))
     expect(costs(task).map((c) => +c.toFixed(2))).toEqual([0.03, 0.04, 0.01])
   })
 })
@@ -194,8 +199,8 @@ describe('task completion and description from the agent', () => {
 
   it('marks the task done when the agent reports it resolved, and hides the block', () => {
     const task = makeTask()
-    applyAgentEvent(task, reply(`All fixed.\n\n## Verification\nRan tests.\n\n${meta({ state: 'resolved', title: 'Fix login', description: 'Stop the redirect.' })}`))
-    applyAgentEvent(task, result)
+    apply(task, reply(`All fixed.\n\n## Verification\nRan tests.\n\n${meta({ state: 'resolved', title: 'Fix login', description: 'Stop the redirect.' })}`))
+    apply(task, result)
     expect(task.status).toBe('done')
     expect(task).toMatchObject({ title: 'Fix login', description: 'Stop the redirect.' })
     expect(task.reportedState).toBeUndefined() // consumed
@@ -205,35 +210,35 @@ describe('task completion and description from the agent', () => {
   })
   it.each(['needs-input', 'incomplete'])('leaves the task awaiting input when the agent reports %s', (state) => {
     const task = makeTask()
-    applyAgentEvent(task, reply(`Question?\n${meta({ state })}`))
-    applyAgentEvent(task, result)
+    apply(task, reply(`Question?\n${meta({ state })}`))
+    apply(task, result)
     expect(task.status).toBe('awaiting-input')
   })
   it('falls back to awaiting input when the agent reports nothing', () => {
     const task = makeTask()
-    applyAgentEvent(task, reply('No block here'))
-    applyAgentEvent(task, result)
+    apply(task, reply('No block here'))
+    apply(task, result)
     expect(task.status).toBe('awaiting-input')
   })
   it('does not mark a failed run done, even if it reported resolved first', () => {
     const task = makeTask()
-    applyAgentEvent(task, reply(meta({ state: 'resolved' })))
-    applyAgentEvent(task, { type: 'result', is_error: true, result: 'boom', total_cost_usd: 0 })
+    apply(task, reply(meta({ state: 'resolved' })))
+    apply(task, { type: 'result', is_error: true, result: 'boom', total_cost_usd: 0 })
     expect(task.status).toBe('error')
   })
   it('does not carry a previous reply’s state over; a later reply can reopen the task', () => {
     const task = makeTask()
-    applyAgentEvent(task, reply(meta({ state: 'resolved', title: 'Original' })))
-    applyAgentEvent(task, result)
+    apply(task, reply(meta({ state: 'resolved', title: 'Original' })))
+    apply(task, result)
     expect(task.status).toBe('done')
-    applyAgentEvent(task, reply(meta({ state: 'needs-input' }))) // follow-up omits title: keep the old one
-    applyAgentEvent(task, result)
+    apply(task, reply(meta({ state: 'needs-input' }))) // follow-up omits title: keep the old one
+    apply(task, result)
     expect(task.status).toBe('awaiting-input')
     expect(task.title).toBe('Original')
   })
   it('keeps a reply that is only a meta block from producing an empty message', () => {
     const task = makeTask()
-    applyAgentEvent(task, reply(meta({ state: 'resolved' })))
+    apply(task, reply(meta({ state: 'resolved' })))
     expect(task.messages).toEqual([])
   })
 })
@@ -254,21 +259,21 @@ describe('approval requests', () => {
   const request = { type: 'approval_request', id: 'a1', toolName: 'Bash', input: { command: 'gh issue view 1' }, key: 'Bash\n{}' }
   it('adds a pending approval and pauses the task as awaiting input', () => {
     const task = makeTask({ status: 'running' })
-    applyAgentEvent(task, request)
+    apply(task, request)
     expect(task.messages).toEqual([{ kind: 'approval', id: 'a1', toolName: 'Bash', input: { command: 'gh issue view 1' }, key: 'Bash\n{}', state: 'pending' }])
     expect(task.status).toBe('awaiting-input')
   })
   it('cancels a question left unanswered when the process exits', () => {
     const task = makeTask({ status: 'running' })
-    applyAgentEvent(task, request)
-    applyAgentEvent(task, { type: 'process_exit', code: 0, stderr: '' })
+    apply(task, request)
+    apply(task, { type: 'process_exit', code: 0, stderr: '' })
     expect(task.messages[0]).toMatchObject({ kind: 'approval', state: 'cancelled' })
   })
   it('leaves an answered approval alone when the process exits', () => {
     const task = makeTask({ status: 'running' })
-    applyAgentEvent(task, request)
+    apply(task, request)
     ;(task.messages[0] as any).state = 'allowed'
-    applyAgentEvent(task, { type: 'process_exit', code: 0, stderr: '' })
+    apply(task, { type: 'process_exit', code: 0, stderr: '' })
     expect(task.messages[0]).toMatchObject({ state: 'allowed' })
   })
 })
@@ -279,7 +284,7 @@ describe('an interrupted run', () => {
     t.status = 'running'
     t.messages.push({ kind: 'tool', id: 'a', name: 'Bash', input: { command: 'sleep 99' }, status: 'running' })
     t.messages.push({ kind: 'note', label: 'Progress', text: '', pending: true })
-    applyAgentEvent(t, { type: 'process_exit', code: null, stderr: '', interrupted: true })
+    apply(t, { type: 'process_exit', code: null, stderr: '', interrupted: true })
     expect(t.status).toBe('awaiting-input')
     expect(t.messages.some((m) => m.kind === 'error')).toBe(false)
     expect(t.messages.find((m) => m.kind === 'tool')).toMatchObject({ status: 'error' })
@@ -302,10 +307,10 @@ describe('effort estimate', () => {
   })
   it('is stored on the task and never shown in the transcript', () => {
     const task = makeTask()
-    applyAgentEvent(task, reply(est({ duration: 'medium', reason: 'few files' })))
+    apply(task, reply(est({ duration: 'medium', reason: 'few files' })))
     expect(task.effortEstimate).toEqual({ duration: 'medium', reason: 'few files' })
     expect(task.messages).toEqual([]) // a reply of only the estimate adds no chat item
-    applyAgentEvent(task, reply(`${est({ duration: 'long' })}\nWorking.`))
+    apply(task, reply(`${est({ duration: 'long' })}\nWorking.`))
     expect(task.effortEstimate?.duration).toBe('long')
     expect(JSON.stringify(task.messages)).not.toContain('effort-estimate')
     expect(task.messages).toMatchObject([{ kind: 'assistant', text: 'Working.' }])
@@ -318,5 +323,40 @@ describe('friendlyAgentError', () => {
     expect(friendlyAgentError('spawn claude ENOENT')).toMatch(/Install Claude Code[\s\S]*spawn claude ENOENT/)
     expect(friendlyAgentError('Invalid API key · Please run /login')).toMatch(/not signed in/)
     expect(friendlyAgentError('Something else broke')).toBe('Something else broke')
+  })
+})
+
+describe('other coding agents', () => {
+  it('does not take a Copilot task’s model or effort as Claude’s default', async () => {
+    const { claudeDefaultModel, claudeDefaultEffort } = await import('../../src/model/settings')
+    claudeDefaultModel.value = ''; claudeDefaultEffort.value = ''
+    const session = { type: 'session' as const, model: 'gpt-5', cwd: '/c', toolCount: 0, defaultEffort: 'high' }
+    applyAgentEvent(makeTask({ harness: 'copilot', runModel: '', runEffort: '' }), session)
+    expect([claudeDefaultModel.value, claudeDefaultEffort.value]).toEqual(['', ''])
+    applyAgentEvent(makeTask({ runModel: '', runEffort: '' }), session)
+    expect([claudeDefaultModel.value, claudeDefaultEffort.value]).toEqual(['gpt-5', 'high'])
+    claudeDefaultModel.value = ''; claudeDefaultEffort.value = ''
+  })
+  it('shows a Copilot failure as it is, without the advice about signing in to Claude Code', () => {
+    const msg = 'GitHub Copilot is not signed in. authentication failed (401)'
+    const copilot = makeTask({ harness: 'copilot' })
+    applyAgentEvent(copilot, { type: 'result', ok: false, durationMs: 0, turns: 0, denials: [], error: msg })
+    expect(copilot.messages.at(-1)).toMatchObject({ kind: 'error', text: msg })
+    const claude = makeTask()
+    applyAgentEvent(claude, { type: 'result', ok: false, durationMs: 0, turns: 0, denials: [], error: msg })
+    expect((claude.messages.at(-1) as { text: string }).text).toMatch(/^Claude Code is not signed in/)
+  })
+  it('applies a Copilot run’s events like any other, and with only a total cost differences it', () => {
+    const task = makeTask({ harness: 'copilot' })
+    ;[
+      { type: 'text' as const, text: 'Done.\n<task-meta>{"state":"resolved","title":"T"}</task-meta>' },
+      { type: 'tool_start' as const, id: 'c', name: 'Bash', input: { command: 'ls' } },
+      { type: 'tool_end' as const, id: 'c', ok: true, output: 'a' },
+      { type: 'result' as const, ok: true, durationMs: 1, turns: 1, denials: [] },
+    ].forEach((e) => applyAgentEvent(task, e))
+    expect(task.status).toBe('done')
+    expect(task.title).toBe('T')
+    expect(tools(task)[0]).toMatchObject({ name: 'Bash', status: 'ok', output: 'a' })
+    expect(task.messages.at(-1)).toMatchObject({ kind: 'summary', costUsd: 0, totalCostUsd: 0 })
   })
 })

@@ -1,7 +1,8 @@
+import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { CommitCi, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
-  checkAgent(): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   cancelClone(taskId: string): Promise<void>
@@ -35,7 +36,7 @@ interface ElectronAPI {
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
   onCloneProgress(cb: (msg: { taskId: string; line: string }) => void): () => void
-  onAgentEvent(cb: (msg: { taskId: string; event: unknown }) => void): () => void
+  onAgentEvent(cb: (msg: { taskId: string; event: AgentEvent }) => void): () => void
 }
 
 declare global {
@@ -50,7 +51,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
       const i = await api.getAppInfo()
       return { runtime: 'electron', version: i.version, details: `Electron ${i.electron} on ${i.platform}` }
     },
-    checkAgent: () => api.checkAgent(),
+    checkAgent: (harness) => api.checkAgent(harness),
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),

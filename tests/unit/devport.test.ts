@@ -25,7 +25,7 @@ async function report(req: { devPort?: number }, guard: string | null = GUARD) {
   return new Promise<string>((resolve) => {
     let text = ''
     const runner = new AgentRunner((_id, ev: any) => {
-      if (ev.type === 'assistant') for (const b of ev.message.content) if (b.type === 'text') text += b.text
+      if (ev.type === 'text') text += ev.text
       if (ev.type === 'process_exit') resolve(text)
     }, undefined, { portGuardPath: guard ?? undefined })
     runner.send('t', { cwd, sessionId: SESSION, resume: false, prompt: 'which port are we on', ...req })

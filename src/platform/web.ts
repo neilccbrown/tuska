@@ -1,3 +1,4 @@
+import type { AgentEvent } from '../../electron/agentEvents'
 import type { Platform } from './types'
 
 /**
@@ -39,7 +40,7 @@ const needBackend = async () => {
 }
 
 type Listener<A extends unknown[]> = (...a: A) => void
-const agentListeners = new Set<Listener<[string, unknown]>>()
+const agentListeners = new Set<Listener<[string, AgentEvent]>>()
 const progressListeners = new Set<Listener<[string, string]>>()
 const syncListeners = new Set<Listener<[string[], string[]]>>()
 let events: EventSource | undefined

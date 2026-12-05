@@ -181,31 +181,31 @@ describe('AgentRunner with approvals (fake claude)', () => {
     broker.stop()
     return events
   }
-  const toolResult = (evs: any[], id: string) => evs.flatMap((e) => (e.type === 'user' ? e.message.content : [])).find((b: any) => b.tool_use_id === id)
+  const toolResult = (evs: any[], id: string) => evs.find((e) => e.type === 'tool_end' && e.id === id)
 
   it('pauses the run for a request, then carries on when allowed', async () => {
     const evs = await run('approval please', () => ({ allow: true }))
     const req = evs.find((e) => e.type === 'approval_request')
     expect(req).toMatchObject({ toolName: 'Bash', input: { command: 'make deploy' } })
-    expect(toolResult(evs, 'tool_3')).toMatchObject({ content: 'deployed OK' })
-    expect(evs.find((e) => e.type === 'result').permission_denials).toEqual([])
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ output: 'deployed OK' })
+    expect(evs.find((e) => e.type === 'result').denials).toEqual([])
   })
   it('tells the agent when refused, and records the denial', async () => {
     const evs = await run('approval please', () => ({ allow: false, message: 'Nope' }))
-    expect(toolResult(evs, 'tool_3')).toMatchObject({ is_error: true, content: 'Nope' })
-    expect(evs.find((e) => e.type === 'result').permission_denials).toHaveLength(1)
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ ok: false, output: 'Nope' })
+    expect(evs.find((e) => e.type === 'result').denials).toHaveLength(1)
   })
   it('does not ask again for an action the task already allows', async () => {
     const evs = await run('approval please', () => undefined, [approvalKey('Bash', { command: 'make deploy' })])
     expect(evs.some((e) => e.type === 'approval_request')).toBe(false)
-    expect(toolResult(evs, 'tool_3')).toMatchObject({ content: 'deployed OK' })
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ output: 'deployed OK' })
   })
   it('behaves as before (denied) when no broker is configured', async () => {
     const evs: any[] = []
     await new Promise<void>((resolve) => {
       new AgentRunner((_i, ev: any) => { evs.push(ev); if (ev.type === 'process_exit') resolve() }).send('t', { cwd: origin, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'approval please' })
     })
-    expect(toolResult(evs, 'tool_3')).toMatchObject({ is_error: true, content: 'This command requires approval' })
+    expect(toolResult(evs, 'tool_3')).toMatchObject({ ok: false, output: 'This command requires approval' })
   })
   it('validates allow rules from the renderer', async () => {
     const cwd = await cloneRepo(root, 'rules1', `file://${origin}`)

@@ -45,13 +45,12 @@ type Reading = { fiveHour?: UsageWindow; sevenDay?: UsageWindow }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-/** Extracts readings from a raw `rate_limit_event`; undefined if it carries none. */
-export function readingFromEvent(ev: any, now: number): Reading | undefined {
-  const w = ev?.rate_limit_info?.unifiedWindows
-  const read = (x: any): UsageWindow | undefined =>
+/** Extracts readings from a `quota` event; undefined if it carries none. */
+export function readingFromEvent(ev: { fiveHour?: { utilization: number; resetsAt: number }; sevenDay?: { utilization: number; resetsAt: number } } | null | undefined, now: number): Reading | undefined {
+  const read = (x: { utilization: number; resetsAt: number } | undefined): UsageWindow | undefined =>
     num(x?.utilization) && num(x?.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt, at: now } : undefined
-  const fiveHour = read(w?.five_hour)
-  const sevenDay = read(w?.seven_day)
+  const fiveHour = read(ev?.fiveHour)
+  const sevenDay = read(ev?.sevenDay)
   return fiveHour || sevenDay ? { fiveHour, sevenDay } : undefined
 }
 

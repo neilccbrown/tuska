@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
+import { HARNESS_IDS, harnessLabel, harnessOf } from '../model/harness'
 import { gitTargetChanged } from '../model/store'
+import type { HarnessId } from '../../electron/agentEvents'
 import type { Project } from '../model/types'
 
 const props = defineProps<{ open: boolean; project?: Project }>()
@@ -105,6 +107,13 @@ watch(() => props.open, (open) => {
             <p v-if="project" class="hint">{{ t('settings.git.project', { project: project.name }) }}</p>
           </fieldset>
           <template v-if="section === 'ai'">
+            <fieldset v-if="project">
+              <legend>{{ t('settings.ai.agent') }}</legend>
+              <select :aria-label="t('settings.ai.agentAria')" data-testid="harness-select" :value="harnessOf(project)" @change="project.harness = ($event.target as HTMLSelectElement).value === 'claude' ? undefined : ($event.target as HTMLSelectElement).value as HarnessId">
+                <option v-for="h in HARNESS_IDS" :key="h" :value="h">{{ harnessLabel(h) }}</option>
+              </select>
+              <p class="hint">{{ t('settings.ai.agentHint') }}</p>
+            </fieldset>
             <p class="hint">{{ t('settings.ai.hint') }}</p>
             <fieldset v-for="f in aiFields" :key="f.key">
               <legend>{{ f.label }}</legend>

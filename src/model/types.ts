@@ -1,3 +1,4 @@
+import type { HarnessId } from '../../electron/agentEvents'
 import type { TaskTypeId } from './taskTypes'
 
 export type TaskStatus = 'idle' | 'running' | 'awaiting-input' | 'error' | 'done'
@@ -167,6 +168,8 @@ export interface Task {
   draft: string
   /** When the current run started (ms since epoch); set when a prompt is sent. */
   runStartedAt?: number
+  /** The coding agent this task's conversation belongs to, fixed when the task is made (a session cannot move between agents). Claude Code when absent. */
+  harness?: HarnessId
   /** Model and effort chosen for this task with the header dropdowns; undefined follows the project's (or central) default. '' means Claude's own default. */
   model?: string
   effort?: string
@@ -190,6 +193,8 @@ export interface Project {
   devCommand?: string
   /** Prompt texts that override the central ones in Settings, for this project only. */
   prompts?: { upload?: string; explain?: string; instructions?: string }
+  /** The coding agent new tasks in this project use. Claude Code when absent. */
+  harness?: HarnessId
   /** Model and effort that override the central defaults in Settings, for this project's tasks. '' means Claude's own default. */
   ai?: { model?: string; effort?: string }
   /** Tool settings that override the central ones in Settings, for this project only. */

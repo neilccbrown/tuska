@@ -1,0 +1,58 @@
+import type { ApprovalBroker } from '../approvals'
+import type { AgentEvent, BackendCapabilities, HarnessId } from '../agentEvents'
+
+export interface SendRequest {
+  /** Which coding harness runs this prompt; Claude Code when absent. */
+  harness?: HarnessId
+  cwd: string
+  sessionId: string
+  /** False for the first prompt of a session (creates it); true afterwards (continues it). */
+  resume: boolean
+  prompt: string
+  /** Actions the user has already allowed for this task (see approvals.ts). */
+  allowRules?: string[]
+  /** This task's own dev-server port (web apps only); see setup.ts. */
+  devPort?: number
+  /** The user's own extra instructions, appended to the system prompt after ours. */
+  extraInstructions?: string
+  /** A model name or alias the harness understands; its own default when absent. */
+  model?: string
+  /** An effort level; the harness's own default when absent. */
+  effort?: string
+}
+
+/** What the runner hands a backend for one prompt. */
+export interface BackendContext {
+  taskId: string
+  /** Present when interactive approval is available; a backend that cannot use it simply ignores it. */
+  broker?: ApprovalBroker
+  portGuardPath?: string
+  /** Reports one normalised event. */
+  emit: (ev: AgentEvent) => void
+  /** Reports that the agent process is over (code -1 and a message if it could not start). Call exactly once, last. */
+  exit: (code: number | null, stderr: string) => void
+}
+
+/** A prompt's run in progress. */
+export interface BackendRun {
+  /** Stops it mid-run; the session stays on disk so the next prompt can continue it. */
+  interrupt(): void
+}
+
+export type BackendCheck = { ok: true } | { ok: false; problem: 'missing' | 'signed-out' }
+
+/**
+ * One coding harness. The runner (agent.ts) owns what is common to all of them (one run per task at a time, interrupts,
+ * noticing a push); a backend owns starting its agent and translating everything it says into AgentEvents.
+ */
+export interface AgentBackend {
+  /** Stable identifier, saved with tasks. */
+  readonly id: HarnessId
+  /** What to call it in the interface. */
+  readonly label: string
+  readonly capabilities: BackendCapabilities
+  /** Is it installed and signed in? Used at startup to warn before the first prompt fails. */
+  check(): Promise<BackendCheck>
+  /** Starts one prompt. Events and the final exit come back through `ctx`. */
+  start(req: SendRequest, ctx: BackendContext): BackendRun
+}

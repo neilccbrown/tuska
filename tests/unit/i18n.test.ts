@@ -35,3 +35,15 @@ describe('detectLocale', () => {
   })
   it('lists English first', () => { expect(LOCALES[0].code).toBe('en') })
 })
+
+describe('the coding agents', () => {
+  it('each has install instructions to link to, and a message for being missing and for being signed out', async () => {
+    const { HARNESSES } = await import('../../electron/agentEvents')
+    for (const [id, h] of Object.entries(HARNESSES)) {
+      expect(h.installUrl, id).toMatch(/^https:\/\//)
+      expect(en[`agent.missing.${id}` as keyof typeof en], id).toContain(h.binEnv)
+      expect(en[`agent.signed-out.${id}` as keyof typeof en], id).toBeTruthy()
+    }
+    expect(new Set(Object.values(HARNESSES).map((h) => h.installUrl)).size).toBe(Object.keys(HARNESSES).length)
+  })
+})

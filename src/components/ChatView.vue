@@ -14,6 +14,7 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
+import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task }>()
@@ -160,7 +161,7 @@ const diff = computed(() => {
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
         <span v-if="diff" class="diffstat" data-testid="diffstat" :title="`Lines changed as a pull request against the upstream main branch would show them (committed and uncommitted): ${diff.added} added, ${diff.removed} removed. New files only count once git-added`"><span class="add">+{{ diff.added }}</span> <span class="del">-{{ diff.removed }}</span></span>
-        <span class="agent-choice">
+        <span v-if="capabilitiesOf(task).effort" class="agent-choice">
           <select v-model="modelValue" data-testid="model-select" aria-label="AI model" title="AI model this task uses for its next prompt">
             <option value="">Model: {{ defaultModelLabel() }}</option>
             <option v-for="m in MODEL_CHOICES" :key="m" :value="m">Model: {{ m }}</option>

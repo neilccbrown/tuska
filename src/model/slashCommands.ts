@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import type { AgentCommands } from '../../electron/agentEvents'
 
 /** One "/" command the prompt box can complete. */
 export interface SlashCommand { name: string; description?: string }
@@ -58,13 +59,15 @@ function shorten(text: string, max = 110): string {
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`
 }
 
-/** Turns the init event's names (and the descriptions the host read from skill files) into the commands to offer. */
-export function commandsFromInit(ev: any): SlashCommand[] {
-  if (!Array.isArray(ev?.slash_commands)) return []
-  const hidden = new Set<string>(Array.isArray(ev.terminal_slash_commands) ? ev.terminal_slash_commands.filter((n: unknown) => typeof n === 'string') : [])
-  const described: Record<string, unknown> = ev.command_descriptions && typeof ev.command_descriptions === 'object' ? ev.command_descriptions : {}
+/** Turns a `session` event's command names (and the descriptions the host read from skill files) into the commands to offer. */
+export function commandsFromInit(ev: { commands?: AgentCommands } | null | undefined): SlashCommand[] {
+  const c = ev?.commands
+  const names = c?.names
+  if (!c || !Array.isArray(names)) return []
+  const hidden = new Set<string>(Array.isArray(c.hidden) ? c.hidden.filter((n: unknown) => typeof n === 'string') : [])
+  const described: Record<string, unknown> = c.descriptions && typeof c.descriptions === 'object' ? c.descriptions : {}
   const out: SlashCommand[] = []
-  for (const n of ev.slash_commands) {
+  for (const n of names) {
     if (typeof n !== 'string' || !n || n.startsWith('__') || hidden.has(n) || HEADLESS_HIDDEN.has(n)) continue
     // A plugin skill ("anthropic-skills:pdf") is described by the skill file of its short name.
     const d = described[n] ?? described[n.slice(n.lastIndexOf(':') + 1)]
@@ -99,8 +102,8 @@ function load(): SlashCommand[] {
 /** The commands Claude last reported. Kept across restarts so even a task that has not run yet can complete them. */
 export const slashCommands = ref<SlashCommand[]>(load())
 
-/** Remembers the list from a `system/init` event. */
-export function noteInit(ev: any) {
+/** Remembers the list from a `session` event. */
+export function noteInit(ev: { commands?: AgentCommands }) {
   const cmds = commandsFromInit(ev)
   if (!cmds.length) return
   slashCommands.value = cmds

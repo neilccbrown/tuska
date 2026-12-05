@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { BROKEN_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
+import { BROKEN_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FAKE_CODEX, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
 
 // Build a clean fixture repo and data dir once, in the main process (workers re-load this file).
 if (!process.env.PW_TEST_WORKER_INDEX) {
@@ -63,6 +63,7 @@ const env = {
   CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', // as if inherited from a Claude session: it forces `default` permission mode, so the app must drop it
   TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*,TUSKA_CANARY_PASSED', // the fake claude's own settings, and one canary
   CLAUDE_BIN: FAKE_CLAUDE, // the fake claude: no network, no cost, deterministic
+  CODEX_BIN: FAKE_CODEX, // likewise for Codex
   FAKE_CLAUDE_STATE: FAKE_ACCOUNT, // the fake's account-wide 5-hour meter (wiped with TMP each run)
   FAKE_CLAUDE_RESETS_IN_MIN: '150', // so the window is 2.5h old: an even 16%/h at the fake's 40%
 }

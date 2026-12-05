@@ -9,16 +9,15 @@ const w = (u: number, at: number, resetsAt = RESET): UsageWindow => ({ utilizati
 const MIN = 60_000
 
 describe('readingFromEvent', () => {
-  const event = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: {
-    five_hour: { utilization: 0.62, resetsAt: RESET, status: 'allowed' }, seven_day: { utilization: 0.32, resetsAt: RESET + 99, status: 'allowed' } } } }
+  const event = { fiveHour: { utilization: 0.62, resetsAt: RESET }, sevenDay: { utilization: 0.32, resetsAt: RESET + 99 } }
   it('reads both windows from a real-shaped event', () => {
     expect(readingFromEvent(event, 5)).toEqual({ fiveHour: { utilization: 0.62, resetsAt: RESET, at: 5 }, sevenDay: { utilization: 0.32, resetsAt: RESET + 99, at: 5 } })
   })
   it('copes with only one window', () => {
-    const e = { rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.1, resetsAt: RESET } } } }
+    const e = { fiveHour: { utilization: 0.1, resetsAt: RESET } }
     expect(readingFromEvent(e, 1)).toEqual({ fiveHour: { utilization: 0.1, resetsAt: RESET, at: 1 }, sevenDay: undefined })
   })
-  it.each([[{}], [{ rate_limit_info: {} }], [{ rate_limit_info: { unifiedWindows: { five_hour: { utilization: 'x', resetsAt: 1 } } } }], [null], [undefined]])('ignores an event with no usable reading: %j', (e) => {
+  it.each([[{}], [{ fiveHour: { utilization: 'x', resetsAt: 1 } }], [null], [undefined]])('ignores an event with no usable reading: %j', (e) => {
     expect(readingFromEvent(e, 1)).toBeUndefined()
   })
   it('records the newest readings in the state', () => {

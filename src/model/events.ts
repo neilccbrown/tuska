@@ -1,49 +1,9 @@
+import { HARNESSES, summarizeInput, type AgentEvent } from '../../electron/agentEvents'
+import { harnessOf } from './harness'
 import { claudeDefaultEffort, claudeDefaultModel } from './settings'
-import type { AgentState, ChatMessage, EffortEstimate, Task, TokenUsage } from './types'
+import type { AgentState, ChatMessage, EffortEstimate, Task } from './types'
 
-const MAX_OUTPUT = 20000
-
-const clip = (s: string) => (s.length > MAX_OUTPUT ? `${s.slice(0, MAX_OUTPUT)}\n… (${s.length - MAX_OUTPUT} more characters)` : s)
-
-/** Short one-line description of a tool's input, e.g. the command or file path. */
-export function summarizeInput(input: Record<string, unknown> | undefined): string {
-  const v = input?.command ?? input?.file_path ?? input?.pattern ?? input?.path ?? input?.url ?? input?.query ?? input?.detail ?? ''
-  return String(v)
-}
-
-function resultText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) return content.map((b) => (b?.type === 'text' ? b.text : '')).filter(Boolean).join('\n')
-  return ''
-}
-
-/** Flattens an Edit result's structuredPatch hunks into diff lines. */
-function flattenPatch(result: any): string[] | undefined {
-  const hunks = result?.structuredPatch
-  if (!Array.isArray(hunks) || !hunks.length) return undefined
-  const out: string[] = []
-  for (const h of hunks) {
-    out.push(`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`)
-    out.push(...(h.lines ?? []))
-  }
-  return out
-}
-
-/** Sums Claude's per-model usage map (modelUsage-style) into one cost and token count. */
-function sumModelUsage(map: any): { costUsd: number; tokens: TokenUsage } | undefined {
-  const models = map && typeof map === 'object' ? Object.values<any>(map) : []
-  if (!models.length) return undefined
-  const t: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-  let costUsd = 0
-  for (const m of models) {
-    costUsd += m.costUSD ?? 0
-    t.input += m.inputTokens ?? 0
-    t.output += m.outputTokens ?? 0
-    t.cacheRead += m.cacheReadInputTokens ?? 0
-    t.cacheWrite += m.cacheCreationInputTokens ?? 0
-  }
-  return { costUsd, tokens: t }
-}
+export { summarizeInput }
 
 export interface TaskMeta {
   state?: AgentState
@@ -125,7 +85,7 @@ export function splitVerification(text: string): { body: string; verification?: 
  */
 export function friendlyAgentError(text: string): string {
   if (/\bENOENT\b|command not found|not recognized as an internal or external command/i.test(text) && /claude/i.test(text)) {
-    return `Tuska could not find the \`claude\` command. Install Claude Code (https://docs.claude.com/en/docs/claude-code), or set CLAUDE_BIN to its full path, then send your prompt again.\n\n${text}`
+    return `Tuska could not find the \`claude\` command. Install Claude Code (${HARNESSES.claude.installUrl}), or set CLAUDE_BIN to its full path, then send your prompt again.\n\n${text}`
   }
   if (/invalid api key|please run \/login|not logged in|authentication[_ ]?(error|failed)|failed to authenticate|oauth token has expired|\b401\b/i.test(text)) {
     return `Claude Code is not signed in. Run \`claude\` in a terminal and use /login (or set ANTHROPIC_API_KEY), then send your prompt again.\n\n${text}`
@@ -134,80 +94,67 @@ export function friendlyAgentError(text: string): string {
 }
 
 export function fail(task: Task, text: string) {
-  task.messages.push({ kind: 'error', text: friendlyAgentError(text) })
+  // The advice is about the Claude CLI; another agent's own message is shown as it is.
+  task.messages.push({ kind: 'error', text: harnessOf(task) === 'claude' ? friendlyAgentError(text) : text })
   task.status = 'error'
 }
 
 /**
- * Translates one raw Claude `stream-json` event (or our synthetic `process_exit`) into typed
- * transcript items and task status changes. Pure apart from mutating `task`.
+ * Applies one harness-neutral agent event (see electron/agentEvents.ts) to a task: typed transcript items and status
+ * changes. Pure apart from mutating `task`. Each backend translates its own wire format into these events first.
  */
-export function applyAgentEvent(task: Task, ev: any) {
+export function applyAgentEvent(task: Task, ev: AgentEvent) {
   if (!ev) return
-  if (ev.type !== 'process_exit') task.sessionStarted = true // the CLI has created the session
-  const parentId: string | undefined = ev.parent_tool_use_id ?? undefined
+  if (ev.type !== 'process_exit') task.sessionStarted = true // the harness has created the session
 
   switch (ev.type) {
-    case 'system': {
-      if (ev.subtype !== 'init') break
-      if (task.runModel === '' && typeof ev.model === 'string' && ev.model) claudeDefaultModel.value = ev.model // no model was asked for, so this is what Default means
+    case 'session': {
+      // Some agents choose the conversation's id themselves; it is what must be used to continue it.
+      if (ev.sessionId && ev.sessionId !== task.sessionId) task.sessionId = ev.sessionId
+      const claude = harnessOf(task) === 'claude' // "Default" model and effort are Claude's settings
+      if (claude && task.runModel === '' && ev.model) claudeDefaultModel.value = ev.model // no model was asked for, so this is what Default means
       // Every prompt starts a new process and re-announces the session; only note it when it changes.
-      if (task.runEffort === '') claudeDefaultEffort.value = typeof ev.default_effort === 'string' ? ev.default_effort : '' // no effort was asked for, so this is what Default means
+      if (claude && task.runEffort === '') claudeDefaultEffort.value = ev.defaultEffort ?? '' // no effort was asked for, so this is what Default means
       const last = [...task.messages].reverse().find((m) => m.kind === 'session')
       if (!last || (last.kind === 'session' && last.model !== ev.model)) {
-        task.messages.push({ kind: 'session', model: String(ev.model ?? ''), toolCount: ev.tools?.length ?? 0, cwd: String(ev.cwd ?? ''), permissionMode: typeof ev.permissionMode === 'string' ? ev.permissionMode : undefined })
+        task.messages.push({ kind: 'session', model: ev.model, toolCount: ev.toolCount, cwd: ev.cwd, permissionMode: ev.permissionMode })
       }
       break
     }
-    case 'assistant':
-      for (const block of ev.message?.content ?? []) {
-        if (block.type === 'text' && block.text?.trim()) {
-          const { text: withoutEstimate, estimate } = extractEffortEstimate(block.text)
-          if (estimate) task.effortEstimate = estimate
-          const { text, meta } = extractTaskMeta(withoutEstimate)
-          if (meta?.state) task.reportedState = meta.state
-          if (meta?.title) task.title = meta.title
-          if (meta?.description) task.description = meta.description
-          const { body, verification } = splitVerification(text)
-          if (body) task.messages.push({ kind: 'assistant', text: body })
-          if (verification) task.messages.push({ kind: 'verification', text: verification })
-        }
-        else if (block.type === 'thinking' && block.thinking?.trim()) task.messages.push({ kind: 'thinking', text: block.thinking })
-        else if (block.type === 'tool_use') {
-          task.messages.push({ kind: 'tool', id: block.id, name: block.name, input: block.input ?? {}, status: 'running', parentId })
-        }
-      }
+    case 'text': {
+      if (!ev.text.trim()) break
+      const { text: withoutEstimate, estimate } = extractEffortEstimate(ev.text)
+      if (estimate) task.effortEstimate = estimate
+      const { text, meta } = extractTaskMeta(withoutEstimate)
+      if (meta?.state) task.reportedState = meta.state
+      if (meta?.title) task.title = meta.title
+      if (meta?.description) task.description = meta.description
+      const { body, verification } = splitVerification(text)
+      if (body) task.messages.push({ kind: 'assistant', text: body })
+      if (verification) task.messages.push({ kind: 'verification', text: verification })
       break
-    case 'user': {
-      const blocks = (Array.isArray(ev.message?.content) ? ev.message.content : []).filter((b: any) => b.type === 'tool_result')
-      for (const b of blocks) {
-        const tool = [...task.messages].reverse().find((m): m is Extract<ChatMessage, { kind: 'tool' }> => m.kind === 'tool' && m.id === b.tool_use_id)
-        if (!tool) continue
-        tool.status = b.is_error ? 'error' : 'ok'
-        tool.output = clip(resultText(b.content))
-        // The structured result belongs to a single tool call; only trust it when unambiguous.
-        if (blocks.length === 1) tool.patch = flattenPatch(ev.tool_use_result)
-      }
+    }
+    case 'thinking':
+      if (ev.text.trim()) task.messages.push({ kind: 'thinking', text: ev.text })
+      break
+    case 'tool_start':
+      task.messages.push({ kind: 'tool', id: ev.id, name: ev.name, input: ev.input ?? {}, status: 'running', parentId: ev.parentId })
+      break
+    case 'tool_end': {
+      const tool = [...task.messages].reverse().find((m): m is Extract<ChatMessage, { kind: 'tool' }> => m.kind === 'tool' && m.id === ev.id)
+      if (!tool) break
+      tool.status = ev.ok ? 'ok' : 'error'
+      tool.output = ev.output
+      tool.patch = ev.patch
       break
     }
     case 'result': {
-      // `total_cost_usd` is cumulative for the whole (resumed) session, so it can't be summed.
-      // The per-prompt figure is in `model_usage_since_last_result`; fall back to differencing totals.
-      const totalCostUsd: number = ev.total_cost_usd ?? 0
+      // A harness may report a per-prompt cost, or only a running total for the session; with only a total, difference it.
+      const totalCostUsd = ev.totalCostUsd ?? 0
       const prev = [...task.messages].reverse().find((m) => m.kind === 'summary')
-      const perPrompt = sumModelUsage(ev.model_usage_since_last_result)
-      const costUsd = perPrompt?.costUsd ?? Math.max(0, totalCostUsd - (prev?.kind === 'summary' ? prev.totalCostUsd : 0))
-      task.messages.push({
-        kind: 'summary',
-        ok: !ev.is_error,
-        durationMs: ev.duration_ms ?? 0,
-        costUsd,
-        totalCostUsd,
-        tokens: perPrompt?.tokens,
-        turns: ev.num_turns ?? 0,
-        denials: (ev.permission_denials ?? []).map((d: any) => ({ tool: String(d.tool_name), detail: summarizeInput(d.tool_input) })),
-      })
-      if (ev.is_error) fail(task, String(ev.result ?? 'The agent reported an error'))
+      const costUsd = ev.costUsd ?? Math.max(0, totalCostUsd - (prev?.kind === 'summary' ? prev.totalCostUsd : 0))
+      task.messages.push({ kind: 'summary', ok: ev.ok, durationMs: ev.durationMs, costUsd, totalCostUsd, tokens: ev.tokens, turns: ev.turns, denials: ev.denials })
+      if (!ev.ok) fail(task, ev.error ?? 'The agent reported an error')
       else {
         // The agent's turn is over. If it says the original request is resolved the task is done (the user
         // can still come back with more); otherwise it's waiting for us.
