@@ -22,15 +22,15 @@ Note: you need to already have the "claude" command installed and on your path, 
 ## Limited features
 
 Tuska currently has quite a limited focus that suits me specifically:
- - Only Claude Code CLI, not other AI harnesses
+ - A focus on Claude Code CLI.  In theory Copilot and Codex are supported but I've not tested them.
  - Only Github, not yet Gitlab or other systems
  - A heavy focus on projects which use CI for running tests
  - Only Git, no other VCS
  - No support for sync between devices
  - Focus on npm-based web systems
- - Focus on small-team projects with rapid AI-based development
+ - Focus on small-team or solo projects with rapid AI-based development
 
-I may or may not generalise some of this in future.  Gitlab support is quite likely at some point, for example, and perhaps other AI harnesses.
+I may or may not generalise some of this in future.
 
 Below are some questions you might have and their answers.
 
