@@ -153,7 +153,7 @@ function submit() {
       <template v-if="editing || step === 2">
         <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">Detected a web project ({{ detection.webApp.framework }}).</p>
         <p v-else-if="!editing" class="detected" data-testid="detected">No web project detected.</p>
-        <label>
+        <label v-if="!editing && detection?.webApp">
           Dev server command <span class="opt">(optional)</span>
           <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
           <span class="help">Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.</span>

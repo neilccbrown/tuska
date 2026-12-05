@@ -31,7 +31,10 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
   if (upstream) await dialog.getByLabel('Upstream repository URL').fill(upstream)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
-  await dialog.getByLabel('Dev server command').fill(devCommand)
+  // The field only exists for a detected web project.
+  const devField = dialog.getByLabel('Dev server command')
+  if (await devField.count()) await devField.fill(devCommand)
+  else expect(devCommand).toBe('')
   if (doneWhen) await dialog.getByRole('radio', { name: doneWhen }).check()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()

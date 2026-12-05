@@ -236,7 +236,7 @@ test('the new-project wizard offers three ways of being Done, CI passing by defa
   await expect(dialog.getByRole('radio', { name: 'The change is in the target branch' })).not.toBeChecked()
   await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).not.toBeChecked()
   await dialog.getByRole('radio', { name: 'A pull request has been created' }).check()
-  await dialog.getByLabel('Dev server command').fill('')
+  await expect(dialog.getByLabel('Dev server command')).toHaveCount(0) // not a web project
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 
@@ -589,4 +589,17 @@ test('the Engage tab sets the instructions and the starters for every project, a
   const projectDialog = await openProjectSettings(page)
   await expect(projectDialog.getByRole('tab', { name: 'Prompts' })).toBeVisible()
   await expect(projectDialog.getByRole('tab', { name: 'Engage' })).toHaveCount(0)
+})
+
+test('a project’s dev server command is set in its Tools settings', async ({ page }) => {
+  await addProject(page)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Tools' }).click()
+  const field = dialog.getByLabel('Dev server command')
+  await expect(field).toHaveValue('')
+  await field.fill('npm run dev')
+  await field.blur()
+  await dialog.getByRole('tab', { name: 'Git' }).click()
+  await dialog.getByRole('tab', { name: 'Tools' }).click()
+  await expect(field).toHaveValue('npm run dev')
 })

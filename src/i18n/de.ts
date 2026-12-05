@@ -16,6 +16,8 @@ export const de: Messages = {
   'settings.tab.tools': 'Werkzeuge',
   'settings.tools.terminal': 'Terminal-Befehl',
   'settings.tools.terminal.hint': 'Wird von der Schaltfläche Terminal öffnen im Ordner der Aufgabe ausgeführt. {path} steht für den Ordner, z. B. open -a iTerm {path}. Leer lassen für das Standardterminal des Systems.',
+  'settings.tools.devServer': 'Dev-Server-Befehl',
+  'settings.tools.devServer.hint': "Wird im Checkout jeder neuen Aufgabe auf deren eigenem Port gestartet. Leer lassen, um beim Anlegen der ersten Aufgabe gefragt zu werden.",
   'settings.git.project': 'Gilt nur für das Projekt {project}.',
   'settings.git.autoFetch': 'Vom Remote abrufen alle (Minuten)',
   'settings.git.autoFetch.hint': 'Solange Tuska das Fenster ist, das Sie benutzen, ruft es den Remote jedes Projekts so oft ab, damit die +N / -X-Zähler anderswo gemergte Arbeit bemerken. War es nicht im Gebrauch, ruft es beim Zurückkehren ab. Ganze Minuten; 0 schaltet es aus.',

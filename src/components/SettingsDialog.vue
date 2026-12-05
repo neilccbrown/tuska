@@ -4,7 +4,7 @@ import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
-import { gitTargetChanged } from '../model/store'
+import { gitTargetChanged, setDevCommand } from '../model/store'
 import type { HarnessId } from '../../electron/agentEvents'
 import type { Project } from '../model/types'
 
@@ -55,6 +55,13 @@ function setOverride(key: PromptKey, on: boolean) {
 }
 function setOverrideText(key: PromptKey, text: string) {
   if (props.project) props.project.prompts = { ...props.project.prompts, [key]: text }
+}
+
+function setDevCommandText(text: string) {
+  const p = props.project
+  if (!p) return
+  if (text.trim()) setDevCommand(p, text)
+  else p.devCommand = undefined
 }
 
 const toolOverridden = computed(() => props.project?.tools?.terminalCommand !== undefined)
@@ -149,6 +156,16 @@ watch(() => props.open, (open) => {
                 :value="project.autoFetchMinutes ?? autoFetchMinutes" @change="setAutoFetchProject"
               >
             </template>
+          </fieldset>
+          <fieldset v-if="section === 'tools' && project">
+            <legend>{{ t('settings.tools.devServer') }}</legend>
+            <label class="stack">
+              <span class="hint">{{ t('settings.tools.devServer.hint') }}</span>
+              <input
+                :aria-label="t('settings.tools.devServer')" type="text" spellcheck="false" placeholder="npm run dev"
+                :value="project.devCommand ?? ''" @change="setDevCommandText(($event.target as HTMLInputElement).value)"
+              >
+            </label>
           </fieldset>
           <template v-if="section === 'ai'">
             <fieldset>

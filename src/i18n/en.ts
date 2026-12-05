@@ -17,6 +17,8 @@ export const en = {
   'settings.tab.tools': 'Tools',
   'settings.tools.terminal': 'Terminal command',
   'settings.tools.terminal.hint': 'Run in the task\'s folder by the Open terminal button. Use {path} for the folder, e.g. open -a iTerm {path}. Leave blank for the system\'s standard terminal.',
+  'settings.tools.devServer': 'Dev server command',
+  'settings.tools.devServer.hint': "Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.",
   'settings.git.project': 'Applies to the project {project} only.',
   'settings.git.autoFetch': 'Fetch from the remote every (minutes)',
   'settings.git.autoFetch.hint': 'While Tuska is the window you are using, it fetches each project\'s remote this often, so the +N / -X counts notice work merged elsewhere. If it was not in use, it fetches when you come back. Whole minutes; 0 turns it off.',
