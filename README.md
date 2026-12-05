@@ -26,6 +26,7 @@ Tuska currently has quite a limited focus that suits me specifically:
  - Only Github, not yet Gitlab or other systems
  - A heavy focus on projects which use CI for running tests
  - Only Git, no other VCS
+ - No support for sync between devices
  - Focus on npm-based web systems
  - Focus on small-team projects with rapid AI-based development
 
@@ -62,6 +63,10 @@ Plus, the idea of someone who once briefly saw a dead walrus and drew a bad pict
 ## Are you an AI proponent?
 
 No.  I think we need better legislation on its environmental effects, and I worry about its societal effects.  But as a working programmer it's clear that unless AI is banned for coding (which I wouldn't object to) or becomes punitively expensive (remains to be seen), that's how we have to work if we don't want to be left behind.  So for my work as it stands right now, this tool suits me on most of my projects.
+
+## Are you an AI coding expert?
+
+Absolutely not.  I'm still fumbling around trying to understand all of it.  One part of my motivation is that I feel it's hard to understand how it works and how to use all of its features; I want software that supports me better in getting the most out of it.
 
 ## Can you add these ten features, or accept my PRs for them?
 
