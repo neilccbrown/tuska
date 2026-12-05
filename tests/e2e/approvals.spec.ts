@@ -26,10 +26,11 @@ test('a command that needs permission shows an approval card and pauses the task
   await expect(icon(page)).toHaveClass(/awaiting-input/) // waiting for you
 })
 
-test('while waiting, the task cannot be sent another prompt or archived', async ({ page }) => {
+test('while waiting, another prompt is only queued, Interrupt is offered, and the task cannot be archived', async ({ page }) => {
   await askForApproval(page)
   await prompt(page).fill('another thing')
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0) // Interrupt takes its place
+  await page.getByRole('button', { name: 'Enter', exact: true }).click()
+  await expect(page.getByTestId('queued-message')).toHaveCount(1) // held back, not sent
   await expect(page.getByRole('button', { name: 'Interrupt' })).toBeEnabled()
   await taskRow(page, 'Task 1').click({ button: 'right' })
   await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeDisabled()

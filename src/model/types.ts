@@ -170,6 +170,8 @@ export interface Task {
   engagements?: Task[]
   /** Unsent text in the prompt box. */
   draft: string
+  /** Messages written while the agent was busy: each is sent, in order, once it is ready. */
+  queued?: { id: string; text: string }[]
   /** An Engage conversation only: when its last message arrived or was sent (ms since epoch). */
   lastAt?: number
   /** When the current run started (ms since epoch); set when a prompt is sent. */

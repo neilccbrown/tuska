@@ -71,5 +71,7 @@ export const fr: Messages = {
   'chat.interrupt': 'Interrompre',
   'chat.interrupt.title': 'Arrêter l’agent maintenant. Son travail est conservé et votre prochain prompt le reprend',
   'chat.send': 'Envoyer',
+  'chat.queued.cancel': 'Annuler ce message en attente',
+  'chat.queue.title': 'Envoyer quand l’agent aura fini son travail en cours',
   'chat.send.title': "Envoyer le message à l'IA",
 }

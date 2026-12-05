@@ -20,7 +20,7 @@ import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -99,7 +99,7 @@ const nothingToContribute = computed(() => {
 })
 const progressPending = computed(() => props.task.messages.some((m) => m.kind === 'note' && m.pending))
 const canEngage = () => !!props.task.type && props.task.checkout?.state === 'ready'
-const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !isBusy(props.task) && !!draft.value.trim()
+const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !!draft.value.trim()
 
 // On a task with no type yet the first keystroke turns it into a free text task.
 function onInput() { if (!props.task.type && draft.value) emit('freeText', draft.value) }
@@ -288,8 +288,13 @@ const diff = computed(() => {
         </div>
         <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
-      <div v-if="task.status === 'running' && task.messages.length" class="hint working">Working…<template v-if="elapsed"> {{ elapsed }}</template>
+      <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">Working…<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else>Waiting for you…</template>
+        <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-if="showProgress" type="button" class="secondary progress-btn" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
+      </div>
+      <div v-for="q in task.queued" :key="q.id" class="queued" data-testid="queued-message">
+        <div class="plain queued-bubble">{{ q.text }}</div>
+        <button type="button" class="queued-cancel" :title="t('chat.queued.cancel')" :aria-label="t('chat.queued.cancel')" @click="emit('cancelQueued', q.id)">×</button>
       </div>
       <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">Resend last prompt</button>
     </div>
@@ -316,8 +321,7 @@ const diff = computed(() => {
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting', { until: untilText(task.finish.mode) }) : t('chat.done.title', { until: untilText(doneWhenFor(project)) })" @click="emit('done')">{{ t('chat.done') }}</button>
         <button v-else-if="nothingToContribute" type="button" :title="t('chat.archive.title')" @click="emit('archive')">{{ t('chat.archive') }}</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? t('chat.upload.title') : t('chat.upload.nothing')" @click="emit('upload')">{{ t('chat.upload') }}</button>
-        <button v-if="isBusy(task) && task.checkout?.state === 'ready'" type="button" class="danger" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
-        <button v-else type="submit" :disabled="!canSend()" :title="t('chat.send.title')">{{ t('chat.send') }}</button>
+        <button type="submit" :disabled="!canSend()" :title="isBusy(task) ? t('chat.queue.title') : t('chat.send.title')">{{ t('chat.send') }}</button>
       </div>
     </form>
   </div>
@@ -378,7 +382,12 @@ code { font-size: 0.846rem; }
 .log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 0.923rem ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { color: var(--fg-dim); margin: 0; }
 .working { display: flex; align-items: center; gap: 8px; }
-.progress-btn { padding: 0 8px; font-size: 0.846rem; }
+.progress-btn, .interrupt-btn { padding: 0 8px; font-size: 0.846rem; }
+.interrupt-btn { background: #f4b6c8; color: #6b1230; }
+.queued { position: relative; align-self: flex-end; max-width: 80%; opacity: .55; }
+.queued-bubble { background: var(--bg-selected); padding: 8px 28px 8px 12px; border-radius: 10px; }
+.queued-cancel { position: absolute; top: 3px; right: 5px; width: 18px; height: 18px; padding: 0; border-radius: 9px; line-height: 16px; font-size: 14px; background: transparent; color: var(--fg); }
+.queued-cancel:hover { background: var(--bg-hover); }
 .input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
@@ -389,5 +398,4 @@ textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: #fff; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
-button.danger { background: var(--c-error); }
 </style>

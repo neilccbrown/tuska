@@ -95,15 +95,23 @@ test('a second prompt resumes the same session', async ({ page }) => {
   await expect(page.getByText('Session was resumed')).toBeVisible()
 })
 
-test('send is replaced by Interrupt while the agent works, and the task shows as running', async ({ page }) => {
+test('Interrupt shows while the agent works, and a message sent meanwhile is queued, then sent, and can be cancelled', async ({ page }) => {
   await newTask(page)
   await ask(page, 'slow one', false)
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/running/)
-  await prompt(page).fill('another')
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Interrupt' })).toBeVisible()
+  await prompt(page).fill('another')
+  await page.getByRole('button', { name: 'Enter', exact: true }).click()
+  await prompt(page).fill('dropped')
+  await prompt(page).press('Enter')
+  const queued = page.getByTestId('queued-message')
+  await expect(queued).toHaveCount(2)
+  await queued.nth(1).getByRole('button', { name: 'Cancel this queued message' }).click()
+  await expect(queued).toHaveCount(1)
   await expect(page.getByText('You said: slow one')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
+  await expect(page.getByText('You said: another')).toBeVisible({ timeout: 20000 }) // the queued message went out by itself
+  await expect(queued).toHaveCount(0)
+  await expect(page.getByText('You said: dropped')).toHaveCount(0)
 })
 
 test('a failing run shows the error and marks the task as failed', async ({ page }) => {
@@ -156,13 +164,13 @@ test('the Working indicator shows how long the run has taken, and drops it when 
   await newTask(page)
   await ask(page, 'glacial one', false)
   const hint = page.locator('.hint', { hasText: 'Working' })
-  await expect(hint).toHaveText(/^Working…\s*0s$/)
-  await expect(hint).toHaveText(/^Working…\s*[1-9]s$/) // it ticks
+  await expect(hint).toHaveText(/^Working…\s*0s\s*Interrupt$/)
+  await expect(hint).toHaveText(/^Working…\s*[1-9]s\s*Interrupt$/) // it ticks
   await expect(page.getByText('You said: glacial one')).toBeVisible({ timeout: 15000 })
   await expect(hint).toHaveCount(0)
 
   await ask(page, 'glacial two', false) // each run starts again from zero
-  await expect(page.locator('.hint', { hasText: 'Working' })).toHaveText(/^Working…\s*[0-1]s$/)
+  await expect(page.locator('.hint', { hasText: 'Working' })).toHaveText(/^Working…\s*[0-1]s\s*Interrupt$/)
 })
 
 test('a reply that mentions the task-meta tag in its prose is not truncated at the mention', async ({ page }) => {

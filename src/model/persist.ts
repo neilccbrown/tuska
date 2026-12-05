@@ -39,6 +39,9 @@ function migrateMessage(m: any): ChatMessage {
 
 function repairTask(t: Task, orphanedApprovals: string[]): Task {
   const task: Task = { ...t, messages: (t.messages ?? []).map(migrateMessage), draft: t.draft ?? '' }
+  // Messages still waiting for the agent when the app closed go back into the prompt box rather than being lost.
+  if (task.queued?.length) task.draft = [...task.queued.map((q) => q.text), task.draft].filter(Boolean).join('\n\n')
+  delete task.queued
   if (task.engage) task.engage = repairTask(task.engage, orphanedApprovals)
   if (task.engagements) task.engagements = task.engagements.map((e) => repairTask(e, orphanedApprovals))
   delete task.devServer // servers do not outlive the app; the host reports any that are still running

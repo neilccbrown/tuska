@@ -131,5 +131,7 @@ export const de: Messages = {
   'chat.interrupt': 'Unterbrechen',
   'chat.interrupt.title': 'Den Agenten jetzt stoppen. Seine bisherige Arbeit bleibt erhalten und dein nächster Prompt setzt sie fort',
   'chat.send': 'Senden',
+  'chat.queued.cancel': 'Diese wartende Nachricht abbrechen',
+  'chat.queue.title': 'Senden, sobald der Agent mit der aktuellen Arbeit fertig ist',
   'chat.send.title': 'Nachricht an die KI senden',
 }

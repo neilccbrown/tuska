@@ -282,6 +282,29 @@ describe('sending a prompt', () => {
   })
 })
 
+describe('queued messages', () => {
+  const finishRun = (id: string) => { agentCb!({ taskId: id, event: { type: 'result', ok: true, durationMs: 1, turns: 1, costUsd: 0, totalCostUsd: 0, denials: [] } }); agentCb!({ taskId: id, event: { type: 'process_exit', code: 0, stderr: '' } }) }
+  it('holds messages sent while busy, lets any be cancelled, and sends the rest in order as the agent frees up', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('q1', { status: 'running' })] }]
+    const t = S.projects.value[0].tasks[0]
+    sent = []
+    for (const text of ['one', 'two', 'three']) { t.draft = text; S.sendPrompt(t) }
+    expect(t.draft).toBe('')
+    expect(t.queued!.map((q) => q.text)).toEqual(['one', 'two', 'three'])
+    expect(t.messages).toHaveLength(0)
+    S.cancelQueued(t, t.queued![1].id)
+    finishRun('q1')
+    expect(sent.map((r) => r.prompt)).toEqual(['one'])
+    expect(t.queued!.map((q) => q.text)).toEqual(['three'])
+    expect(t.status).toBe('running')
+    finishRun('q1')
+    expect(sent.map((r) => r.prompt)).toEqual(['one', 'three'])
+    expect(t.queued).toBeUndefined()
+    finishRun('q1')
+  })
+})
+
 describe('manually editing a file in the task', () => {
   const setup = async (over = {}) => {
     const S = await loadStore()

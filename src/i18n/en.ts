@@ -132,6 +132,8 @@ export const en = {
   'chat.interrupt': 'Interrupt',
   'chat.interrupt.title': 'Stop the agent now. Its work so far is kept and your next prompt carries on from it',
   'chat.send': 'Enter',
+  'chat.queued.cancel': 'Cancel this queued message',
+  'chat.queue.title': 'Send after the agent finishes its current work',
   'chat.send.title': 'Send message to the AI',
 } as const
 

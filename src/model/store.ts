@@ -483,9 +483,26 @@ export function interruptTask(task: Task) {
 
 export function sendPrompt(task: Task) {
   const text = task.draft.trim()
-  if (!text || isBusy(task) || task.checkout?.state !== 'ready') return
+  if (!text || task.checkout?.state !== 'ready') return
   task.draft = ''
-  dispatchPrompt(task, text)
+  // While the agent is busy the message waits its turn.
+  if (isBusy(task) || task.queued?.length) (task.queued ??= []).push({ id: uuid(), text })
+  else dispatchPrompt(task, text)
+}
+
+/** Withdraws a queued message before it is sent. */
+export function cancelQueued(task: Task, id: string) {
+  if (!task.queued) return
+  task.queued = task.queued.filter((q) => q.id !== id)
+  if (!task.queued.length) task.queued = undefined
+}
+
+/** Once the agent is free, sends the next queued message. A failed run holds the queue back: the user decides what to do. */
+function sendNextQueued(task: Task) {
+  if (!task.queued?.length || isBusy(task) || task.status === 'error' || task.checkout?.state !== 'ready') return
+  const next = task.queued.shift()!
+  if (!task.queued.length) task.queued = undefined
+  dispatchPrompt(task, next.text)
 }
 
 /** The Upload button: sends the (configurable) upload prompt, leaving whatever is in the prompt box alone. */
@@ -829,6 +846,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
   if (task.id.startsWith('engage-')) task.lastAt = Date.now() // the latest message, for telling earlier engagements apart
   if ((type === 'process_exit' || type === 'result') && !task.id.startsWith('engage-')) { void refreshRepoState(task); void advanceFinish(task) }
+  if (type === 'process_exit' && !task.id.startsWith('engage-')) sendNextQueued(task)
 }
 
 // Git reports each phase 0-100% separately. Map phases onto one overall scale; the data transfer

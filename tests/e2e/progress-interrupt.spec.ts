@@ -11,10 +11,10 @@ test.beforeEach(async ({ page, request }) => {
   await newTask(page)
 })
 
-test('while the agent runs, Send is replaced by Interrupt, which goes away afterwards', async ({ page }) => {
+test('while the agent runs, Interrupt is there at once and goes away afterwards', async ({ page }) => {
   await expect(progress(page)).toHaveCount(0)
   await ask(page, 'glacial one', false)
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeDisabled() // Send stays (empty prompt), to queue messages
   await expect(progress(page)).toHaveCount(0) // only offered once the run has taken 15s
   await expect(interrupt(page)).toBeEnabled()
   await expect(page.getByText('You said: glacial one')).toBeVisible({ timeout: 20000 }) // the run finishes by itself
