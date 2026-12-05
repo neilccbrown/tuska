@@ -32,6 +32,15 @@ test('it still restarts when there is nothing new to pull', async ({ page }) => 
   expect(fs.existsSync(DOGFOOD_RESTART_FILE)).toBe(true)
 })
 
+test('a pull that changes dependencies asks the supervisor to reinstall instead of installing under the running app', async ({ page }) => {
+  fs.writeFileSync(`${DOGFOOD_ORIGIN}/package.json`, JSON.stringify({ name: 'x', version: '1.0.0', private: true }))
+  git(DOGFOOD_ORIGIN, 'add -A'); git(DOGFOOD_ORIGIN, 'commit -qm deps')
+  await page.getByRole('button', { name: 'Dogfood' }).click()
+  await expect(page.getByRole('status')).toContainText('Updated')
+  expect(fs.readFileSync(DOGFOOD_RESTART_FILE, 'utf8')).toBe('install')
+  expect(fs.existsSync(`${DOGFOOD_REPO}/node_modules`)).toBe(false)
+})
+
 test('a pull that cannot fast-forward shows git\'s error and does not restart', async ({ page }) => {
   commitOnOrigin('upstream-change')
   fs.writeFileSync(`${DOGFOOD_REPO}/README.md`, 'local-change\n') // a local commit that diverges from upstream

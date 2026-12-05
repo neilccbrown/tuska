@@ -21,6 +21,7 @@ const bin = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 
 let child
 let restarting = false
+let installFirst = false
 let stopping = false
 
 function start() {
@@ -32,8 +33,19 @@ function start() {
   const me = child
   child.on('exit', (code) => {
     if (me !== child) return
-    if (restarting) { restarting = false; console.log('[dev] restarting'); start() } else process.exit(code ?? 0)
+    if (restarting) {
+      restarting = false
+      // The whole stack is down now, so nothing is reading node_modules while npm ci rebuilds it.
+      if (installFirst) { installFirst = false; reinstall() }
+      console.log('[dev] restarting'); start()
+    } else process.exit(code ?? 0)
   })
+}
+
+function reinstall() {
+  console.log('[dev] dependencies changed: running npm ci with the app stopped')
+  const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--no-audit', '--no-fund'], { stdio: 'inherit', shell: process.platform === 'win32' })
+  if (r.status !== 0) console.error(`[dev] npm ci failed (${r.status ?? r.error?.message}); restarting anyway`)
 }
 
 function killTree(c) {
@@ -43,12 +55,17 @@ function killTree(c) {
   } catch { /* already gone */ }
 }
 
+function readMarker() {
+  try { return fs.readFileSync(restartFile, 'utf8').trim() } catch { return '' }
+}
+
 start()
 
 if (dogfood) {
   fs.watchFile(restartFile, { interval: 500 }, (cur) => {
     if (cur.mtimeMs === 0 || restarting || stopping) return // the file is gone or unchanged
     restarting = true
+    installFirst = readMarker() === 'install'
     console.log('[dev] restart requested')
     killTree(child)
   })

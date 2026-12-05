@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentRunner, cloneRepo, sessionExists, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
-import { requestRestart, updateSelf } from '../../electron/dogfood'
+import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfood'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
 import { loadState, saveState } from '../../electron/state'
@@ -332,7 +332,7 @@ describe('updateSelf (dogfood)', () => {
     commit(origin, 'a.txt', 'a')
     const r = await updateSelf(self)
     expect(r.updated).toBe(true)
-    expect(r.installed).toBe(false) // no dependency files changed
+    expect(r.needsInstall).toBe(false) // no dependency files changed
     expect(r.before).not.toBe(r.after)
     expect(fs.readFileSync(path.join(self, 'a.txt'), 'utf8')).toBe('a')
   })
@@ -352,11 +352,16 @@ describe('updateSelf (dogfood)', () => {
     expect(git(self, 'rev-parse HEAD').toString().trim()).toBe(mine)
   })
 
-  it('reinstalls dependencies only when package.json or the lockfile changed', async () => {
+  it('flags a reinstall only when package.json or the lockfile changed, and never runs it itself', async () => {
     const self = clone()
     commit(origin, 'package.json', JSON.stringify({ name: 'x', version: '1.0.0', private: true }))
     commit(origin, 'package-lock.json', JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'x', version: '1.0.0' } } }))
-    expect((await updateSelf(self)).installed).toBe(true)
+    expect((await updateSelf(self)).needsInstall).toBe(true)
+    expect(fs.existsSync(path.join(self, 'node_modules'))).toBe(false) // npm ci would have created it: the supervisor does that
+    commit(origin, 'other.txt', 'o')
+    expect((await updateSelf(self)).needsInstall).toBe(false) // a later pull of unrelated files
+    commit(origin, 'package-lock.json', JSON.stringify({ name: 'x', version: '1.0.1', lockfileVersion: 3, requires: true, packages: { '': { name: 'x', version: '1.0.1' } } }))
+    expect((await updateSelf(self)).needsInstall).toBe(true) // the lockfile alone is enough
   })
 
   it('asks for a restart by touching the file, and refuses without a supervisor', () => {
@@ -364,6 +369,14 @@ describe('updateSelf (dogfood)', () => {
     requestRestart(file)
     expect(fs.existsSync(file)).toBe(true)
     expect(() => requestRestart(undefined)).toThrow(/npm run dogfood/)
+  })
+
+  it('marks the restart file when dependencies must be reinstalled first', () => {
+    const file = path.join(tmpDir(), 'restart')
+    requestRestart(file, true)
+    expect(fs.readFileSync(file, 'utf8')).toBe(INSTALL_MARKER)
+    requestRestart(file) // a plain restart overwrites the marker
+    expect(fs.readFileSync(file, 'utf8')).not.toBe(INSTALL_MARKER)
   })
 })
 

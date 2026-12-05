@@ -11,11 +11,18 @@ export interface DogfoodResult {
   after: string
   /** True if the pull brought in new commits. */
   updated: boolean
-  /** True if dependencies were reinstalled because package.json or the lockfile changed. */
-  installed: boolean
+  /**
+   * True if package.json or the lockfile changed, so dependencies must be reinstalled. We never do that here: `npm ci`
+   * rebuilds node_modules while this very server (and tsx/Vite) are running from it, so they would crash on half-written
+   * packages. The supervisor (scripts/dev.mjs) runs it while the stack is stopped, when asked via requestRestart.
+   */
+  needsInstall: boolean
   /** What git printed. */
   output: string
 }
+
+/** What the restart file contains when dependencies must be reinstalled before the restart. scripts/dev.mjs reads it. */
+export const INSTALL_MARKER = 'install'
 
 const DEPENDENCY_FILES = new Set(['package.json', 'package-lock.json'])
 
@@ -28,21 +35,18 @@ function run(cwd: string, cmd: string, args: string[]): Promise<string> {
   })
 }
 
-/** Fast-forwards the checkout to its upstream, then reinstalls dependencies if they changed. Never merges or discards work. */
+/** Fast-forwards the checkout to its upstream and reports whether dependencies changed. Never merges or discards work. */
 export async function updateSelf(repoDir: string): Promise<DogfoodResult> {
   const before = (await run(repoDir, 'git', ['rev-parse', 'HEAD'])).trim()
   const output = await run(repoDir, 'git', ['pull', '--ff-only'])
   const after = (await run(repoDir, 'git', ['rev-parse', 'HEAD'])).trim()
   const updated = before !== after
-  let installed = false
+  let needsInstall = false
   if (updated) {
     const changed = (await run(repoDir, 'git', ['diff', '--name-only', before, after])).split('\n')
-    if (changed.some((f) => DEPENDENCY_FILES.has(f.trim()))) {
-      await run(repoDir, 'npm', ['ci', '--no-audit', '--no-fund'])
-      installed = true
-    }
+    needsInstall = changed.some((f) => DEPENDENCY_FILES.has(f.trim()))
   }
-  return { before, after, updated, installed, output }
+  return { before, after, updated, needsInstall, output }
 }
 
 export interface DogfoodStatus {
@@ -60,8 +64,11 @@ export async function selfStatus(repoDir: string): Promise<DogfoodStatus> {
   return { updatedAt, behind }
 }
 
-/** Asks the supervisor (scripts/dev.mjs) to restart everything. Throws if this server isn't running under one. */
-export function requestRestart(restartFile: string | undefined) {
+/**
+ * Asks the supervisor (scripts/dev.mjs) to restart everything, first running `npm ci` if `install` is set (with the
+ * stack stopped). Throws if this server isn't running under one.
+ */
+export function requestRestart(restartFile: string | undefined, install = false) {
   if (!restartFile) throw new Error('Not running under a supervisor: start it with `npm run dogfood` to enable restarts.')
-  fs.writeFileSync(restartFile, String(Date.now()))
+  fs.writeFileSync(restartFile, install ? INSTALL_MARKER : String(Date.now()))
 }

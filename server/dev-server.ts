@@ -137,7 +137,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/dogfood/update') {
     if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
     const result = await updateSelf(SELF_DIR)
-    requestRestart(process.env.TUSKA_RESTART_FILE) // after the pull: a failed pull leaves the running app alone
+    requestRestart(process.env.TUSKA_RESTART_FILE, result.needsInstall) // after the pull: a failed pull leaves the running app alone
     return json(res, 200, result)
   }
   if (req.method === 'POST' && url.pathname === '/api/clone') {
