@@ -102,6 +102,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts }))
   },
+  async findForkParent(gitUrl) {
+    await needBackend()
+    return (await api<{ parent?: string }>('POST', '/api/fork-parent', JSON.stringify({ gitUrl }))).parent
+  },
   async probeRepo(gitUrl) {
     await needBackend()
     return api('POST', '/api/probe', JSON.stringify({ gitUrl }))

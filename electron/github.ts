@@ -118,6 +118,17 @@ async function ghFetch(apiPath: string, query: Record<string, string>): Promise<
   return { body, gh: false, why }
 }
 
+/** If `url` is a GitHub fork, the clone URL of the repository it was forked from (its direct parent); otherwise undefined. */
+export async function findForkParent(url: string): Promise<string | undefined> {
+  const r = parseGitHubRepo(url)
+  if (!r) return undefined
+  const body = await ghGet(`repos/${r.owner}/${r.repo}`, {})
+  const parent = body?.fork ? body?.parent?.full_name : undefined
+  if (typeof parent !== 'string') return undefined
+  const p = parseGitHubRepo(`https://github.com/${parent}`)
+  return p ? `https://github.com/${p.owner}/${p.repo}.git` : undefined
+}
+
 async function count(promise: Promise<any>): Promise<number> {
   const n = (await promise).total_count
   if (typeof n !== 'number') throw new Error('Unexpected response from GitHub')

@@ -8,6 +8,7 @@ interface ElectronAPI {
   cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
+  findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   discardPlanet(gitUrl: string): Promise<boolean>
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
@@ -57,6 +58,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
     setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
+    findForkParent: (gitUrl) => api.findForkParent(gitUrl),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),
     startDevServer: (req) => api.startDevServer(req),

@@ -48,6 +48,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
+import { findForkParent } from '../electron/github'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
@@ -198,6 +199,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const dir = validateCheckout(CHECKOUTS, cwd)
     const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
     return json(res, 200, await setupCheckout(dir, { takenPorts: taken, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/fork-parent') {
+    const { gitUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, { parent: await findForkParent(String(gitUrl)).catch(() => undefined) })
   }
   if (req.method === 'POST' && url.pathname === '/api/probe') {
     const { gitUrl } = JSON.parse(await readBody(req))

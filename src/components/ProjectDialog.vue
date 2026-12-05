@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
-import { discardProbe, probeProject } from '../model/store'
+import { discardProbe, findForkParent, probeProject } from '../model/store'
 import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
 import { DONE_CHOICES } from '../model/finish'
 import type { DoneWhen } from '../model/types'
@@ -48,6 +48,19 @@ const originError = computed(() => {
   return ''
 })
 const upstreamError = computed(() => (u.value && !isValidGitUrl(u.value) ? 'Enter a Git URL, or leave blank' : ''))
+/** Set once the user types in the upstream field: from then on it is never filled in automatically. */
+let upstreamEdited = false
+let forkLookup = 0
+let upstreamAutoFilled = ''
+watch(o, async (url) => {
+  const mine = ++forkLookup
+  if (props.editing || upstreamEdited || !url || originError.value) return
+  const parent = await findForkParent(url)
+  if (mine !== forkLookup || upstreamEdited) return
+  // Only a value we filled in ourselves is replaced, so a later non-fork origin clears a stale suggestion.
+  upstreamAutoFilled = parent ?? ''
+  upstream.value = upstreamAutoFilled
+})
 const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.value)
 const contribute = computed(() => texts.value[choice.value].trim())
 const canAdd = computed(() => !!contribute.value)
@@ -61,6 +74,9 @@ watch(() => props.open, async (open) => {
     probedUrl = ''
     planetCreated = false
     origin.value = props.editing?.gitUrl ?? ''
+    upstreamEdited = false
+    upstreamAutoFilled = ''
+    forkLookup++
     upstream.value = props.editing?.upstreamUrl ?? ''
     devCommand.value = props.editing?.devCommand ?? ''
     doneWhen.value = props.editing?.doneWhen ?? 'ci'
@@ -142,7 +158,7 @@ function submit() {
         <p class="error">{{ originError }}</p>
         <label>
           Upstream repository URL <span class="opt">(optional)</span>
-          <input v-model="upstream" type="text" spellcheck="false" autocomplete="off" placeholder="Same as origin" :disabled="cloning" />
+          <input v-model="upstream" @input="upstreamEdited = true" type="text" spellcheck="false" autocomplete="off" placeholder="Same as origin" :disabled="cloning" />
           <span class="help">Open issues are counted here. Set this if you work on a fork and issues live in the original repository.</span>
         </label>
         <p class="error">{{ upstreamError }}</p>

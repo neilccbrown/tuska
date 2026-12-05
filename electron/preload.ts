@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   writeCheckoutFile: (req: unknown) => ipcRenderer.invoke('checkout:write', req),
   sendPrompt: (req: unknown) => ipcRenderer.invoke('agent:send', req),
   setupCheckout: (taskId: string, cwd: string, takenPorts: number[]) => ipcRenderer.invoke('repo:setup', taskId, cwd, takenPorts),
+  findForkParent: (gitUrl: string) => ipcRenderer.invoke('repo:fork-parent', gitUrl),
   probeRepo: (gitUrl: string) => ipcRenderer.invoke('repo:probe', gitUrl),
   discardPlanet: (gitUrl: string) => ipcRenderer.invoke('repo:discard-planet', gitUrl),
   startDevServer: (req: unknown) => ipcRenderer.invoke('devserver:start', req),

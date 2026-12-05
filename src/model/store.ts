@@ -53,6 +53,7 @@ function findTask(taskId: string): Task | undefined {
 export const probeProject = (gitUrl: string) => platform.probeRepo(gitUrl)
 
 /** Removes the shared history a cancelled wizard made. Best effort. */
+export const findForkParent = (gitUrl: string) => platform.findForkParent(gitUrl).catch(() => undefined)
 export const discardProbe = (gitUrl: string) => platform.discardPlanet(gitUrl).catch(() => false)
 
 export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen) {

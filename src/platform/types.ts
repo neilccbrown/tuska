@@ -204,6 +204,8 @@ export interface Platform {
    * New-project wizard, step 1: creates the project's shared history (the planet), looks at the repository to see whether it is a web
    * project and how its dev server is started, and leaves no checkout behind. `planetCreated` is false if the planet already existed.
    */
+  /** If `gitUrl` is a GitHub fork, the URL of the repository it was forked from. Resolves undefined if it is not a fork or cannot be determined. */
+  findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   /** Deletes a planet a cancelled wizard created. Resolves false (and deletes nothing) if checkouts of that repository exist. */
   discardPlanet(gitUrl: string): Promise<boolean>
