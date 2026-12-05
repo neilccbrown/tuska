@@ -3,9 +3,8 @@ import { nextTick, ref } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import { t } from '../i18n'
-import { parseGitHubUrl } from '../model/git'
 import { isBusy } from '../model/taskState'
-import { projectStats } from '../model/store'
+import { hasStatus, projectStats } from '../model/store'
 import { renameTask, taskLabel } from '../model/taskLabel'
 import CogIcon from './CogIcon.vue'
 import ProjectStatus from './ProjectStatus.vue'
@@ -111,7 +110,7 @@ function openProjectMenu(e: MouseEvent, p: Project) {
         </button>
         <button class="add-task" :title="t('project.settings')" :aria-label="t('project.settings.aria', { project: p.name })" @click="emit('project-settings', p.id)"><CogIcon /></button>
       </div>
-      <ProjectStatus :stats="projectStats[p.id]" :supported="!!parseGitHubUrl(p.upstreamUrl || p.gitUrl) || !!parseGitHubUrl(p.gitUrl)" />
+      <ProjectStatus :stats="projectStats[p.id]" :supported="hasStatus(p)" />
       <ul v-show="!collapsed.has(p.id)">
         <li
           v-for="t in active(p)"

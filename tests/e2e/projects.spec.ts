@@ -194,7 +194,7 @@ test('no ✓ or ✗ is shown while any CI is running', async ({ page }) => {
 
 test('the CI status links to the repository’s GitHub Actions page in a new tab', async ({ page }) => {
   await page.route('**/api/repo-stats', (route) =>
-    route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork' } }))
+    route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork', forge: 'GitHub', ciLink: 'https://github.com/me/fork/actions' } }))
   await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
   const link = page.locator('.status a', { hasText: 'CI: 1 running' })
@@ -202,6 +202,27 @@ test('the CI status links to the repository’s GitHub Actions page in a new tab
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toHaveAttribute('rel', /noopener/)
   await expect(page.locator('.status a')).toHaveCount(1) // the issue count is plain text
+})
+
+test('a GitLab project shows its figures and links CI to the pipelines page', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) =>
+    route.fulfill({ json: { issues: 5, ciQueued: 0, ciRunning: 2, errors: {}, issuesRepo: 'grp/sub/proj', ciRepo: 'grp/sub/proj', forge: 'GitLab', ciLink: 'https://git.example.org/grp/sub/proj/-/pipelines' } }))
+  await mockClone(page)
+  await addProject(page, 'https://git.example.org/grp/sub/proj.git')
+  await expect(page.getByText('5 open issues')).toBeVisible()
+  const link = page.locator('.status a', { hasText: 'CI: 2 running' })
+  await expect(link).toHaveAttribute('href', 'https://git.example.org/grp/sub/proj/-/pipelines')
+  await expect(page.locator('.status')).toHaveAttribute('title', /Issues: grp\/sub\/proj \(GitLab\)/)
+})
+
+test('a remote on a host that is neither GitHub nor GitLab shows no status line', async ({ page }) => {
+  const asked = { n: 0 }
+  await page.route('**/api/repo-stats', (route) => { asked.n++; return route.fulfill({ json: { errors: {}, unsupported: true } }) })
+  await mockClone(page)
+  await addProject(page, 'https://code.example.org/me/thing.git')
+  await expect.poll(() => asked.n).toBe(1)
+  await expect(project(page, 'thing')).toBeVisible()
+  await expect(page.locator('.status')).toHaveCount(0)
 })
 
 test('without a CI repository the CI text is not a link', async ({ page }) => {

@@ -11,7 +11,7 @@ const sourceIndex = ref(0)
 const search = ref('')
 const state = ref<State>('open')
 const issues = ref<Issue[]>([])
-const meta = ref<Pick<IssueList, 'trackerName' | 'project' | 'authenticated'>>()
+const meta = ref<Pick<IssueList, 'trackerName' | 'project' | 'authenticated' | 'signIn'>>()
 const hasMore = ref(false)
 const page = ref(1)
 const loading = ref(false)
@@ -64,7 +64,7 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
       <h2>Choose a ticket to fix</h2>
       <p class="sub">
         {{ projectName }}<template v-if="meta"> · {{ meta.trackerName }} {{ meta.project }}</template>
-        <template v-if="meta && meta.authenticated === false"> · anonymous (rate-limited; sign in with <code>gh auth login</code>)</template>
+        <template v-if="meta && meta.authenticated === false"> · anonymous (rate-limited; sign in with <code>{{ meta.signIn ?? 'gh auth login' }}</code>)</template>
       </p>
       <div class="controls">
         <select v-if="sources.length > 1" v-model="sourceIndex" aria-label="Ticket source">

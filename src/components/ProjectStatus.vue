@@ -21,21 +21,22 @@ const verdict = computed(() => {
   if (st === 'failed') return { mark: '✗', cls: 'fail', text: `CI failed on the latest commit${props.stats?.ciLatest?.failedName ? `: ${props.stats.ciLatest.failedName}` : ''}` }
   return undefined
 })
-const ciUrl = computed(() => (props.stats?.ciRepo ? `https://github.com/${props.stats.ciRepo}/actions` : undefined))
+/** The host gave a link we can open only if it is a plain web address. */
+const ciUrl = computed(() => (props.stats?.ciLink && /^https?:\/\//.test(props.stats.ciLink) ? props.stats.ciLink : undefined))
 const problems = computed(() => Object.values(props.stats?.errors ?? {}).filter(Boolean))
 const title = computed(() => {
   const s = props.stats
   if (!s) return ''
   const lines = []
-  if (s.issuesRepo) lines.push(`Issues: ${s.issuesRepo}`)
-  if (s.ciRepo) lines.push(`CI: ${s.ciRepo}`)
+  if (s.issuesRepo) lines.push(`Issues: ${s.issuesRepo}${s.forge ? ` (${s.forge})` : ''}`)
+  if (s.ciRepo) lines.push(`CI: ${s.ciRepo}${s.forge ? ` (${s.forge})` : ''}`)
   const stuck = (s.ciStale ?? []).map((r) => `Ignored: "${r.name}" has been ${r.status === 'queued' ? 'queued' : 'running'} since ${r.createdAt.slice(0, 10)} (stuck?)`)
   return [...lines, ...stuck, ...problems.value, s.failure].filter(Boolean).join('\n')
 })
 </script>
 
 <template>
-  <div v-if="supported" class="status" :class="{ stale: stats?.loading }" :title="title">
+  <div v-if="supported && !stats?.unsupported" class="status" :class="{ stale: stats?.loading }" :title="title">
     <template v-if="!stats || (stats.loading && issues === undefined && ci === undefined)">Loading…</template>
     <template v-else>
       <span v-if="issues">{{ issues }}</span>

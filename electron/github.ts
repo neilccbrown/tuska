@@ -16,6 +16,10 @@ export interface RepoStats {
   authenticated?: boolean
   /** When `authenticated` is false: why the user's `gh` login was not used. */
   anonymousReason?: string
+  /** Which host the figures came from, e.g. "GitHub" (set by forge.ts). */
+  forge?: string
+  /** The page listing the CI runs (set by forge.ts). */
+  ciLink?: string
   /** Runs GitHub still lists as queued/running but that are too old to be real (see classifyRuns). Not counted above. */
   ciStale?: StaleRun[]
   /** CI's verdict on the planet's latest commit, when the caller supplied that commit. */

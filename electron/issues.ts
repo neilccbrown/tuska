@@ -1,11 +1,13 @@
 /**
  * Issue trackers: the list of tickets a user can pick from when starting a "fix ticket" task.
  *
- * Each tracker (GitHub today; GitLab, Jira, ... later) is one `IssueTracker` in `trackers`. To add one,
+ * Each tracker (GitHub and GitLab today; Jira, ... later) is one `IssueTracker` in `trackers`. To add one,
  * implement the interface and append it there; nothing else (the platform bridge, the dev backend, the UI) needs to
  * know which trackers exist. The UI only ever sees the tracker-neutral `Issue` shape below.
  */
+import { detectForge, features } from './detect'
 import { ghGet, parseGitHubRepo } from './github'
+import { glGet, parseGitLabRepo } from './gitlab'
 
 export interface Issue {
   /** Stable id within its tracker (GitHub: the issue number). */
@@ -43,13 +45,15 @@ export interface IssueList {
   hasMore: boolean
   /** True if fetched with the user's own login (see ghGet); false if anonymously. */
   authenticated?: boolean
+  /** The command that signs in to this tracker, for the "anonymous" hint, e.g. "gh auth login". */
+  signIn?: string
 }
 
 export interface IssueTracker {
   id: string
   name: string
   /** True if this tracker can serve issues for the repository URL. */
-  supports(repoUrl: string): boolean
+  supports(repoUrl: string): boolean | Promise<boolean>
   list(query: { repoUrl: string; state: IssueState; page: number; search: string }): Promise<IssueList>
 }
 
@@ -108,12 +112,70 @@ export const githubTracker: IssueTracker = {
       issues: mapGitHubIssues(body),
       hasMore: typeof body.total_count === 'number' && page * PAGE_SIZE < body.total_count,
       authenticated: via.gh,
+      signIn: 'gh auth login',
+    }
+  },
+}
+
+/** Converts GitLab's issues response into tracker-neutral issues. Skips malformed entries. */
+export function mapGitLabIssues(body: any): Issue[] {
+  if (!Array.isArray(body)) throw new Error('Unexpected response from GitLab')
+  const out: Issue[] = []
+  for (const i of body) {
+    if (!i || typeof i.iid !== 'number' || typeof i.title !== 'string' || typeof i.web_url !== 'string') continue
+    out.push({
+      id: String(i.iid),
+      key: `#${i.iid}`,
+      title: i.title,
+      url: i.web_url,
+      state: i.state === 'closed' ? 'closed' : 'open',
+      // `with_labels_details` gives objects with a colour ("#428bca"); plain label lists are bare names.
+      labels: (Array.isArray(i.labels) ? i.labels : [])
+        .map((l: any) => (typeof l === 'string' ? { name: l } : l))
+        .filter((l: any) => l && typeof l.name === 'string')
+        .map((l: any) => ({ name: l.name, color: typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.slice(1) : undefined })),
+      author: typeof i.author?.username === 'string' ? i.author.username : undefined,
+      updatedAt: String(i.updated_at ?? ''),
+      comments: typeof i.user_notes_count === 'number' ? i.user_notes_count : undefined,
+    })
+  }
+  return out
+}
+
+export const gitlabTracker: IssueTracker = {
+  id: 'gitlab',
+  name: 'GitLab',
+  supports: async (url) => (await detectForge(url)) === 'gitlab',
+  async list({ repoUrl, state, page, search }) {
+    const r = parseGitLabRepo(repoUrl)
+    if (!r) throw new Error('Not a GitLab repository')
+    const via = { glab: false, why: undefined as string | undefined }
+    const query: Record<string, string> = {
+      issue_type: 'issue', // not incidents, tasks or test cases
+      state: state === 'open' ? 'opened' : state,
+      order_by: 'updated_at', sort: 'desc',
+      with_labels_details: 'true',
+      per_page: String(PAGE_SIZE), page: String(page),
+    }
+    const text = search.trim()
+    if (text) query.search = text
+    const body = await glGet(r, `projects/${encodeURIComponent(r.path)}/issues`, query, via)
+    const issues = mapGitLabIssues(body)
+    return {
+      tracker: 'gitlab',
+      trackerName: 'GitLab',
+      project: r.path,
+      issues,
+      // The total is in a response header, which the CLI does not show; a full page may be followed by another.
+      hasMore: Array.isArray(body) && body.length >= PAGE_SIZE,
+      authenticated: via.glab,
+      signIn: `glab auth login --hostname ${r.host}`,
     }
   },
 }
 
 /** All known trackers; the first that supports a URL serves it. */
-export const trackers: IssueTracker[] = [githubTracker]
+export const trackers: IssueTracker[] = [githubTracker, gitlabTracker]
 
 /** Validates a request from the renderer (untrusted input) and lists issues from the matching tracker. */
 export async function listIssues(req: unknown, available: IssueTracker[] = trackers): Promise<IssueList> {
@@ -126,7 +188,8 @@ export async function listIssues(req: unknown, available: IssueTracker[] = track
   if (q.search !== undefined && typeof q.search !== 'string') throw new Error('Bad search text')
   const search = ((q.search as string | undefined) ?? '').slice(0, 256)
   const repoUrl = q.repoUrl.trim()
-  const tracker = available.find((t) => t.supports(repoUrl))
-  if (!tracker) throw new Error('Browsing issues is not supported for this repository yet (only GitHub for now).')
+  let tracker: IssueTracker | undefined
+  for (const t of available) if (await t.supports(repoUrl)) { tracker = t; break }
+  if (!tracker) throw new Error('Browsing issues is not supported for this repository yet (only GitHub' + (features.gitlab ? ' and GitLab' : '') + ' for now).')
   return tracker.list({ repoUrl, state, page, search })
 }

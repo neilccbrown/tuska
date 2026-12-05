@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { costTooltip, formatUsd, taskCost } from '../../src/model/cost'
 import { displayFor } from '../../src/model/display'
-import { isValidGitUrl, parseGitHubUrl, projectNameFromUrl } from '../../src/model/git'
+import { isRemoteUrl, isValidGitUrl, projectNameFromUrl } from '../../src/model/git'
 import { groupTranscript } from '../../src/model/transcript'
 import type { ChatMessage } from '../../src/model/types'
 import { makeTask } from './helpers'
@@ -21,12 +21,10 @@ describe('git URL helpers', () => {
     expect(projectNameFromUrl('git@github.com:o/repo.git')).toBe('repo')
     expect(projectNameFromUrl('https://x/y/')).toBe('y')
   })
-  it('recognises GitHub remotes only', () => {
-    expect(parseGitHubUrl('https://github.com/o/r.git')).toBe(true)
-    expect(parseGitHubUrl('git@github.com:o/r')).toBe(true)
-    expect(parseGitHubUrl('https://gitlab.com/o/r.git')).toBe(false)
-    expect(parseGitHubUrl(undefined)).toBe(false)
-  })
+  it.each([
+    'https://github.com/o/r.git', 'git@github.com:o/r', 'https://gitlab.com/g/sub/p.git', 'git@git.example.org:g/sub/p.git', 'ssh://git@git.example.org:2222/g/p.git', 'http://git.local/a/b',
+  ])('treats %s as a server remote that may have status', (u) => expect(isRemoteUrl(u)).toBe(true))
+  it.each([undefined, '', 'file:///tmp/repo', '/tmp/repo', 'https://github.com', 'https://github.com/onlyone', 'not a url'])('treats %j as having no status', (u) => expect(isRemoteUrl(u)).toBe(false))
 })
 
 describe('cost', () => {

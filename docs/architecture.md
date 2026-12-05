@@ -22,7 +22,7 @@ send a prompt, answer an approval, read repository state or GitHub status, load 
 and progress events. There are two implementations: Electron IPC (`electron.ts`) and an HTTP client for the dev
 backend (`web.ts`). That is what lets the same interface run in Electron now and in a browser later.
 
-**One backend, two entry points.** `electron/agent.ts`, `planet.ts`, `setup.ts`, `approvals.ts`, `github.ts`,
+**One backend, two entry points.** `electron/agent.ts`, `planet.ts`, `setup.ts`, `approvals.ts`, `forge.ts`, `github.ts`, `gitlab.ts`,
 `state.ts` and `ports.ts` are plain Node modules. `electron/main.ts` exposes them over IPC; `server/dev-server.ts`
 exposes the same calls over HTTP (commands) and Server-Sent Events (progress and agent output).
 
@@ -114,9 +114,13 @@ moves across consecutive clean runs (no overlap, same window, runs close togethe
 seen enough. Claude's `total_cost_usd` is cumulative for a session, so per-run costs come from
 `model_usage_since_last_result`.
 
-## GitHub status
+## GitHub and GitLab status
 
-For GitHub remotes, the backend counts open issues (in the upstream repository if there is one, since forks usually have
+[`electron/forge.ts`](../electron/forge.ts) finds the host a remote belongs to ([`detect.ts`](../electron/detect.ts):
+github.com by name; with GitLab on, gitlab.com by name and any other host by asking it for `/api/v4/version`, remembered per host) and hands the
+work to that host's `Forge` (`github.ts` via `gh`; `gitlab.ts` via `glab`, which is built but switched off by `features.gitlab` in `detect.ts` until it has been tried against a real private instance). Issues and CI may be on different hosts
+(upstream on one, a fork on another). GitLab pipelines are mapped onto the shape of GitHub workflow runs so the same
+rules (stuck runs, runs superseded by a newer push) classify both. For such remotes, the backend counts open issues (in the upstream repository if there is one, since forks usually have
 none) and queued or running CI runs (on the origin), through `gh` when available. Polling is adaptive
 ([`src/model/polling.ts`](../src/model/polling.ts)): rare when idle, frequent while a run is live or just after the agent
 pushes. A push is detected by comparing the checkout's remote-tracking refs before and after each run, so it works
@@ -128,8 +132,8 @@ Choosing "Fix ticket / issue" for a new task opens a ticket browser in the right
 paging). "Fix this one" puts the ticket's key, title and URL in the prompt box; the user reviews and sends it. Tickets
 come from [`electron/issues.ts`](../electron/issues.ts), where each tracker is one `IssueTracker` (`supports(url)` and
 `list(query)`) returning tracker-neutral `Issue`s, so the UI, the platform bridge (`listIssues`) and the dev backend
-(`POST /api/issues`) are unchanged when a tracker is added. Only GitHub exists so far; to add GitLab or Jira, implement
-the interface and append it to `trackers`. A GitHub page can't be embedded in the app (it forbids framing, and the
+(`POST /api/issues`) are unchanged when a tracker is added. GitHub is live (GitLab exists but is switched off, see above); to add Jira, implement
+the interface and append it to `trackers` (`supports` may be async, as GitLab's is, because it may need to ask the host). A GitHub page can't be embedded in the app (it forbids framing, and the
 browser build couldn't script it anyway), hence our own list.
 
 ## Security model
