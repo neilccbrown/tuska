@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, taskRow, chooseFreeText } from './helpers'
+import { addProject, ask, freshApp, newTask, taskRow, chooseFreeText, clickNewTask } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -78,7 +78,7 @@ test('the conversion is shared: a second task is estimated with what the first o
   for (let i = 1; i <= 7; i++) await ask(page, `teach ${i} [cost:1]`)
   await expect(cost(page)).toHaveText('~7.0%')
 
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await chooseFreeText(page)
   await ask(page, 'second task [cost:2]')
   await expect(taskRow(page, 'Task 2').locator('.cost')).toHaveText('~2.0%')

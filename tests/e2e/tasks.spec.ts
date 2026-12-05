@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, project, prompt, taskRow, chooseFreeText } from './helpers'
+import { addProject, ask, freshApp, newTask, project, prompt, taskRow, chooseFreeText, clickNewTask } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -11,7 +11,7 @@ test('each task type pre-fills the prompt differently', async ({ page }) => {
     ['Address CI failure', /^The CI build is failing/],
   ]
   for (const [label, expected] of cases) {
-    await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+    await clickNewTask(page)
     await page.getByRole('button', { name: new RegExp(label) }).click()
     if (typeof expected === 'string') await expect(prompt(page)).toHaveValue(expected)
     else await expect(prompt(page)).toHaveValue(expected)
@@ -20,7 +20,7 @@ test('each task type pre-fills the prompt differently', async ({ page }) => {
 })
 
 test('a new task clones the project and shows progress until it is ready', async ({ page }) => {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await chooseFreeText(page)
   await expect(page.getByTestId('copy-path')).toHaveAttribute('title', /checkouts/, { timeout: 20000 }) // path appears once cloned
   await expect(page.getByTestId('copy-path')).toHaveAttribute('title', /origin/)
@@ -132,7 +132,7 @@ test('the conversation and session survive a reload', async ({ page }) => {
 test('selecting another task shows its own conversation and prompt draft', async ({ page }) => {
   await newTask(page)
   await ask(page, 'for task one')
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await chooseFreeText(page)
   await prompt(page).fill('draft for two')
 
@@ -144,7 +144,7 @@ test('selecting another task shows its own conversation and prompt draft', async
 })
 
 test('collapsing a project hides its tasks', async ({ page }) => {
-  await page.getByRole('button', { name: 'New task' }).first().click({ force: true })
+  await clickNewTask(page)
   await expect(taskRow(page, 'Task 1')).toBeVisible()
   await project(page, 'origin').click()
   await expect(taskRow(page, 'Task 1')).toBeHidden()

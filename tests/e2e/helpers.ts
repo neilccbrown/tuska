@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import { FAKE_ACCOUNT, FIXTURE_URL } from './env'
 
@@ -48,6 +48,12 @@ export async function chooseFreeText(page: Page) {
   await prompt(page).fill('x')
   await expect(prompt(page)).toBeVisible()
   await prompt(page).fill('')
+}
+
+/** Opens the given project row's right-click menu and chooses New task. */
+export async function clickNewTaskOn(row: Locator) {
+  await row.click({ button: 'right' })
+  await row.page().getByRole('menuitem', { name: 'New task' }).click()
 }
 
 /** Opens a project heading's right-click menu and chooses New task (first project by default, or 'last'). */

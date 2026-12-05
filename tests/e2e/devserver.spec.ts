@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { WEB2_URL, WEB_URL } from './env'
-import { addProject, API, freshApp, taskRow, chooseFreeText } from './helpers'
+import { addProject, API, freshApp, taskRow, chooseFreeText, clickNewTask, clickNewTaskOn } from './helpers'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 // The backend outlives each test, so stop whatever dev servers a test left running.
@@ -16,7 +16,7 @@ async function stopAll(request: APIRequestContext) {
 /** Adds a task to the named project and chooses "Free text prompt". */
 async function newTaskIn(page: Page, projectName: string) {
   const row = page.locator('.project-row').filter({ has: page.locator('.project', { hasText: new RegExp(`${projectName}\\s*$`) }) })
-  await row.getByRole('button', { name: 'New task' }).click({ force: true })
+  await clickNewTaskOn(row)
   await chooseFreeText(page)
   await expect(page.locator('.meta .port')).toBeVisible({ timeout: 30000 })
 }
@@ -167,7 +167,7 @@ test('archiving a task stops its dev server', async ({ page, request }) => {
 
 test('a project that is not a web app is never asked and gets no dev-server controls', async ({ page }) => {
   await addProject(page)
-  await page.locator('.project-row').first().getByRole('button', { name: 'New task' }).click({ force: true })
+  await clickNewTask(page)
   await chooseFreeText(page)
   await expect(page.getByTestId('copy-path')).toBeVisible({ timeout: 30000 })
   await expect(ask(page)).toHaveCount(0)
