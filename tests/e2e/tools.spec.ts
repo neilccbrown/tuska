@@ -75,6 +75,22 @@ test('a per-project terminal command overrides the global one', async ({ page })
   expect(seen[0].body.command).toBe('project-term {path}')
 })
 
+test('the project dialog cannot edit the all-projects terminal command, only override it', async ({ page }) => {
+  await setGlobalTerminal(page, 'global-term {path}')
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Tools' }).click()
+  await expect(dialog.getByLabel(/all projects/i)).toHaveCount(0)
+  const field = dialog.getByLabel(/for this project/)
+  const override = dialog.getByRole('checkbox', { name: /Override Terminal command/ })
+  await expect(override).not.toBeChecked()
+  await expect(field).toBeDisabled()
+  await expect(field).toHaveAttribute('placeholder', 'global-term {path}')
+  await override.check()
+  await expect(field).toBeEnabled()
+  await override.uncheck()
+  await expect(field).toBeDisabled()
+})
+
 test('shows the error when the terminal cannot be opened, and clears it again', async ({ page }) => {
   await interceptTools(page, { status: 500, json: { error: 'No terminal found. Set one under Settings > Tools.' } })
   await page.getByTestId('open-terminal').click()

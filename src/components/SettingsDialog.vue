@@ -124,7 +124,7 @@ watch(() => props.open, (open) => {
           </template>
           <fieldset v-if="section === 'tools'">
             <legend>{{ t('settings.tools.terminal') }}</legend>
-            <label class="stack">
+            <label v-if="!project" class="stack">
               <span>{{ t('settings.allProjects') }} <span class="hint">— {{ t('settings.tools.terminal.hint') }}</span></span>
               <input v-model="tools.terminalCommand" :aria-label="t('settings.allProjectsAria', { label: t('settings.tools.terminal') })" type="text" spellcheck="false">
             </label>
@@ -189,6 +189,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .stack { flex-direction: column; align-items: stretch; cursor: default; }
 .hint { margin: 0; color: var(--fg-dim); }
+input:disabled, textarea:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
 input[type='text'], textarea, select { resize: vertical; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .footer-note { font-size: 0.923rem; }

@@ -45,6 +45,31 @@ test('the interface tab switches between light (default) and dark mode live and 
   expect(await bg()).toBe('rgb(255, 255, 255)')
 })
 
+test('in the project dialog, AI dropdowns look disabled and show the global default until overridden', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  await global.getByRole('tab', { name: 'AI' }).click()
+  await global.getByRole('combobox', { name: 'Default model' }).selectOption('sonnet')
+  await global.getByRole('button', { name: 'Close' }).click()
+
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  const select = project.getByRole('combobox', { name: 'Model for this project' })
+  const override = project.getByRole('checkbox', { name: 'Override Model in this project' })
+  await expect(override).not.toBeChecked()
+  await expect(select).toBeDisabled()
+  await expect(select).toHaveValue('sonnet')
+  await expect(select).toHaveCSS('opacity', '0.5')
+  await override.check()
+  await expect(select).toBeEnabled()
+  await expect(select).toHaveCSS('opacity', '1')
+  await override.uncheck()
+  await expect(select).toBeDisabled()
+  await expect(select).toHaveValue('sonnet')
+})
+
 test('the Prompts tab configures the Upload button centrally, with an optional per-project override', async ({ page }) => {
   await addProject(page)
   await newTask(page)
