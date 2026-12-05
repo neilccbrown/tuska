@@ -5,7 +5,7 @@ import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
-import { aiFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
+import { aiFor, autoFetchMinutesFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { noteInit } from './slashCommands'
@@ -204,6 +204,40 @@ export function gitTargetChanged(project: Project) {
 export function hasUnsavedWork(task: Task): boolean {
   const r = repoStates.value[task.id]
   return !r || r.uncommitted > 0 || r.unpushed > 0
+}
+
+/** True while the user is at the window: visible and focused. Auto-fetching only happens then. */
+function windowInUse(): boolean {
+  return document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus())
+}
+
+/**
+ * Asks the backend to bring each active project's shared history up to date, unless that already happened within the
+ * project's auto-fetch interval (a new task, the file browser and earlier refreshes count), then re-measures that
+ * project's tasks: merging a task's work upstream only shows in its +/- counts once the target branch is known to have
+ * moved. A project whose interval is 0 is left alone.
+ */
+export async function refreshPlanets() {
+  for (const p of projects.value) {
+    const minutes = autoFetchMinutesFor(p)
+    const tasks = p.tasks.filter((t) => !t.archived && t.checkout?.state === 'ready')
+    if (!minutes || !tasks.length) continue
+    try {
+      if (await platform.refreshPlanet(p.gitUrl, minutes)) await Promise.all(tasks.map(refreshRepoState))
+    } catch { /* offline, or no backend: try again next time */ }
+  }
+}
+
+/**
+ * Keeps the planets fresh, but only while the window is in use: a check every minute while it is, and one as soon as
+ * it comes back to the foreground (so time spent away is made up for at once if a fetch is due). Cheap when nothing is
+ * due, because the backend only fetches once the interval has passed.
+ */
+function startPlanetRefresh() {
+  const check = () => { if (windowInUse()) void refreshPlanets() }
+  setInterval(check, 60_000)
+  document.addEventListener('visibilitychange', check)
+  window.addEventListener('focus', check)
 }
 
 function startStatsPolling() {
@@ -801,6 +835,7 @@ export async function init() {
   watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
   startStatsPolling()
+  startPlanetRefresh()
   setInterval(() => { for (const p of projects.value) { void advanceFinishes(p); void recoverFromCiFailures(p) } }, 1000)
   for (const p of projects.value) for (const t of p.tasks) if (!t.archived) void refreshRepoState(t)
 }

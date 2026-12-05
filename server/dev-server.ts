@@ -21,6 +21,7 @@
  *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
  *   POST /api/repo-state { cwd, targetBranch? } -> { uncommitted, unpushed, stashes }
+ *   POST /api/refresh-planet { gitUrl, minutes } -> { refreshed } (updates the project's planet from its remote unless that happened within the last `minutes`)
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/commit-ci { ciUrl, sha } -> { state: 'none'|'pending'|'passed'|'failed', runs, failedName? }
  *   POST /api/commits-ci { ciUrl, shas } -> { [sha]: CommitCi } (one lookup for many commits)
@@ -47,7 +48,7 @@ import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getDefaultBranchCi, getRepoStats } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
@@ -225,7 +226,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/repo-state') {
     const { cwd, targetBranch } = JSON.parse(await readBody(req))
-    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch))
+    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch, CHECKOUTS))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/refresh-planet') {
+    const { gitUrl, minutes } = JSON.parse(await readBody(req))
+    return json(res, 200, { refreshed: await refreshProjectPlanet(CHECKOUTS, String(gitUrl), minutes) })
   }
   if (req.method === 'POST' && url.pathname === '/api/remove-checkout') {
     const { cwd } = JSON.parse(await readBody(req))

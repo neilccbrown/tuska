@@ -297,11 +297,12 @@ test('the project dialog\'s Git tab has a target branch for diff calculation, de
   await expect(field).toHaveValue('origin/develop')
 })
 
-test('the global dialog has no Git tab, and the project dialog has no Interface tab', async ({ page }) => {
+test('the global Git tab has no target branch (that is per project), and the project dialog has no Interface tab', async ({ page }) => {
   await addProject(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const global = page.getByRole('dialog', { name: 'Settings' })
-  await expect(global.getByRole('tab', { name: 'Git' })).toHaveCount(0)
+  await global.getByRole('tab', { name: 'Git' }).click()
+  await expect(global.getByRole('textbox', { name: 'Target branch for diff calculation' })).toHaveCount(0)
   await global.getByRole('button', { name: 'Close' }).click()
   const dialog = await openProjectSettings(page)
   await expect(dialog.getByRole('tab', { name: 'Interface' })).toHaveCount(0)
@@ -413,4 +414,39 @@ test('a project using OpenAI Codex runs its tasks with it, and a later prompt co
 
   await ask(page, 'and again', false)
   await expect(page.getByText('Session was resumed. The request was: and again')).toBeVisible()
+})
+
+test('the Git tabs set how often the remote is fetched: globally, and per project (0 = off), remembered after a reload', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  await global.getByRole('tab', { name: 'Git' }).click()
+  const all = global.getByRole('spinbutton', { name: 'Fetch from the remote every (minutes) (all projects)' })
+  await expect(all).toHaveValue('10')
+  await all.fill('0'); await all.blur()
+  await expect(all).toHaveValue('0')
+  await all.fill('2.5'); await all.blur()
+  await expect(all).toHaveValue('0') // not a whole number: ignored
+  await all.fill('20'); await all.blur()
+  await global.getByRole('button', { name: 'Close' }).click()
+
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'Git' }).click()
+  const own = project.getByRole('spinbutton', { name: 'Fetch from the remote every (minutes) for this project' })
+  const override = project.getByRole('checkbox', { name: 'Override Fetch from the remote every (minutes) in this project' })
+  await expect(own).toBeDisabled()
+  await expect(own).toHaveValue('20') // shows the global value until overridden
+  await override.check()
+  await own.fill('0'); await own.blur()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await global.getByRole('tab', { name: 'Git' }).click()
+  await expect(all).toHaveValue('20')
+  await global.getByRole('button', { name: 'Close' }).click()
+  const again = await openProjectSettings(page)
+  await again.getByRole('tab', { name: 'Git' }).click()
+  await expect(override).toBeChecked()
+  await expect(own).toHaveValue('0')
 })

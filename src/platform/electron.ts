@@ -13,6 +13,7 @@ interface ElectronAPI {
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   stopDevServer(taskId: string): Promise<void>
   getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
+  refreshPlanet(gitUrl: string, minutes: number): Promise<boolean>
   removeCheckout(cwd: string): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
@@ -61,6 +62,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     startDevServer: (req) => api.startDevServer(req),
     stopDevServer: (taskId) => api.stopDevServer(taskId),
     getRepoState: (cwd, targetBranch) => api.getRepoState(cwd, targetBranch),
+    refreshPlanet: (gitUrl, minutes) => api.refreshPlanet(gitUrl, minutes),
     removeCheckout: (cwd) => api.removeCheckout(cwd),
     getRepoStats: (req) => api.getRepoStats(req),
     getCommitCi: (req) => api.getCommitCi(req),

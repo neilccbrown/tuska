@@ -9,7 +9,7 @@ import { CopilotBackend } from './backends/copilot'
 import type { AgentBackend, BackendRun, SendRequest } from './backends/types'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, listPlanetFiles, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { createSatellite, ensurePlanet, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
 
 export type Emit = (taskId: string, event: AgentEvent) => void
@@ -125,7 +125,7 @@ export interface RepoState {
   /** Commits on any local branch that exist on no remote. */
   unpushed: number
   stashes: number
-  /** Lines added / removed as a pull request against the upstream default branch would show them: working copy vs the merge-base (HEAD if there is no upstream). Untracked files only count once `git add`ed. */
+  /** Lines added / removed as a pull request against the upstream default branch would show them: working copy vs the merge-base (HEAD if there is no upstream, or if the committed work is already merged there). Untracked files only count once `git add`ed. */
   added: number
   removed: number
   /** The commit currently checked out (absent in a repository with no commits). */
@@ -180,18 +180,66 @@ export function sumNumstat(out: string): { added: number; removed: number } {
 
 const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
 
-/** Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. */
-export async function getRepoState(cwd: string, targetBranch?: unknown): Promise<RepoState> {
-  const base = await findBaseBranch(cwd, targetBranch)
-  const mergeBase = base ? (await git(cwd, ['merge-base', 'HEAD', base]).catch(() => '')).trim() : ''
-  const [status, unpushed, stash, head, numstat] = await Promise.all([
+/**
+ * The branch tip to measure against. The checkout's own `origin/<branch>` is only as fresh as its last fetch, which the
+ * agent rarely does, so when the project's planet (refreshed in the background) has a newer tip of the same branch we
+ * use that: the satellite can read it, because it borrows the planet's objects. `base` is returned unchanged for
+ * anything that is not `origin/<branch>`, when the planet is not ours or has nothing newer, or on any error.
+ */
+async function withPlanetTip(cwd: string, base: string, root?: string): Promise<string> {
+  const m = /^origin\/(.+)$/.exec(base)
+  const planet = root && m ? planetOf(cwd) : undefined
+  if (!m || !planet || !isInsidePlanets(root!, planet) || !SAFE_REF.test(m[1])) return base
+  try {
+    const sha = (await git(planet, ['rev-parse', '--verify', '--quiet', `refs/heads/${m[1]}^{commit}`])).trim()
+    if (!/^[0-9a-f]{40,64}$/i.test(sha)) return base
+    await git(cwd, ['merge-base', '--is-ancestor', base, sha]) // rejects unless the planet is at or ahead of our copy
+    return sha
+  } catch {
+    return base
+  }
+}
+
+/**
+ * True if everything committed in this checkout is already in `base` although the commits themselves are not (the
+ * work was squash- or rebase-merged): merging HEAD into base changes nothing. False if unsure (conflicts, old git).
+ */
+async function committedWorkIsInBase(cwd: string, base: string): Promise<boolean> {
+  try {
+    const merged = (await git(cwd, ['merge-tree', '--write-tree', 'HEAD', base])).split('\n')[0].trim()
+    const tree = (await git(cwd, ['rev-parse', `${base}^{tree}`])).trim()
+    return merged !== '' && merged === tree
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Work that exists only in this checkout. "Unpushed" is judged against the remote refs as last fetched. The +/- counts
+ * are measured against the newest known tip of the target branch (see withPlanetTip) and ignore committed work that
+ * has already been merged there. `root` (the checkouts folder) enables the planet lookup.
+ */
+export async function getRepoState(cwd: string, targetBranch?: unknown, root?: string): Promise<RepoState> {
+  const found = await findBaseBranch(cwd, targetBranch)
+  const base = found ? await withPlanetTip(cwd, found, root) : undefined
+  const head = (await git(cwd, ['rev-parse', 'HEAD']).catch(() => '')).trim()
+  let mergeBase = base ? (await git(cwd, ['merge-base', 'HEAD', base]).catch(() => '')).trim() : ''
+  // The base has moved on and our commits are not part of it: they may still be in it, merged under other hashes.
+  if (base && head && mergeBase && mergeBase !== head && await committedWorkIsInBase(cwd, base)) mergeBase = head
+  const [status, unpushed, stash, numstat] = await Promise.all([
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),
     git(cwd, ['stash', 'list']),
-    git(cwd, ['rev-parse', 'HEAD']).catch(() => ''),
     git(cwd, ['diff', mergeBase || 'HEAD', '--numstat']).catch(() => ''),
   ])
-  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), ...sumNumstat(numstat), head: head.trim() || undefined }
+  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), ...sumNumstat(numstat), head: head || undefined }
+}
+
+/** Updates a project's planet from its remote unless that happened within the last `minutes`. Resolves true if it did. */
+export function refreshProjectPlanet(root: string, gitUrl: string, minutes: unknown): Promise<boolean> {
+  if (!isAllowedGitUrl(gitUrl)) return Promise.reject(new Error('Invalid Git URL'))
+  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 525600) return Promise.reject(new Error('Invalid interval'))
+  return refreshPlanetIfStale(root, gitUrl, minutes * 60_000)
 }
 
 /** Deletes a task's working copy. The shared planet it borrows from is left alone. */

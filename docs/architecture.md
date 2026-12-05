@@ -97,7 +97,11 @@ A full clone per task was about 570 MB of identical history each. Instead, `elec
 independent repository that borrows the planet's objects through git *alternates*, a text file containing a path.
 
 - A satellite has its own branches, stash, config and remote refs. Its `origin` is the real remote, so fetch, pull and
-  push never touch the planet; the planet is refreshed from the remote before each new satellite.
+  push never touch the planet; the planet is refreshed from the remote before each new satellite, and in the background
+  at most every N minutes (default 10; a global setting with a per-project override; 0 = off) while a project has active
+  tasks and the window is in use: visible and focused, with a catch-up check when it returns (`refreshPlanetIfStale`). The +/- counts are measured
+  against the planet's tip of the target branch when it is newer than the checkout's own `origin/<branch>`, and
+  committed work already merged there (even squashed) is not counted.
 - It uses plain paths, not hard links or worktrees, so it does not depend on filesystem features and works across
   drives. (Worktrees were rejected because they share branches, the stash and config, which breaks per-task "unsaved work"
   checks and lets one task affect another. See `DESIGN_DECISIONS.md`.)
@@ -106,7 +110,8 @@ independent repository that borrows the planet's objects through git *alternates
   is tested against `git gc`, `gc --prune=now` and `git prune` after an upstream force-push.
 - A damaged planet is moved aside and rebuilt. A deleted planet is rebuilt before the next prompt, which heals every
   satellite, because objects are content-addressed. `detachFromPlanet` makes a satellite self-contained.
-- The planet is never a valid working directory for an agent or for repository inspection.
+- The planet is never a valid working directory for an agent or for repository inspection. The one exception is reading a
+  branch tip from it (`withPlanetTip`), which is read-only and only for planets inside `_planets`.
 
 ## Setting up a checkout
 

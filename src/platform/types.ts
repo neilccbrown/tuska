@@ -203,6 +203,8 @@ export interface Platform {
   stopDevServer(taskId: string): Promise<void>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
   getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
+  /** Updates the project's shared history from its remote unless that happened within the last `minutes`. Resolves true if it did. */
+  refreshPlanet(gitUrl: string, minutes: number): Promise<boolean>
   /** Deletes a task's working copy from disk. */
   removeCheckout(cwd: string): Promise<void>
   /** Shows a task's working copy in the system file manager (Finder, Explorer, ...). */

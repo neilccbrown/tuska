@@ -13,6 +13,8 @@ export const en = {
   'settings.tools.terminal': 'Terminal command',
   'settings.tools.terminal.hint': 'Run in the task\'s folder by the Open terminal button. Use {path} for the folder, e.g. open -a iTerm {path}. Leave blank for the system\'s standard terminal.',
   'settings.git.project': 'Applies to the project {project} only.',
+  'settings.git.autoFetch': 'Fetch from the remote every (minutes)',
+  'settings.git.autoFetch.hint': 'While Tuska is the window you are using, it fetches each project\'s remote this often, so the +N / -X counts notice work merged elsewhere. If it was not in use, it fetches when you come back. Whole minutes; 0 turns it off.',
   'settings.git.target': 'Target branch for diff calculation',
   'settings.git.target.hint': 'The +N / -X change counts are measured against this branch, as a pull request to it would show them. If a checkout has no such branch, origin\'s default branch is used.',
   'settings.appearance': 'Appearance',

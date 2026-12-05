@@ -25,6 +25,30 @@ export function gitTargetFor(project?: { gitTarget?: string }): string {
   return project?.gitTarget?.trim() || DEFAULT_GIT_TARGET
 }
 
+const AUTO_FETCH_KEY = 'tuska.autoFetchMinutes'
+export const DEFAULT_AUTO_FETCH_MINUTES = 10
+
+/** A whole number of minutes, 0 or more (0 = never fetch automatically); anything else is not a valid setting. */
+export function validMinutes(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 525600 ? v : undefined
+}
+
+function loadAutoFetch(): number {
+  try { return validMinutes(JSON.parse(localStorage.getItem(AUTO_FETCH_KEY) ?? 'null')) ?? DEFAULT_AUTO_FETCH_MINUTES } catch { return DEFAULT_AUTO_FETCH_MINUTES }
+}
+
+/** How often, in minutes, each project's shared history is fetched from its remote while the window is in use. 0 turns it off. */
+export const autoFetchMinutes = ref<number>(loadAutoFetch())
+
+watch(autoFetchMinutes, (m) => {
+  try { localStorage.setItem(AUTO_FETCH_KEY, JSON.stringify(m)) } catch { /* keep for this session only */ }
+})
+
+/** The auto-fetch interval for a project: its own setting if it has one, else the central one. 0 means never. */
+export function autoFetchMinutesFor(project?: { autoFetchMinutes?: number }): number {
+  return validMinutes(project?.autoFetchMinutes) ?? validMinutes(autoFetchMinutes.value) ?? DEFAULT_AUTO_FETCH_MINUTES
+}
+
 // ---- Prompts ----
 
 export type PromptKey = 'upload' | 'explain' | 'instructions'

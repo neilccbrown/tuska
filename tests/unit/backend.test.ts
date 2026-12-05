@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, cloneRepo, sessionExists, getRepoState, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, cloneRepo, sessionExists, getRepoState, refreshProjectPlanet, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfood'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
@@ -79,6 +79,14 @@ describe('getRepoState', () => {
   })
   it('rejects a directory that is not a repository', async () => {
     await expect(getRepoState(tmpDir())).rejects.toThrow()
+  })
+})
+
+describe('refreshProjectPlanet', () => {
+  it('only accepts a whole number of minutes, at least one, and a valid Git URL', async () => {
+    for (const bad of [0, -5, 1.5, '10', undefined, NaN, 1e9]) await expect(refreshProjectPlanet(root, `file://${origin}`, bad), String(bad)).rejects.toThrow(/Invalid interval/)
+    await expect(refreshProjectPlanet(root, '--evil', 10)).rejects.toThrow(/Invalid Git URL/)
+    expect(await refreshProjectPlanet(root, `file://${tmpDir()}`, 10)).toBe(false) // no planet for that project yet: nothing to refresh
   })
 })
 

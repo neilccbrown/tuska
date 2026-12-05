@@ -12,6 +12,8 @@ export const de: Messages = {
   'settings.tools.terminal': 'Terminal-Befehl',
   'settings.tools.terminal.hint': 'Wird von der Schaltfläche Terminal öffnen im Ordner der Aufgabe ausgeführt. {path} steht für den Ordner, z. B. open -a iTerm {path}. Leer lassen für das Standardterminal des Systems.',
   'settings.git.project': 'Gilt nur für das Projekt {project}.',
+  'settings.git.autoFetch': 'Vom Remote abrufen alle (Minuten)',
+  'settings.git.autoFetch.hint': 'Solange Tuska das Fenster ist, das Sie benutzen, ruft es den Remote jedes Projekts so oft ab, damit die +N / -X-Zähler anderswo gemergte Arbeit bemerken. War es nicht im Gebrauch, ruft es beim Zurückkehren ab. Ganze Minuten; 0 schaltet es aus.',
   'settings.git.target': 'Zielbranch für die Diff-Berechnung',
   'settings.git.target.hint': 'Die +N / -X-Zähler werden gegen diesen Branch gemessen, wie ein Pull Request darauf sie zeigen würde. Hat ein Checkout den Branch nicht, wird der Standardbranch von origin verwendet.',
   'settings.appearance': 'Darstellung',

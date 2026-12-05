@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_EXPLAIN_PROMPT, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel, harnessOf } from '../model/harness'
 import { gitTargetChanged } from '../model/store'
@@ -14,7 +14,7 @@ const dialog = ref<HTMLDialogElement>()
 // Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
 const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
   ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
-  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }])
+  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }])
 const title = computed(() => props.project ? t('settings.project.title', { project: props.project.name }) : t('settings.title'))
 
 const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; choices: readonly string[] }[]>(() => [
@@ -61,6 +61,23 @@ function setToolText(text: string) {
   if (props.project) props.project.tools = { ...props.project.tools, terminalCommand: text }
 }
 
+// How often the remote is fetched: a whole number of minutes, 0 = never. Anything else is refused and the field goes back to the setting.
+function minutesFrom(e: Event, current: number): number | undefined {
+  const el = e.target as HTMLInputElement
+  const m = el.value.trim() === '' ? undefined : validMinutes(Number(el.value))
+  if (m === undefined) el.value = String(current)
+  return m
+}
+const setAutoFetchAll = (e: Event) => { const m = minutesFrom(e, autoFetchMinutes.value); if (m !== undefined) autoFetchMinutes.value = m }
+const fetchOverridden = computed(() => props.project?.autoFetchMinutes !== undefined)
+function setFetchOverride(on: boolean) {
+  if (props.project) props.project.autoFetchMinutes = on ? autoFetchMinutes.value : undefined
+}
+function setAutoFetchProject(e: Event) {
+  const m = minutesFrom(e, props.project?.autoFetchMinutes ?? autoFetchMinutes.value)
+  if (props.project && m !== undefined) props.project.autoFetchMinutes = m
+}
+
 const section = ref('interface')
 // Each dialog starts on its first tab.
 watch(() => [props.open, props.project?.id], () => { section.value = sections.value[0].id })
@@ -105,6 +122,27 @@ watch(() => props.open, (open) => {
               >
             </label>
             <p v-if="project" class="hint">{{ t('settings.git.project', { project: project.name }) }}</p>
+          </fieldset>
+          <fieldset v-if="section === 'git'">
+            <legend>{{ t('settings.git.autoFetch') }}</legend>
+            <span class="hint">{{ t('settings.git.autoFetch.hint') }}</span>
+            <label v-if="!project" class="stack">
+              <span>{{ t('settings.allProjects') }}</span>
+              <input
+                :aria-label="t('settings.allProjectsAria', { label: t('settings.git.autoFetch') })" data-testid="auto-fetch-all" type="number" min="0" step="1"
+                :value="autoFetchMinutes" :placeholder="String(DEFAULT_AUTO_FETCH_MINUTES)" @change="setAutoFetchAll"
+              >
+            </label>
+            <template v-if="project">
+              <label>
+                <input type="checkbox" :aria-label="t('settings.overrideAria', { label: t('settings.git.autoFetch') })" :checked="fetchOverridden" @change="setFetchOverride(($event.target as HTMLInputElement).checked)">
+                {{ t('settings.override', { project: project.name }) }}
+              </label>
+              <input
+                :aria-label="t('settings.thisProjectAria', { label: t('settings.git.autoFetch') })" data-testid="auto-fetch-project" type="number" min="0" step="1" :disabled="!fetchOverridden"
+                :value="project.autoFetchMinutes ?? autoFetchMinutes" @change="setAutoFetchProject"
+              >
+            </template>
           </fieldset>
           <template v-if="section === 'ai'">
             <fieldset v-if="project">

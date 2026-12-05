@@ -3,7 +3,7 @@ import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
@@ -139,7 +139,9 @@ handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?:
   if (!broker.respond(String(id), d)) throw new Error('This approval request is no longer pending.')
 })
 
-handle('repo:state', (_e, cwd: string, targetBranch?: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd), targetBranch))
+handle('repo:state', (_e, cwd: string, targetBranch?: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd), targetBranch, checkoutsRoot()))
+
+handle('repo:refresh-planet', (_e, gitUrl: string, minutes: number) => refreshProjectPlanet(checkoutsRoot(), String(gitUrl), minutes))
 
 handle('repo:remove', (_e, cwd: string) => removeCheckout(checkoutsRoot(), cwd))
 

@@ -24,8 +24,12 @@ let setupCalls: { taskId: string; cwd: string; taken: number[] }[] = []
 let progressCb: ((msg: { taskId: string; line: string }) => void) | undefined
 /** The bridge delivers agent events as { taskId, event } messages. */
 let agentCb: ((msg: { taskId: string; event: unknown }) => void) | undefined
-let visibilityHandler: (() => void) | undefined
-const doc = { visibilityState: 'visible' as 'visible' | 'hidden', addEventListener: (_: string, cb: () => void) => { visibilityHandler = cb } }
+const visibilityHandlers: (() => void)[] = []
+const visibilityHandler = () => visibilityHandlers.forEach((h) => h())
+let focusHandler: (() => void) | undefined
+let planetRefreshes: [string, number][] = []
+let planetRefreshReply = false
+const doc = { visibilityState: 'visible' as 'visible' | 'hidden', focused: true, hasFocus() { return this.focused }, addEventListener: (_: string, cb: () => void) => { visibilityHandlers.push(cb) } }
 
 /** Loads the store once (modules are cached) and returns it with its state reset. */
 let storePromise: Promise<typeof import('../../src/model/store')> | undefined
@@ -33,8 +37,9 @@ async function loadStore() {
   if (!storePromise) {
     // The platform is chosen when the store module loads, so the bridge must exist first.
     vi.stubGlobal('window', {
-      addEventListener() {},
+      addEventListener: (type: string, cb: () => void) => { if (type === 'focus') focusHandler = cb },
       electronAPI: {
+        refreshPlanet: async (url: string, minutes: number) => { planetRefreshes.push([url, minutes]); return planetRefreshReply },
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
         removeCheckout: async (cwd: string) => { removed.push(cwd); if (removeFails) throw new Error('busy') },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
@@ -56,7 +61,8 @@ async function loadStore() {
     })
   }
   const store = await storePromise
-  doc.visibilityState = 'visible'
+  doc.visibilityState = 'visible'; doc.focused = true
+  planetRefreshes = []; planetRefreshReply = false
   setupCalls = []
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
@@ -459,7 +465,7 @@ describe('status polling schedule', () => {
     doc.visibilityState = 'hidden'
     await advance(12 * MIN); expect(statsRequests).toHaveLength(1)
     doc.visibilityState = 'visible'
-    visibilityHandler!()
+    visibilityHandler()
     await advance(0); expect(statsRequests).toHaveLength(2)
   })
 
@@ -893,5 +899,62 @@ describe('choosing a ticket to fix', () => {
     S.startFreeText(t, 'hi')
     expect(t.type).toBe('prompt')
     expect(t.draft).toBe('hi')
+  })
+})
+
+describe('auto-fetching the shared history', () => {
+  let S: Awaited<ReturnType<typeof loadStore>>
+  let settings: typeof import('../../src/model/settings')
+  beforeEach(async () => {
+    S = await loadStore()
+    settings = await import('../../src/model/settings')
+    settings.autoFetchMinutes.value = 10
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('a'), ready('b', { archived: true }), makeTask({ id: 'c', status: 'idle' })] }]
+  })
+
+  it('asks for a fetch every ten minutes by default, and re-measures the project’s live tasks when one happened', async () => {
+    await S.refreshPlanets()
+    expect(planetRefreshes).toEqual([['u', 10]])
+    expect(checks).toBe(0) // nothing was fetched, so nothing changed
+
+    planetRefreshReply = true
+    await S.refreshPlanets()
+    expect(checks).toBe(1) // only the ready, unarchived task
+  })
+  it('uses the global interval, then the project’s own when it has one', async () => {
+    settings.autoFetchMinutes.value = 30
+    await S.refreshPlanets()
+    S.projects.value[0].autoFetchMinutes = 3
+    await S.refreshPlanets()
+    expect(planetRefreshes).toEqual([['u', 30], ['u', 3]])
+  })
+  it('does nothing when the interval is 0, globally or for the project, even if the global one is on', async () => {
+    settings.autoFetchMinutes.value = 0
+    await S.refreshPlanets()
+    settings.autoFetchMinutes.value = 10
+    S.projects.value[0].autoFetchMinutes = 0
+    await S.refreshPlanets()
+    expect(planetRefreshes).toEqual([])
+  })
+  it('ignores a setting that is not a whole number of minutes', () => {
+    expect([1.5, -1, '5', NaN, null].map((v) => settings.validMinutes(v))).toEqual([undefined, undefined, undefined, undefined, undefined])
+    expect([0, 1, 10].map((v) => settings.validMinutes(v))).toEqual([0, 1, 10])
+    expect(settings.autoFetchMinutesFor({ autoFetchMinutes: 2.5 })).toBe(10)
+  })
+  it('checks when the window is shown or focused again, but never while it is hidden or unfocused', async () => {
+    doc.visibilityState = 'hidden'; doc.focused = false
+    visibilityHandler(); focusHandler!()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(planetRefreshes).toEqual([])
+
+    doc.visibilityState = 'visible'
+    visibilityHandler()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(planetRefreshes).toEqual([]) // visible but another window has the focus
+
+    doc.focused = true
+    focusHandler!()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(planetRefreshes).toEqual([['u', 10]])
   })
 })

@@ -11,7 +11,7 @@ import { buildEnv } from './env'
  * satellite (a task's working folder) is an ordinary independent repository that borrows the planet's history
  * through git "alternates" (`objects/info/alternates`, just a path), so it costs only its working files. Branches,
  * stashes, config and remotes are all per-satellite. Fetches and pushes from a satellite go straight to the real
- * remote; the planet is only refreshed from the remote, by us, before each new satellite is made.
+ * remote; the planet is only refreshed from the remote, by us: before each new satellite is made, and in the background every few minutes.
  *
  * SAFETY: a satellite depends on the planet keeping every object it ever fetched. So the planet is configured never
  * to expire reflogs or prune, never auto-gc, and is fetched WITHOUT --prune (deleting a ref deletes its reflog, which
@@ -140,6 +140,21 @@ async function followRemoteHead(dir: string) {
   } catch { /* offline, empty remote, or unknown branch: leave HEAD as it is */ }
 }
 
+/** When each planet was last brought up to date (or an attempt was made), so background refreshes can be throttled. */
+const refreshedAt = new Map<string, number>()
+
+/**
+ * Updates the project's planet from its remote unless that was done less than `maxAgeMs` ago (by anything: a new task,
+ * the file browser, an earlier refresh). Does nothing if the project has no planet yet. Resolves true if it updated.
+ * An unreachable remote still counts as an attempt, so being offline does not mean retrying on every call.
+ */
+export async function refreshPlanetIfStale(root: string, gitUrl: string, maxAgeMs: number): Promise<boolean> {
+  const dir = planetPath(root, gitUrl)
+  if (!fs.existsSync(dir) || Date.now() - (refreshedAt.get(dir) ?? 0) < maxAgeMs) return false
+  await ensurePlanet(root, gitUrl)
+  return true
+}
+
 /**
  * Makes sure the planet exists and is up to date, creating it on first use. Returns its path.
  * A failed refresh is not fatal when a planet already exists (e.g. offline): we carry on with what we have.
@@ -158,6 +173,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
         await gitStreaming(['clone', '--bare', '--progress', '--', gitUrl, dir], undefined, onProgress, signal)
         await configurePlanet(dir)
         await followRemoteHead(dir)
+        refreshedAt.set(dir, Date.now())
       } catch (e) {
         fs.rmSync(dir, { recursive: true, force: true })
         throw e
@@ -165,6 +181,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
       return dir
     }
     await configurePlanet(dir) // (re)applies the protection, in case it was edited or an old planet lacks it
+    refreshedAt.set(dir, Date.now())
     onProgress('Updating shared history')
     try {
       // No --prune: deleting a ref would also delete its reflog, and with it the protection for rewritten history.
@@ -282,7 +299,7 @@ export async function createSatellite(planetDir: string, dest: string, gitUrl: s
 }
 
 /** Reads the planet a satellite borrows from, if any (older full-clone checkouts and detached satellites have none). */
-function planetOf(cwd: string): string | undefined {
+export function planetOf(cwd: string): string | undefined {
   try {
     const first = fs.readFileSync(path.join(cwd, '.git', 'objects', 'info', 'alternates'), 'utf8').split('\n').map((s) => s.trim()).find(Boolean)
     return first ? path.dirname(first) : undefined

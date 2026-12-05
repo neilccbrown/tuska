@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { cloneRepo, detachFromPlanet, discardPlanet, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
-import { ensurePlanet, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
+import { ensurePlanet, refreshPlanetIfStale, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
 const made: string[] = []
@@ -337,5 +337,54 @@ describe('searching file contents in the planet', () => {
     write('d.txt', '--version\n'); commitAll()
     await ensurePlanet(root, url)
     expect((await searchPlanetContent(root, url, '--version', true)).matches).toHaveLength(1)
+  })
+})
+
+describe('+/- counts against the planet', () => {
+  const work = (sat: string) => { fs.writeFileSync(path.join(sat, 'work.txt'), '1\n2\n3\n'); git(sat, 'add -A'); git(sat, 'commit -qm work') }
+
+  it('refreshes a planet only when it is older than the allowed age, and never creates one', async () => {
+    expect(await refreshPlanetIfStale(root, url, 600_000)).toBe(false) // no planet yet
+    expect(fs.existsSync(path.join(root, PLANETS_DIR))).toBe(false)
+    const sat = await cloneRepo(root, 't1', url)
+    commitUpstream('news.txt')
+    expect(await refreshPlanetIfStale(root, url, 600_000)).toBe(false) // the clone just updated it
+    expect(out(planetPath(root, url), `rev-parse ${branch(origin)}`)).not.toBe(out(origin, 'rev-parse HEAD'))
+    expect(await refreshPlanetIfStale(root, url, 0)).toBe(true)
+    expect(out(planetPath(root, url), `rev-parse ${branch(origin)}`)).toBe(out(origin, 'rev-parse HEAD'))
+    expect(out(sat, `rev-parse origin/${branch(origin)}`)).not.toBe(out(origin, 'rev-parse HEAD')) // the satellite's own refs are left alone
+  })
+
+  it('drops to zero once the work is merged upstream (even squashed), after the planet is refreshed', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    work(sat)
+    expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 3, removed: 0 })
+
+    // Squash-merge: the same change lands upstream under a different commit.
+    fs.writeFileSync(path.join(origin, 'work.txt'), '1\n2\n3\n'); git(origin, 'add -A'); git(origin, 'commit -qm squashed')
+    commitUpstream('other.txt')
+    expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 3 }) // nothing has refreshed the planet yet
+    await refreshPlanetIfStale(root, url, 0)
+    expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 0, removed: 0, unpushed: 1 })
+    expect(await getRepoState(sat)).toMatchObject({ added: 3 }) // without the checkouts root the planet is not consulted
+
+    fs.appendFileSync(path.join(sat, 'work.txt'), '4\n') // later edits still count
+    expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 1, removed: 0 })
+  })
+
+  it('still counts work that upstream does not have, and ignores upstream commits the task never saw', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    work(sat)
+    commitUpstream('unrelated.txt')
+    await refreshPlanetIfStale(root, url, 0)
+    expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 3, removed: 0 })
+  })
+
+  it('uses the checkout’s own origin when that is newer than the planet', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    work(sat)
+    fs.writeFileSync(path.join(origin, 'work.txt'), '1\n2\n3\n'); git(origin, 'add -A'); git(origin, 'commit -qm squashed')
+    git(sat, 'fetch -q origin') // the planet has not been refreshed
+    expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 0, removed: 0 })
   })
 })

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stopDevServer: (taskId: string) => ipcRenderer.invoke('devserver:stop', taskId),
   respondApproval: (id: string, decision: unknown) => ipcRenderer.invoke('agent:approve', id, decision),
   getRepoState: (cwd: string, targetBranch?: string) => ipcRenderer.invoke('repo:state', cwd, targetBranch),
+  refreshPlanet: (gitUrl: string, minutes: number) => ipcRenderer.invoke('repo:refresh-planet', gitUrl, minutes),
   removeCheckout: (cwd: string) => ipcRenderer.invoke('repo:remove', cwd),
   getRepoStats: (req: unknown) => ipcRenderer.invoke('repo:stats', req),
   getCommitCi: (req: unknown) => ipcRenderer.invoke('repo:commit-ci', req),

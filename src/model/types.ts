@@ -201,5 +201,7 @@ export interface Project {
   tools?: { terminalCommand?: string }
   /** Branch the +N/-X change counts are measured against (per project; blank means upstream/main). */
   gitTarget?: string
+  /** Minutes between automatic fetches of this project's remote (overrides the central setting; 0 = never). */
+  autoFetchMinutes?: number
   tasks: Task[]
 }
