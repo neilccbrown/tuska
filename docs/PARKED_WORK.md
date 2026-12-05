@@ -5,7 +5,7 @@ generalised underneath it and that part is live. This file is what you need to p
 
 ## State
 
-- Switch: `features.gitlab` in [`electron/detect.ts`](electron/detect.ts), currently `false`. While it is false nothing is
+- Switch: `features.gitlab` in [`electron/detect.ts`](../electron/detect.ts), currently `false`. While it is false nothing is
   recognised as GitLab (not even gitlab.com) and no host is probed, so users see nothing.
 - Tested only against **mocked** API responses (`tests/unit/gitlab.test.ts`, plus mocked-backend e2e cases in
   `tests/e2e/projects.spec.ts` and `issues.spec.ts`). It has **never run against a real GitLab or a real `glab`**.

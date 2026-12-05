@@ -1,6 +1,6 @@
 # Design decisions
 
-Why things are the way they are. [`docs/architecture.md`](docs/architecture.md) says *what* the pieces are; this file
+Why things are the way they are. [`architecture.md`](architecture.md) says *what* the pieces are; this file
 records the reasoning, including the options that were rejected, so nobody has to rediscover it. Add new decisions at
 the end, and when one is reversed, say so here rather than deleting it.
 
