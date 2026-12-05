@@ -71,7 +71,10 @@ async function onSelect(id: string) {
   filesTarget.value = remembered && projectId ? { projectId, taskId: id, path: remembered.path } : null
 }
 async function onAddTask(projectId: string) {
-  if (await leaveFile()) addTask(projectId)
+  if (!await leaveFile()) return
+  addTask(projectId)
+  // ChatView keeps focus in the task list after a click there; a new task should put the cursor in its prompt box instead.
+  if (document.activeElement?.closest('.side-list')) (document.activeElement as HTMLElement).blur()
 }
 async function onShowFiles(projectId: string) {
   if (await leaveFile()) filesTarget.value = { projectId }

@@ -51,3 +51,10 @@ test('arrow keys with a modifier, or while typing in the prompt, are left alone'
   await prompt(page).press('ArrowUp')
   await expect(prompt(page)).toBeFocused()
 })
+
+test('clicking New task puts the cursor in the new task prompt box', async ({ page }) => {
+  await taskRow(page, 'Task 1').focus()
+  await page.getByRole('button', { name: /\+ New .* task/ }).click()
+  await expect(taskRow(page, 'Task 3')).toHaveClass(/selected/)
+  await expect(prompt(page)).toBeFocused()
+})
