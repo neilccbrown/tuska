@@ -82,4 +82,13 @@ test('in a narrow pane the model and effort dropdowns shrink to just their names
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
   await expect(model).not.toHaveAttribute('title', /now: /)
+
+  // Not narrow by the numbers (the header is over 520px), but the dropdowns would still take a big share of it.
+  await page.setViewportSize({ width: 860, height: 800 })
+  await expect(model.locator('xpath=..')).toHaveClass(/compact/)
+  expect((await page.locator('.chat header').boundingBox())!.width).toBeGreaterThan(560)
+  // And the title keeps room: it stays on one line.
+  expect((await page.locator('.chat header h2').boundingBox())!.height).toBeLessThan(30)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
 })

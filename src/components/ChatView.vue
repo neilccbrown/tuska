@@ -26,19 +26,33 @@ const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
 const descOpen = ref(false)
 
-// When the pane gets narrow the model and effort dropdowns would crowd out everything else, so they shrink to just
-// their names ("Model", "Effort"); the current choice is then in their tooltip.
+// When the pane is narrow, or the model and effort dropdowns would take too much of the header (a long model name can
+// do that in a pane that is not so narrow), they shrink to just their names ("Model", "Effort"); the current choice is
+// then in their tooltip. The dropdowns' natural width is measured whenever they are showing in full.
 const COMPACT_BELOW_PX = 520
+const COMPACT_SHARE = 0.4
 const head = ref<HTMLElement>()
+const choices = ref<HTMLElement>()
 const compact = ref(false)
+let naturalChoicesWidth = 0
 let headObserver: ResizeObserver | undefined
-onMounted(() => {
-  if (!head.value || typeof ResizeObserver === 'undefined') return
+function measure() {
+  if (!head.value) return
+  if (!compact.value && choices.value) naturalChoicesWidth = choices.value.offsetWidth
+  const narrow = head.value.clientWidth - 32 < COMPACT_BELOW_PX || naturalChoicesWidth > (head.value.clientWidth - 32) * COMPACT_SHARE
   // Changing `compact` resizes what is being observed, so apply it a frame later (avoids "ResizeObserver loop" warnings).
-  headObserver = new ResizeObserver(([entry]) => { const narrow = entry.contentRect.width < COMPACT_BELOW_PX; requestAnimationFrame(() => { compact.value = narrow }) })
-  headObserver.observe(head.value)
+  requestAnimationFrame(() => { compact.value = narrow })
+}
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined') return
+  headObserver = new ResizeObserver(measure)
+  if (head.value) headObserver.observe(head.value)
+  if (choices.value) headObserver.observe(choices.value)
 })
 onUnmounted(() => headObserver?.disconnect())
+watch(choices, (el) => { if (el) headObserver?.observe(el) }) // the dropdowns only exist once the task has a type
+// A different choice can be wider or narrower: look again.
+watch([() => props.task.model, () => props.task.effort, () => props.task.id], () => nextTick(measure))
 const choiceLabel = (choice: string, fallback: string) => choice || fallback
 
 // The one-time question "how do you start this project's dev server?", prefilled with the best guess.
@@ -191,7 +205,7 @@ const diff = computed(() => {
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
         <span v-if="diff" class="diffstat" data-testid="diffstat" :title="`Lines changed as a pull request against the upstream main branch would show them (committed and uncommitted): ${diff.added} added, ${diff.removed} removed. New files only count once git-added`"><span class="add">+{{ diff.added }}</span> <span class="del">-{{ diff.removed }}</span></span>
-        <span v-if="capabilitiesOf(task).effort" class="agent-choice">
+        <span v-if="capabilitiesOf(task).effort" ref="choices" class="agent-choice">
           <span class="sel" :class="{ compact }" data-face="Model">
             <select v-model="modelValue" data-testid="model-select" aria-label="AI model" :title="`AI model this task uses for its next prompt${compact ? ` (now: ${choiceLabel(modelValue, defaultModelLabel())})` : ''}`">
               <option value="">Model: {{ defaultModelLabel() }}</option>
