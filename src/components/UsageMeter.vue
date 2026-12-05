@@ -73,6 +73,8 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
 
 <template>
   <div class="usage">
+    <span class="brand" aria-hidden="true">CLAUDE</span>
+    <div class="body">
     <div class="line five">
       <span class="label" :title="fiveTitle">5h</span>
       <template v-if="five && !fiveExpired">
@@ -98,11 +100,14 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
       </template>
       <span v-else class="dim" :title="weekTitle">{{ t('usage.weekWindowReset') }}</span>
     </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.usage { padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 0.923rem; display: flex; flex-direction: column; gap: 4px; }
+.usage { padding: 0 10px 0 0; border-bottom: 1px solid var(--border); font-size: 0.923rem; display: flex; flex-direction: row; align-items: stretch; gap: 8px; }
+.brand { flex: none; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; transform: rotate(180deg); padding: 0 3px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.15em; color: var(--fg-dim); background: var(--bg-hover); user-select: none; }
+.body { flex: 1; min-width: 0; padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
 .line { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
 .label { font-weight: 600; color: var(--fg-dim); width: 18px; }
 .line > :not(.bars) { flex: none; }
