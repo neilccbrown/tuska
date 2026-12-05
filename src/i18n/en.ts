@@ -117,6 +117,7 @@ export const en = {
   'chat.interrupt': 'Interrupt',
   'chat.interrupt.title': 'Stop the agent now. Its work so far is kept and your next prompt carries on from it',
   'chat.send': 'Enter',
+  'chat.send.title': 'Send message to the AI',
 } as const
 
 export type MessageKey = keyof typeof en

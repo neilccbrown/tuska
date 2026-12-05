@@ -48,8 +48,8 @@ test('the answer starts the dev server on the task’s own port, and is shown as
   await expect(ask(page)).toHaveCount(0)
   await expect(status(page)).toHaveText('running')
   expect(await body(request, port)).toBe(`dev server on ${port}`)
-  await page.locator('.dev-log summary').click()
-  await expect(page.locator('.dev-log pre')).toContainText(`listening on ${port}`)
+  await page.getByTestId('dev-log-toggle').click()
+  await expect(page.getByTestId('dev-log')).toContainText(`listening on ${port}`)
 })
 
 test('later tasks in the same project start by themselves with the remembered command, each on its own port', async ({ page, request }) => {
@@ -99,8 +99,8 @@ test('a command that fails is reported with its output, and can be corrected fro
   const port = await devPort(page)
   await answer(page, `node -e "console.error('boom'); process.exit(3)"`)
   await expect(status(page)).toHaveText('failed (exit 3)')
-  await page.locator('.dev-log summary').click()
-  await expect(page.locator('.dev-log pre')).toContainText('boom')
+  await page.getByTestId('dev-log-toggle').click()
+  await expect(page.getByTestId('dev-log')).toContainText('boom')
 
   await page.locator('.project', { hasText: 'webapp' }).first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Edit project…' }).click()

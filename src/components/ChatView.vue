@@ -30,6 +30,8 @@ const descOpen = ref(false)
 const suggestions = computed(() => props.task.setup?.devCommands ?? [])
 const devCommand = ref('')
 watch([() => props.task.id, () => props.task.awaitingDevCommand], () => { devCommand.value = suggestions.value[0] ?? '' }, { immediate: true })
+const showDevLog = ref(false)
+watch(() => props.task.id, () => { showDevLog.value = false })
 const devLive = computed(() => props.task.devServer?.status === 'starting' || props.task.devServer?.status === 'running')
 const devLabel = computed(() => {
   const s = props.task.devServer
@@ -199,6 +201,7 @@ const diff = computed(() => {
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
             <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">Stop</button>
             <button v-else-if="!task.awaitingDevCommand && !task.archived" type="button" class="dev-btn" @click="emit('startDev')">Start</button>
+            <button v-if="task.devServer?.log.length" type="button" class="dev-btn" data-testid="dev-log-toggle" :aria-expanded="showDevLog" @click="showDevLog = !showDevLog">{{ showDevLog ? 'Hide log' : 'Show log' }}</button>
           </template>
         </template>
         <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
@@ -226,14 +229,7 @@ const diff = computed(() => {
         </div>
         <span class="dim">It runs in each task's checkout on that task's own port, and is remembered for every task in this project. Change it later with Edit project.</span>
       </form>
-      <details v-if="task.devServer?.log.length" class="setup-log dev-log">
-        <summary>Dev server output ({{ devLabel }})</summary>
-        <pre>{{ task.devServer.log.join('\n') }}</pre>
-      </details>
-      <details v-if="task.setup?.log?.length" class="setup-log">
-        <summary>Setup output<template v-if="task.setup.command"> ({{ task.setup.command }})</template></summary>
-        <pre>{{ task.setup.log.join('\n') }}</pre>
-      </details>
+      <pre v-if="showDevLog && task.devServer?.log.length" class="dev-log-pre" data-testid="dev-log">{{ task.devServer.log.join('\n') }}</pre>
     </header>
 
     <div ref="transcript" class="transcript">
@@ -298,7 +294,7 @@ const diff = computed(() => {
         <button v-else-if="nothingToContribute" type="button" :title="t('chat.archive.title')" @click="emit('archive')">{{ t('chat.archive') }}</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? t('chat.upload.title') : t('chat.upload.nothing')" @click="emit('upload')">{{ t('chat.upload') }}</button>
         <button v-if="isBusy(task) && task.checkout?.state === 'ready'" type="button" class="danger" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
-        <button v-else type="submit" :disabled="!canSend()">{{ t('chat.send') }}</button>
+        <button v-else type="submit" :disabled="!canSend()" :title="t('chat.send.title')">{{ t('chat.send') }}</button>
       </div>
     </form>
   </div>
@@ -346,9 +342,7 @@ code { font-size: 0.846rem; }
 .chips, .dev-ask-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 1px 8px; font: 0.846rem ui-monospace, monospace; background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); border-radius: 10px; }
 .dev-ask button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
-.setup-log { margin-top: 6px; font-size: 0.923rem; color: var(--fg-dim); }
-.setup-log summary { cursor: pointer; }
-.setup-log pre { margin: 4px 0 0; padding: 6px 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.846rem ui-monospace, monospace; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); }
+.dev-log-pre { margin: 6px 0 0; padding: 6px 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.846rem ui-monospace, monospace; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); }
 .msg.error { color: var(--c-error); }
 .clone { display: flex; flex-direction: column; gap: 8px; }
 .bar { position: relative; height: 18px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-hover); overflow: hidden; }

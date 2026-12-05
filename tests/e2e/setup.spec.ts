@@ -48,7 +48,6 @@ test('a project that is not a Node project gets no install and no port', async (
   await checkoutPath(page)
   await expect(page.locator('.meta .port')).toHaveCount(0)
   await expect(page.locator('.setup-warning')).toHaveCount(0)
-  await expect(page.locator('.setup-log')).toHaveCount(0)
 })
 
 test('every task gets a different port, across tasks and across projects', async ({ page }) => {
@@ -122,20 +121,11 @@ test('a failed install is reported with its output, and the task still works', a
   await expect(warning).toContainText('Installing dependencies failed')
   await expect(warning).toContainText('npm ci failed')
   await expect(warning).toContainText('the agent can retry the install')
-  await page.locator('.setup-log summary').click()
-  await expect(page.locator('.setup-log pre')).toContainText(/npm (error|ERR!)/i)
   await expect(page.locator('.meta .port')).toBeVisible() // it is still a web app with its own port
   expect(sh(await checkoutPath(page), 'git status --porcelain')).toBe('')
 
   await ask(page, 'carry on regardless')                    // and the agent can be used
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/done/)
-})
-
-test('the install output can be reviewed after a successful setup', async ({ page }) => {
-  await addProject(page, WEB_URL)
-  await newTaskIn(page, 'webapp')
-  await checkoutPath(page)
-  await expect(page.locator('.setup-log summary')).toContainText('npm ci')
 })
 
 test('the dev-server port is a link that opens that server in a new tab', async ({ page, context }) => {
