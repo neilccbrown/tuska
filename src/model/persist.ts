@@ -40,6 +40,7 @@ function migrateMessage(m: any): ChatMessage {
 function repairTask(t: Task, orphanedApprovals: string[]): Task {
   const task: Task = { ...t, messages: (t.messages ?? []).map(migrateMessage), draft: t.draft ?? '' }
   if (task.engage) task.engage = repairTask(task.engage, orphanedApprovals)
+  if (task.engagements) task.engagements = task.engagements.map((e) => repairTask(e, orphanedApprovals))
   delete task.devServer // servers do not outlive the app; the host reports any that are still running
   // A question nobody can answer any more (its page or process is gone).
   for (const m of task.messages) {

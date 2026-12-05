@@ -8,7 +8,7 @@ import { harnessOf } from './harness'
 import { aiFor, autoFetchMinutesFor, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
-import { ENGAGE_INSTRUCTIONS } from './engage'
+import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from './engage'
 import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
@@ -514,16 +514,33 @@ export function engageTask(task: Task): Task {
   return task.engage
 }
 
+/** Completes the current Engage conversation: it is kept (to resume later) and the pane starts afresh. */
+export function finishEngage(task: Task) {
+  const e = task.engage
+  if (!e || isBusy(e)) return
+  task.engage = undefined
+  if (e.messages.length) (task.engagements ??= []).push(e)
+}
+
+/** Brings a finished Engage conversation back, continuing its session. Only offered while the current one is empty. */
+export function resumeEngage(task: Task, index: number) {
+  const past = task.engagements?.[index]
+  if (!past || (task.engage?.messages.length)) return
+  task.engagements!.splice(index, 1)
+  task.engage = past
+}
+
 export function sendEngage(project: Project, task: Task, text?: string) {
   const e = engageTask(task)
   const prompt = (text ?? e.draft).trim()
   if (!prompt || isBusy(e) || task.checkout?.state !== 'ready') return
   if (text === undefined) e.draft = ''
   e.checkout = task.checkout // the checkout may have been re-made since
+  if (!e.messages.length) e.name = ENGAGE_STARTERS.find((s) => s.prompt === prompt)?.label ?? provisionalTitle(prompt) // its name when offered for resuming (the agent's own title for the chat is no use for that)
   e.messages.push({ kind: 'user', text: prompt })
   e.status = 'running'
   e.reportedState = undefined
-  e.runStartedAt = Date.now()
+  e.runStartedAt = e.lastAt = Date.now()
   const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
   e.runModel = ai.model
   e.runEffort = ai.effort
@@ -810,6 +827,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
   }
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
+  if (task.id.startsWith('engage-')) task.lastAt = Date.now() // the latest message, for telling earlier engagements apart
   if ((type === 'process_exit' || type === 'result') && !task.id.startsWith('engage-')) { void refreshRepoState(task); void advanceFinish(task) }
 }
 

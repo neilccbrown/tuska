@@ -164,8 +164,12 @@ export interface Task {
   archived?: boolean
   /** The Engage pane's own conversation (a separate, read-only agent session in the same checkout). Shaped like a task so its events can be handled the same way. */
   engage?: Task
+  /** Engage conversations the user has finished, oldest first; any of them can be resumed. */
+  engagements?: Task[]
   /** Unsent text in the prompt box. */
   draft: string
+  /** An Engage conversation only: when its last message arrived or was sent (ms since epoch). */
+  lastAt?: number
   /** When the current run started (ms since epoch); set when a prompt is sent. */
   runStartedAt?: number
   /** The coding agent this task's conversation belongs to, fixed when the task is made (a session cannot move between agents). Claude Code when absent. */

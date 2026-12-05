@@ -7,6 +7,9 @@ const pane = (page: P) => page.getByRole('region', { name: 'Engage' })
 const engageBox = (page: P) => pane(page).getByRole('textbox', { name: 'Message to Engage' })
 const engageSend = (page: P) => pane(page).getByRole('button', { name: 'Enter', exact: true })
 
+/** Each earlier engagement's pill shows its name and, in small text, when its last message was (e.g. "· 5 Dec 2026, 4:55 PM"). */
+const withTimes = (names: string[]) => names.map((n) => new RegExp(`^${n} · .*\\d:\\d\\d`))
+
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
   await addProject(page)
@@ -32,7 +35,7 @@ test('it opens a second pane to the right, with starters, and toggles shut again
   const main = (await page.locator('.chat').first().boundingBox())!
   const side = (await pane(page).boundingBox())!
   expect(side.x).toBeGreaterThanOrEqual(main.x + main.width - 4)
-  for (const name of ['Review the change with me', 'Quiz me on these changes', 'Justify it to a mentor', 'Weigh the alternatives', 'Predict, then check', 'Quiz me on the project']) {
+  for (const name of ['Review the change with me', 'Quiz me on these changes', 'Justify it to a senior', 'Weigh the alternatives', 'Predict, then check', 'Quiz me on the project']) {
     await expect(pane(page).getByRole('button', { name })).toBeVisible()
   }
   await engageButton(page).click()
@@ -82,7 +85,7 @@ test('a starter begins a separate read-only conversation, which the task never s
 test('follow-up messages continue the same session; Enter sends and Shift+Enter does not', async ({ page }) => {
   await ask(page, 'hello')
   await engageButton(page).click()
-  await pane(page).getByRole('button', { name: 'Justify it to a mentor' }).click()
+  await pane(page).getByRole('button', { name: 'Justify it to a senior' }).click()
   await expect(pane(page)).toContainText('Session was new')
   await engageBox(page).fill('my answer')
   await engageBox(page).press('Shift+Enter')
@@ -132,4 +135,54 @@ test('each task has its own pane and conversation', async ({ page }) => {
 test('it is disabled while the task is still choosing its type', async ({ page }) => {
   await clickNewTask(page)
   await expect(engageButton(page)).toBeDisabled()
+})
+
+test('Finish completes the engagement; the starters come back with earlier ones to resume', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  const finish = pane(page).getByRole('button', { name: 'Finish' })
+  await expect(finish).toBeDisabled() // nothing to finish yet
+  await expect(pane(page).locator('[data-resume]')).toHaveCount(0) // and nothing earlier to resume
+  const b = (await finish.boundingBox())!
+  await pane(page).getByRole('button', { name: 'Quiz me on these changes' }).click()
+  await expect(pane(page)).toContainText('Session was new')
+  expect((await engageSend(page).boundingBox())!.y).toBeGreaterThan(b.y) // Finish sits above Enter
+  await finish.click()
+  // A new session: all the starters again, the old conversation gone from view, and the old one offered small.
+  await expect(pane(page).getByRole('button', { name: 'Review the change with me' })).toBeVisible()
+  await expect(pane(page)).not.toContainText('Session was new')
+  await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['Quiz me on these changes']))
+
+  // A second engagement, finished too, with a free-text first message.
+  await engageBox(page).fill('my own question')
+  await engageBox(page).press('Enter')
+  await expect(pane(page)).toContainText('Session was new') // a different session, not a continuation
+  await finish.click()
+  await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['Quiz me on these changes', 'my own question']))
+
+  // Resuming the first continues its own session, and it leaves the list while open.
+  await pane(page).locator('[data-resume]').first().click()
+  await expect(pane(page)).toContainText('Quiz me on the current change')
+  await engageBox(page).fill('next answer')
+  await engageBox(page).press('Enter')
+  await expect(pane(page)).toContainText('Session was resumed')
+  await expect(pane(page)).not.toContainText('my own question')
+  await finish.click()
+  await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['my own question', 'Quiz me on these changes']))
+})
+
+test('earlier engagements survive a reload, and Finish waits for a running answer', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await engageBox(page).fill('glacial thoughts')
+  await engageBox(page).press('Enter')
+  await expect(pane(page).getByRole('button', { name: 'Finish' })).toBeDisabled() // still answering
+  await expect(pane(page).getByText('Thinking…')).toBeHidden({ timeout: 15000 })
+  await pane(page).getByRole('button', { name: 'Finish' }).click()
+  await expect(pane(page).locator('[data-resume]')).toHaveCount(1)
+  await page.waitForTimeout(1500) // state is saved shortly after a change
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await engageButton(page).click()
+  await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['glacial thoughts']))
 })

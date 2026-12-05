@@ -8,9 +8,10 @@ import type { Task } from '../model/types'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 
 /** `session` is the Engage conversation (a task-shaped record), or undefined until the first message is sent. */
-const props = defineProps<{ task: Task; session?: Task }>()
-const emit = defineEmits<{ send: [text?: string]; interrupt: []; close: [] }>()
+const props = defineProps<{ task: Task; session?: Task; past?: Task[] }>()
+const emit = defineEmits<{ send: [text?: string]; interrupt: []; close: []; finish: []; resume: [index: number] }>()
 const draft = ref('')
+const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const messages = computed(() => props.session?.messages ?? [])
 const groups = computed(() => groupTranscript(messages.value))
@@ -68,6 +69,14 @@ watch(() => props.task.id, () => { draft.value = '' })
               </button>
             </li>
           </ul>
+          <template v-if="past?.length">
+            <p class="hint earlier">{{ t('engage.resume') }}</p>
+            <ul class="earlier-list">
+              <li v-for="(p, i) in past" :key="p.sessionId">
+                <button type="button" class="resume" data-resume :title="t('engage.resume.title')" @click="emit('resume', i)">{{ p.name }}<small v-if="p.lastAt"> · {{ when(p.lastAt) }}</small></button>
+              </li>
+            </ul>
+          </template>
         </template>
       </template>
       <template v-for="g in groups" :key="g.key">
@@ -82,6 +91,7 @@ watch(() => props.task.id, () => { draft.value = '' })
     <form class="engage-input" @submit.prevent="submit">
       <textarea ref="box" v-model="draft" rows="3" spellcheck="true" :aria-label="t('engage.input')" :placeholder="ready ? t('engage.placeholder') : t('engage.notReady')" @keydown="onKey" />
       <div class="actions">
+        <button type="button" class="secondary" :disabled="busy || !messages.length" :title="t('engage.finish.title')" @click="emit('finish')">{{ t('engage.finish') }}</button>
         <button v-if="busy" type="button" class="danger" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-else type="submit" :disabled="!canSend" :title="t('chat.send.title')">{{ t('chat.send') }}</button>
       </div>
@@ -111,6 +121,12 @@ button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; backgr
 button:disabled { opacity: .5; cursor: default; }
 button.danger { background: var(--c-error); }
 button.starter { color: var(--fg); background: var(--bg-hover); padding: 8px 12px; border: 1px solid var(--border); }
+button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
+.earlier { font-size: 0.846rem; margin-top: 6px; }
+.earlier-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+button.resume { padding: 2px 10px; font-size: 0.846rem; background: none; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 12px; }
+button.resume small { font-size: 0.769rem; opacity: .8; }
+button.resume:hover { color: var(--fg); border-color: var(--c-running); }
 button.icon { padding: 0 8px; font-size: 1.3rem; line-height: 1.4; background: none; color: var(--fg-dim); }
 button.icon:hover { background: var(--bg-hover); color: var(--fg); }
 </style>

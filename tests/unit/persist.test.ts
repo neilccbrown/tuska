@@ -50,6 +50,13 @@ describe('persistence', () => {
     expect(t.engage?.messages.at(-1)).toMatchObject({ kind: 'error', interrupted: true })
   })
 
+  it('keeps finished Engage conversations', () => {
+    const old = makeTask({ id: 'engage-a', name: 'Quiz', status: 'idle', checkout: { state: 'ready', path: '/c' }, messages: [{ kind: 'user', text: 'q' }] })
+    const [t] = deserialize(serialize([project([makeTask({ id: 'a', engagements: [old] })])], undefined)).projects[0].tasks
+    expect(t.engagements).toHaveLength(1)
+    expect(t.engagements?.[0]).toMatchObject({ name: 'Quiz', status: 'idle' })
+  })
+
   it('upgrades tool items saved in the old { name, detail } shape', () => {
     const old = { version: 1, projects: [project([{ id: 'a', name: 'A', status: 'idle', sessionId: 's', sessionStarted: true, draft: '', messages: [{ kind: 'tool', name: 'Bash', detail: 'ls' }] }])] }
     const t = deserialize(JSON.stringify(old)).projects[0].tasks[0]
