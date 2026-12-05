@@ -93,3 +93,14 @@ describe('sandboxArgs', () => {
     expect(settings({ TUSKA_SANDBOX: '1', TUSKA_SANDBOX_DOMAINS: ' api.example.com, *.corp.test ,,' }).network.allowedDomains).toEqual(expect.arrayContaining(['api.example.com', '*.corp.test']))
   })
 })
+
+describe('the copilot profile', () => {
+  const src = { PATH: '/bin', HOME: '/h', GH_TOKEN: 'g', GH_HOST: 'h', COPILOT_GITHUB_TOKEN: 'c', COPILOT_MODEL: 'm', GITHUB_TOKEN: 'x', SSH_AUTH_SOCK: '/s', ANTHROPIC_API_KEY: 'a', CLAUDE_CONFIG_DIR: '/c', AWS_ACCESS_KEY_ID: 'k', NPM_TOKEN: 'n', DATABASE_URL: 'd' }
+  it('gives Copilot what it signs in with, and git’s ssh agent, but not Claude’s or the clouds’ credentials or anything else', () => {
+    expect(buildEnv('copilot', src)).toEqual({ PATH: '/bin', HOME: '/h', GH_TOKEN: 'g', GH_HOST: 'h', COPILOT_GITHUB_TOKEN: 'c', COPILOT_MODEL: 'm', GITHUB_TOKEN: 'x', SSH_AUTH_SOCK: '/s' })
+  })
+  it('keeps Claude’s own profile unchanged', () => {
+    expect(buildEnv('agent', src)).toMatchObject({ ANTHROPIC_API_KEY: 'a', CLAUDE_CONFIG_DIR: '/c', AWS_ACCESS_KEY_ID: 'k', GH_TOKEN: 'g' })
+    expect(buildEnv('agent', src)).not.toHaveProperty('COPILOT_GITHUB_TOKEN')
+  })
+})

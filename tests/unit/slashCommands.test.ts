@@ -7,9 +7,11 @@ import { FALLBACK_COMMANDS, commandsFromInit, matchCommands } from '../../src/mo
 
 describe('commandsFromInit', () => {
   const init = {
-    slash_commands: ['model', 'clear', 'doctor', 'remote-control', '__remote-workflow', 'my-skill', 'compact'],
-    terminal_slash_commands: ['doctor'],
-    command_descriptions: { 'my-skill': 'Does my thing' },
+    commands: {
+      names: ['model', 'clear', 'doctor', 'remote-control', '__remote-workflow', 'my-skill', 'compact'],
+      hidden: ['doctor'],
+      descriptions: { 'my-skill': 'Does my thing' },
+    },
   }
   it('hides commands that need the terminal or do nothing headlessly, and internal ones', () => {
     expect(commandsFromInit(init).map((c) => c.name)).toEqual(['model', 'my-skill', 'compact'])
@@ -21,8 +23,10 @@ describe('commandsFromInit', () => {
   })
   it('finds a plugin skill by its short name and keeps descriptions to one short line', () => {
     const cmds = commandsFromInit({
-      slash_commands: ['anthropic-skills:pdf', 'code-review'],
-      command_descriptions: { pdf: `Do things with PDFs. ${'More text. '.repeat(30)}` },
+      commands: {
+        names: ['anthropic-skills:pdf', 'code-review'],
+        descriptions: { pdf: `Do things with PDFs. ${'More text. '.repeat(30)}` },
+      },
     })
     expect(cmds[0].description).toBe('Do things with PDFs.')
     expect(cmds[1].description).toMatch(/review/i) // a bundled skill with no file on disk

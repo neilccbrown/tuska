@@ -54,6 +54,14 @@ export interface RunHandle {
   end(): void
 }
 
+/** A run that asks for approval directly (an SDK callback) rather than through the MCP server. */
+export interface DirectRun {
+  /** Resolves with the user's decision, or straight away if the task already allows this action. */
+  ask(toolName: string, input: Record<string, unknown>): Promise<Decision>
+  /** Call when the run is over: cancels anything still waiting. */
+  end(): void
+}
+
 export class ApprovalBroker {
   private runs = new Map<string, Run>() // auth token -> run
   private pending = new Map<string, { token: string; resolve: (d: Decision) => void }>()
@@ -102,6 +110,20 @@ export class ApprovalBroker {
       end: () => {
         discardConfig()
         this.runs.delete(token)
+        for (const [id, p] of this.pending) {
+          if (p.token === token) { p.resolve({ allow: false, message: 'The run ended before this was answered.' }); this.pending.delete(id) }
+        }
+      },
+    }
+  }
+
+  /** For a harness that calls back into this process to ask permission (no MCP server involved). */
+  beginDirectRun(taskId: string, rules: string[] = []): DirectRun {
+    const token = randomBytes(24).toString('hex') // only names this run's pending requests; never a credential
+    const run: Run = { taskId, rules: new Set(rules), discardConfig: () => {} }
+    return {
+      ask: (toolName, input) => this.ask(token, run, toolName, input),
+      end: () => {
         for (const [id, p] of this.pending) {
           if (p.token === token) { p.resolve({ allow: false, message: 'The run ended before this was answered.' }); this.pending.delete(id) }
         }

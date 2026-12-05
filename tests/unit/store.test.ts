@@ -215,6 +215,28 @@ describe('project status', () => {
 })
 
 describe('sending a prompt', () => {
+  it('sends the task’s coding agent, and Claude’s model and effort only to Claude', async () => {
+    const S = await loadStore()
+    const settings = await import('../../src/model/settings')
+    settings.aiDefaults.value = { model: 'opus', effort: 'high' }
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('c', { status: 'idle' }), ready('g', { status: 'idle', harness: 'copilot' })] }]
+    sent = []
+    for (const t of S.projects.value[0].tasks) { t.draft = 'go'; S.sendPrompt(t) }
+    expect(sent.find((r) => r.taskId === 'c')).toMatchObject({ harness: undefined, model: 'opus', effort: 'high' })
+    expect(sent.find((r) => r.taskId === 'g')).toMatchObject({ harness: 'copilot', model: undefined, effort: undefined })
+    settings.aiDefaults.value = { model: '', effort: '' }
+    for (const id of ['c', 'g']) agentCb!({ taskId: id, event: { type: 'process_exit', code: 0, stderr: '' } }) // end the runs, so they do not count as overlapping later ones
+  })
+  it('makes a new task with the project’s coding agent, which it keeps if the project changes', async () => {
+    const S = await loadStore()
+    cloneImpl = () => new Promise(() => {})
+    S.projects.value = [{ id: 'pc', name: 'PC', gitUrl: 'u', harness: 'copilot', tasks: [] }, { id: 'pd', name: 'PD', gitUrl: 'u', tasks: [] }]
+    S.addTask('pc'); S.addTask('pd')
+    const [copilot, dflt] = [S.projects.value[0].tasks[0], S.projects.value[1].tasks[0]]
+    expect([copilot.harness, dflt.harness]).toEqual(['copilot', undefined])
+    S.projects.value[0].harness = undefined
+    expect(copilot.harness).toBe('copilot')
+  })
   it('gives a new task a provisional title and description from the first prompt, and marks it running', async () => {
     const S = await loadStore()
     S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t1', { status: 'idle' })] }]
@@ -458,8 +480,8 @@ describe('status polling schedule', () => {
 
 describe('usage meter and calibration', () => {
   const RESET = Math.floor(Date.now() / 1000) + 3 * 3600
-  const rate = (u: number, resetsAt = RESET) => ({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: u, resetsAt }, seven_day: { utilization: 0.3, resetsAt: resetsAt + 86400 } } } })
-  const result = (costUsd: number) => ({ type: 'result', is_error: false, total_cost_usd: costUsd, model_usage_since_last_result: { m: { costUSD: costUsd, inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } })
+  const rate = (u: number, resetsAt = RESET) => ({ type: 'quota', fiveHour: { utilization: u, resetsAt }, sevenDay: { utilization: 0.3, resetsAt: resetsAt + 86400 } })
+  const result = (costUsd: number) => ({ type: 'result', ok: true, durationMs: 1, turns: 1, costUsd, totalCostUsd: costUsd, denials: [] })
   const send = (taskId: string, event: unknown) => agentCb!({ taskId, event })
 
   async function setup(ids = ['t1']) {

@@ -365,3 +365,52 @@ test('each settings dialog permanently points to the other one', async ({ page }
     await expect(project.getByTestId('settings-footer')).toHaveText('To configure global defaults, use the cog in the bottom left.')
   }
 })
+
+test('a project can use GitHub Copilot instead of Claude Code: new tasks follow it, hide the Claude-only model and effort choices, and existing tasks keep their agent', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await expect(page.getByTestId('model-select')).toBeVisible()
+
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  const agent = project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })
+  await expect(agent).toHaveValue('claude')
+  await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot'])
+  await agent.selectOption('copilot')
+  await project.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByTestId('model-select')).toBeVisible() // the first task keeps Claude Code
+
+  await newTask(page)
+  await expect(page.getByTestId('model-select')).toBeHidden()
+  await expect(page.getByTestId('effort-select')).toBeHidden()
+
+  await taskRow(page, 'Task 1').click()
+  await expect(page.getByTestId('model-select')).toBeVisible()
+
+  const again = await openProjectSettings(page)
+  await again.getByRole('tab', { name: 'AI' }).click()
+  await expect(again.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })).toHaveValue('copilot')
+})
+
+test('a project using OpenAI Codex runs its tasks with it, and a later prompt continues the same conversation', async ({ page }) => {
+  await addProject(page)
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  const agent = project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })
+  await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot'])
+  await agent.selectOption('codex')
+  await project.getByRole('button', { name: 'Close' }).click()
+
+  await newTask(page)
+  await expect(page.getByTestId('model-select')).toBeHidden() // Claude's model and effort choices do not apply
+  await ask(page, 'hello codex', false)
+  await expect(page.getByText('Session was new. The request was: hello codex')).toBeVisible()
+  const bash = page.locator('.item.tool').filter({ hasText: 'Bash' })
+  await bash.locator('.chip').click()
+  await expect(bash).toContainText('$ cat a.txt') // the command itself, not the shell wrapper Codex reports
+  await expect(bash).not.toContainText('zsh -lc')
+  await expect(bash).toContainText('hello')
+
+  await ask(page, 'and again', false)
+  await expect(page.getByText('Session was resumed. The request was: and again')).toBeVisible()
+})

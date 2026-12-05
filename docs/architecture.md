@@ -28,13 +28,52 @@ exposes the same calls over HTTP (commands) and Server-Sent Events (progress and
 
 ## Agent runs
 
+A coding harness is a *backend* (`electron/backends/types.ts`): it starts one prompt's run, reports what the agent says as
+harness-neutral events, and says what it can do (`capabilities`: usage meter, cost, effort, slash commands, approvals).
+`AgentRunner` in `electron/agent.ts` does what is common to all of them (one run per task at a time, interrupts, noticing a
+push). Claude Code is the only backend so far (`electron/backends/claude.ts`).
+
 Each prompt starts one `claude -p --output-format stream-json` process in the task's checkout. Conversations continue
 across prompts and restarts with a session id the app generates (`--session-id` the first time, `--resume` afterwards),
 which is saved with the task.
 
-The raw event stream is turned into typed transcript items by [`src/model/events.ts`](../src/model/events.ts): text,
-thinking, tool calls (with their results matched back by id, and a diff for edits), a per-run summary, and so on.
-[`src/model/display.ts`](../src/model/display.ts) decides whether each kind of item is shown, folded or hidden.
+The backend translates its raw stream (`translateClaudeEvent`) into the events in
+[`electron/agentEvents.ts`](../electron/agentEvents.ts): `session`, `text`, `thinking`, `tool_start`, `tool_end`, `quota`,
+`result`, plus the host's own `approval_request`, `process_exit`, `dev_server` and `remote_updated`. Only these cross to the
+interface, which never sees Claude's wire format. [`src/model/events.ts`](../src/model/events.ts) turns them into typed
+transcript items (text, thinking, tool calls with their results matched back by id and a diff for edits, a per-run summary,
+and so on). [`src/model/display.ts`](../src/model/display.ts) decides whether each kind of item is shown, folded or hidden.
+
+### Coding agents (harnesses)
+
+A project chooses its coding agent (Settings, AI tab); each new task takes that choice and keeps it, because a session
+belongs to one agent. `HARNESSES` in `electron/agentEvents.ts` lists them with their `capabilities`, and the interface
+hides what an agent lacks (the model and effort choices are Claude's, so they are hidden for Copilot).
+
+- **Claude Code** (`electron/backends/claude.ts`): one `claude -p` process per prompt, as above.
+- **GitHub Copilot** (`electron/backends/copilot.ts`): one Copilot CLI process per prompt, through
+  `@microsoft/copilot-sdk`, started with `RuntimeConnection.forSpawnedStdio` so it gets the task's own scrubbed environment
+  (`buildEnv('copilot')`: Copilot's sign-in variables, none of Claude's or the clouds') and working directory. The session id
+  The app does not ship the Copilot runtime (about 250 MB per platform; `electron-builder.yml` leaves the
+  `@microsoft/copilot-sdk-<platform>` packages out): it runs the user's own CLI, from `COPILOT_CLI_PATH` or `copilot` on the
+  PATH, as it does `claude` for Claude Code. Each agent's install link and path variable are in `HARNESSES`, and the startup
+  banner shows them when an agent in use is missing or signed out. The session id
+  the app generates is passed to `createSession` and then `resumeSession`. The SDK is loaded only when a Copilot task runs.
+  Its permission callback allows reads and writes inside the checkout, and asks through the same approval card for
+  everything else (`ApprovalBroker.beginDirectRun`, the no-MCP counterpart of `beginRun`). It reports no usage meter, cost or
+  slash commands, and the platform's tool names are mapped to Claude's (`bash` to `Bash`) so the transcript reads the same.
+
+- **OpenAI Codex** (`electron/backends/codex.ts`): one `codex exec --json` process per prompt (`codex exec resume` for later
+  ones), with the prompt on stdin. Codex chooses the conversation's id itself (the `thread.started` event), so the backend
+  reports it in its `session` event and the interface stores it as the task's session id, which is what resume then uses.
+  `codex exec` cannot ask the user, so there is no approval card: the sandbox is the whole safety net. By default
+  (`workspace-write`) commands may write only inside the checkout and its `.git` (Codex protects `.git` otherwise, which
+  would stop it committing) and use the network; `TUSKA_CODEX_SANDBOX=read-only` or `danger-full-access` overrides it, the
+  latter removing the sandbox. The app's instructions go in as `developer_instructions`, which a resumed thread keeps from
+  when it was made. It reports no usage meter or cost, and its tool calls are named as Claude's are.
+
+To add another: implement `AgentBackend`, translate its output into the events above, add it to `HARNESSES`, and give
+`AgentRunner.backend` a case for it.
 
 The app appends a system prompt (`electron/prompts.ts`) asking each reply to end with a `## Verification` section and a
 small `<task-meta>` JSON line (state `resolved` / `needs-input` / `incomplete`, and on the first reply a short title and

@@ -1,4 +1,8 @@
+import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
+
 export interface SendPromptRequest {
+  /** The coding agent to run; Claude Code when absent. */
+  harness?: HarnessId
   taskId: string
   /** Checkout directory the agent runs in. */
   cwd: string
@@ -168,7 +172,7 @@ export type FileWriteResult = { ok: true; version: string } | { ok: false; confl
 export interface Platform {
   getAppInfo(): Promise<AppInfo>
   /** Is the `claude` CLI installed and signed in? Absent where the app cannot tell. */
-  checkAgent?(): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  checkAgent?(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
   /** Dogfood mode only: git pull the app's own repo, reinstall dependencies if needed, and restart. Rejects (without restarting) if the pull fails. */
   dogfoodUpdate?(): Promise<DogfoodResult>
   /** Dogfood mode only: time of the checked-out commit and commits behind upstream. */
@@ -245,5 +249,5 @@ export interface Platform {
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
   /** Streams raw agent events (Claude stream-json plus `process_exit`). Returns an unsubscribe. */
-  onAgentEvent(cb: (taskId: string, event: unknown) => void): () => void
+  onAgentEvent(cb: (taskId: string, event: AgentEvent) => void): () => void
 }

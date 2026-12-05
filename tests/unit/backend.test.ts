@@ -112,22 +112,22 @@ describe('AgentRunner (with the fake claude)', () => {
     const first = await run('agent1', { cwd, sessionId, resume: false, prompt: 'first' })
     const second = await run('agent1', { cwd, sessionId, resume: true, prompt: 'second' })
 
-    const text = (evs: any[]) => evs.find((e) => e.type === 'assistant' && e.message.content[0].type === 'text').message.content[0].text
+    const text = (evs: any[]) => evs.find((e) => e.type === 'text').text
     expect(text(first)).toContain('Session was new')
     expect(text(second)).toContain('Session was resumed')
-    expect(first.find((e) => e.type === 'system').cwd).toBe(fs.realpathSync(cwd))
+    expect(first.find((e) => e.type === 'session').cwd).toBe(fs.realpathSync(cwd))
     expect(first.at(-1)).toMatchObject({ type: 'process_exit', code: 0 })
     // the fake mimics Claude's cumulative total vs. per-prompt figure
     const cost = (evs: any[]) => evs.find((e) => e.type === 'result')
-    expect(cost(second).total_cost_usd).toBeCloseTo(0.02)
-    expect(cost(second).model_usage_since_last_result['fake-model'].costUSD).toBeCloseTo(0.01)
+    expect(cost(second).totalCostUsd).toBeCloseTo(0.02)
+    expect(cost(second).costUsd).toBeCloseTo(0.01)
   })
 
   it('starts the agent with the user’s settings only, and with the sandbox only when asked', async () => {
     const cwd = await cloneRepo(root, 'agent-sbx', `file://${origin}`)
     const reply = async (id: string, sessionId: string) => {
       const evs = await run(id, { cwd, sessionId, resume: false, prompt: 'which settings, which sandbox' })
-      return evs.find((e) => e.type === 'assistant' && e.message.content[0].type === 'text').message.content[0].text as string
+      return evs.find((e) => e.type === 'text').text as string
     }
     const off = await reply('agent-sbx', '123e4567-e89b-42d3-a456-426614174444')
     expect(off).toContain('Settings sources: user')
@@ -218,7 +218,7 @@ describe('agent permission mode', () => {
     else delete process.env.TUSKA_PERMISSION_MODE
     let init: any
     const runner = new AgentRunner((_i, ev: any) => {
-      if (ev.type === 'system') init = ev
+      if (ev.type === 'session') init = ev
       if (ev.type === 'process_exit') { if (saved === undefined) delete process.env.TUSKA_PERMISSION_MODE; else process.env.TUSKA_PERMISSION_MODE = saved; resolve(init) }
     })
     runner.send('t', { cwd: origin, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'hi' })
