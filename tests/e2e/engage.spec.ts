@@ -186,3 +186,22 @@ test('earlier engagements survive a reload, and Finish waits for a running answe
   await engageButton(page).click()
   await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['glacial thoughts']))
 })
+
+test('an engagement saved before times were recorded still shows when it last ran', async ({ page, request }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await engageBox(page).fill('old chat')
+  await engageBox(page).press('Enter')
+  await expect(pane(page)).toContainText('You said: old chat')
+  await pane(page).getByRole('button', { name: 'Finish' }).click()
+  await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['old chat']))
+  // Strip the newer field from the saved state, as an older version of the app would have left it.
+  await page.waitForTimeout(1500)
+  const saved = JSON.parse(await (await request.get('/api/state', { headers: { 'x-tuska': '1' } })).text())
+  for (const p of saved.projects) for (const t of p.tasks) for (const e of t.engagements ?? []) delete e.lastAt
+  await request.put('/api/state', { headers: { 'x-tuska': '1' }, data: JSON.stringify(saved) })
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await engageButton(page).click()
+  await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['old chat']))
+})

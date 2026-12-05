@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { doneWhenFor } from '../model/finish'
 import type { DoneWhen } from '../model/types'
@@ -25,6 +25,20 @@ const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
 const descOpen = ref(false)
+
+// When the pane gets narrow the model and effort dropdowns would crowd out everything else, so they shrink to just
+// their names ("Model", "Effort"); the current choice is then in their tooltip.
+const COMPACT_BELOW_PX = 520
+const head = ref<HTMLElement>()
+const compact = ref(false)
+let headObserver: ResizeObserver | undefined
+onMounted(() => {
+  if (!head.value || typeof ResizeObserver === 'undefined') return
+  headObserver = new ResizeObserver(([entry]) => { compact.value = entry.contentRect.width < COMPACT_BELOW_PX })
+  headObserver.observe(head.value)
+})
+onUnmounted(() => headObserver?.disconnect())
+const choiceLabel = (choice: string, fallback: string) => choice || fallback
 
 // The one-time question "how do you start this project's dev server?", prefilled with the best guess.
 const suggestions = computed(() => props.task.setup?.devCommands ?? [])
@@ -172,19 +186,23 @@ const diff = computed(() => {
 
 <template>
   <div class="chat">
-    <header>
+    <header ref="head">
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
         <span v-if="diff" class="diffstat" data-testid="diffstat" :title="`Lines changed as a pull request against the upstream main branch would show them (committed and uncommitted): ${diff.added} added, ${diff.removed} removed. New files only count once git-added`"><span class="add">+{{ diff.added }}</span> <span class="del">-{{ diff.removed }}</span></span>
         <span v-if="capabilitiesOf(task).effort" class="agent-choice">
-          <select v-model="modelValue" data-testid="model-select" aria-label="AI model" title="AI model this task uses for its next prompt">
-            <option value="">Model: {{ defaultModelLabel() }}</option>
-            <option v-for="m in MODEL_CHOICES" :key="m" :value="m">Model: {{ m }}</option>
-          </select>
-          <select v-model="effortValue" data-testid="effort-select" aria-label="Effort level" title="Effort level this task uses for its next prompt">
-            <option value="">Effort: {{ defaultEffortLabel() }}</option>
-            <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">Effort: {{ e }}</option>
-          </select>
+          <span class="sel" :class="{ compact }" data-face="Model">
+            <select v-model="modelValue" data-testid="model-select" aria-label="AI model" :title="`AI model this task uses for its next prompt${compact ? ` (now: ${choiceLabel(modelValue, defaultModelLabel())})` : ''}`">
+              <option value="">Model: {{ defaultModelLabel() }}</option>
+              <option v-for="m in MODEL_CHOICES" :key="m" :value="m">Model: {{ m }}</option>
+            </select>
+          </span>
+          <span class="sel" :class="{ compact }" data-face="Effort">
+            <select v-model="effortValue" data-testid="effort-select" aria-label="Effort level" :title="`Effort level this task uses for its next prompt${compact ? ` (now: ${choiceLabel(effortValue, defaultEffortLabel())})` : ''}`">
+              <option value="">Effort: {{ defaultEffortLabel() }}</option>
+              <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">Effort: {{ e }}</option>
+            </select>
+          </span>
         </span>
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
@@ -299,6 +317,10 @@ const diff = computed(() => {
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
 .agent-choice { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.sel { position: relative; display: inline-flex; }
+.sel.compact select { width: 5.4rem; color: transparent; }
+.sel.compact select option { color: var(--fg); background: var(--bg); }
+.sel.compact::after { content: attr(data-face); position: absolute; left: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--fg); font-size: 0.923rem; }
 .agent-choice select { font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
 .diffstat .add { color: #2da44e; }

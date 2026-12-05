@@ -61,3 +61,25 @@ test('the base font size is set once on the root and everything scales from it',
   await page.evaluate(() => { document.documentElement.style.fontSize = '31.2px' })
   expect(await size('.add-project')).toBeCloseTo(before * 2, 1) // sizes follow the root
 })
+
+test('in a narrow pane the model and effort dropdowns shrink to just their names', async ({ page }) => {
+  await newTask(page)
+  const model = page.getByTestId('model-select')
+  const effort = page.getByTestId('effort-select')
+  const wide = (await model.boundingBox())!.width
+  await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
+
+  await page.setViewportSize({ width: 760, height: 800 }) // leaves the chat well under 520px beside the task list
+  await expect(model.locator('xpath=..')).toHaveClass(/compact/)
+  await expect(effort.locator('xpath=..')).toHaveClass(/compact/)
+  expect((await model.boundingBox())!.width).toBeLessThan(wide - 20)
+  await expect(model.locator('xpath=..')).toHaveAttribute('data-face', 'Model')
+  await expect(effort.locator('xpath=..')).toHaveAttribute('data-face', 'Effort')
+  await expect(model).toHaveAttribute('title', /now: /) // the current choice moves to the tooltip
+  await model.selectOption({ index: 1 }) // and they still work
+  await expect(model).not.toHaveValue('')
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
+  await expect(model).not.toHaveAttribute('title', /now: /)
+})

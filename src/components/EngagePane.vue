@@ -11,6 +11,8 @@ import TranscriptItem from './transcript/TranscriptItem.vue'
 const props = defineProps<{ task: Task; session?: Task; past?: Task[] }>()
 const emit = defineEmits<{ send: [text?: string]; interrupt: []; close: []; finish: []; resume: [index: number] }>()
 const draft = ref('')
+/** Conversations finished before `lastAt` was recorded only know when their last prompt was sent. */
+const lastMessageAt = (e: Task) => e.lastAt ?? e.runStartedAt
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const messages = computed(() => props.session?.messages ?? [])
@@ -73,7 +75,7 @@ watch(() => props.task.id, () => { draft.value = '' })
             <p class="hint earlier">{{ t('engage.resume') }}</p>
             <ul class="earlier-list">
               <li v-for="(p, i) in past" :key="p.sessionId">
-                <button type="button" class="resume" data-resume :title="t('engage.resume.title')" @click="emit('resume', i)">{{ p.name }}<small v-if="p.lastAt"> · {{ when(p.lastAt) }}</small></button>
+                <button type="button" class="resume" data-resume :title="t('engage.resume.title')" @click="emit('resume', i)">{{ p.name }}<small v-if="lastMessageAt(p)"> · {{ when(lastMessageAt(p)!) }}</small></button>
               </li>
             </ul>
           </template>
