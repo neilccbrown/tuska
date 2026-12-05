@@ -25,6 +25,7 @@
  *   POST /api/remove-checkout { cwd } -> 204 (deletes a task's working copy)
  *   POST /api/commit-ci { ciUrl, sha } -> { state: 'none'|'pending'|'passed'|'failed', runs, failedName? }
  *   POST /api/commits-ci { ciUrl, shas } -> { [sha]: CommitCi } (one lookup for many commits)
+ *   POST /api/commits-prs { prUrl, shas } -> { [sha]: { url, number } | null } (the pull request each commit is part of)
  *   POST /api/default-branch-ci { ciUrl, shas } -> { ci, contained } | null (CI on the default branch's head, and which of `shas` it includes)
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/issues { repoUrl, search?, state?, page? } -> IssueList (tracker-neutral issues; see electron/issues.ts)
@@ -50,7 +51,7 @@ import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
-import { getCommitCi, getCommitsCi, getDefaultBranchCi, getRepoStats } from '../electron/forge'
+import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
@@ -248,6 +249,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/commits-ci') {
     const { ciUrl, shas } = JSON.parse(await readBody(req))
     return json(res, 200, await getCommitsCi(ciUrl, shas))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/commits-prs') {
+    const { prUrl, shas } = JSON.parse(await readBody(req))
+    return json(res, 200, await getCommitsPrs(prUrl, shas))
   }
   if (req.method === 'POST' && url.pathname === '/api/default-branch-ci') {
     const { ciUrl, shas } = JSON.parse(await readBody(req))

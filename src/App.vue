@@ -17,6 +17,7 @@ import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { HARNESS_IDS, harnessOf } from './model/harness'
 import { taskLabel } from './model/taskLabel'
+import type { DoneWhen } from './model/types'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
   projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, uploadTask, explainTask, dismissExplain, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
@@ -130,9 +131,9 @@ function onListKey(e: KeyboardEvent) {
   items[next]?.focus()
 }
 
-function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string) {
-  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand)
-  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand)
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen) {
+  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen)
+  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen)
   projectDialog.value = null
 }
 </script>
@@ -216,7 +217,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   <SettingsDialog :open="settingsFor !== null" :project="settingsProject" @close="settingsFor = null" />
   <ProjectDialog
     :open="projectDialog !== null"
-    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload }"
+    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload, doneWhen: editedProject.doneWhen }"
     :existing-urls="projects.filter((p) => p.id !== editedProject?.id).map((p) => p.gitUrl)"
     @save="onSaveProject"
     @cancel="projectDialog = null"

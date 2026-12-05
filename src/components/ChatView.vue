@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { doneWhenFor } from '../model/finish'
+import type { DoneWhen } from '../model/types'
 import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
@@ -20,6 +22,7 @@ import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHO
 const props = defineProps<{ project: Project; task: Task }>()
 const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; upload: []; explain: []; dismissExplain: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
+const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
 const descOpen = ref(false)
 
@@ -252,7 +255,7 @@ const diff = computed(() => {
 
     <div v-if="task.finish" class="finish-overlay" role="status">
       <div class="finish-card">
-        <strong>Will archive once CI passes</strong>
+        <strong>{{ t('chat.done.willArchive', { until: untilText(task.finish.mode) }) }}</strong>
         <p v-if="task.finish.note">{{ task.finish.note }}<template v-if="task.finish.pendingRuns?.length"> (<template v-for="(r, i) in task.finish.pendingRuns" :key="i"><template v-if="i">, </template><a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }}</a><template v-else>{{ r.name }}</template></template>)</template></p>
         <button type="button" @click="emit('cancelDone')">Cancel</button>
       </div>
@@ -280,7 +283,7 @@ const diff = computed(() => {
       <div class="actions">
         <button type="button" class="secondary" :disabled="!canExplain()" :title="t('chat.explain.title')" @click="emit('explain')">{{ t('chat.explain') }}</button>
         <button v-if="isBusy(task) && task.checkout?.state === 'ready'" type="button" class="secondary" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
-        <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting') : t('chat.done.title')" @click="emit('done')">{{ t('chat.done') }}</button>
+        <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting', { until: untilText(task.finish.mode) }) : t('chat.done.title', { until: untilText(doneWhenFor(project)) })" @click="emit('done')">{{ t('chat.done') }}</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? t('chat.upload.title') : t('chat.upload.nothing')" @click="emit('upload')">{{ t('chat.upload') }}</button>
         <button v-if="isBusy(task) && task.checkout?.state === 'ready'" type="button" class="danger" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-else type="submit" :disabled="!canSend()">{{ t('chat.send') }}</button>

@@ -24,7 +24,7 @@ export async function mockClone(page: Page) {
  * Runs the new-project wizard. The dev command is cleared by default (so the first web task asks for it); pass one to
  * give it up front, or `undefined` explicitly via `keepGuess` to accept the detected guess.
  */
-export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string, devCommand = '') {
+export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string, devCommand = '', doneWhen?: string) {
   await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(origin)
@@ -32,6 +32,7 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
   await dialog.getByLabel('Dev server command').fill(devCommand)
+  if (doneWhen) await dialog.getByRole('radio', { name: doneWhen }).check()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 }

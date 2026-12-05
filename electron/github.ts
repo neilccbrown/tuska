@@ -311,3 +311,35 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   }
   return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.gh }
 }
+
+/** A pull (or merge) request that contains a commit. */
+export interface CommitPr {
+  url: string
+  number: number
+}
+
+/** The first usable pull request in a forge's answer, or undefined. Only https links are kept, since the UI links to them. */
+export function firstPr(list: unknown, urlKey: string, numberKey: string): CommitPr | undefined {
+  if (!Array.isArray(list)) return undefined
+  for (const p of list) {
+    if (typeof p?.[urlKey] === 'string' && /^https:\/\//.test(p[urlKey]) && Number.isInteger(p[numberKey])) return { url: p[urlKey], number: p[numberKey] }
+  }
+  return undefined
+}
+
+/** The pull request each of `shas` is part of in `prUrl`'s repo (any state), if there is one. Rejects if GitHub can't be asked. */
+export async function getCommitsPrs(prUrl: string | undefined, shas: unknown): Promise<Record<string, CommitPr | null>> {
+  if (!Array.isArray(shas) || shas.length > 200 || shas.some((s) => typeof s !== 'string' || !/^[0-9a-f]{7,64}$/i.test(s))) throw new Error('Invalid commit')
+  const out: Record<string, CommitPr | null> = {}
+  const repo = parseGitHubRepo(prUrl)
+  for (const sha of new Set(shas as string[])) {
+    if (!repo) { out[sha] = null; continue }
+    // A commit GitHub doesn't know (not pushed there yet) answers 404/422: no pull request, not a failure.
+    const list = await ghGet(`repos/${repo.owner}/${repo.repo}/commits/${sha}/pulls`, { per_page: '10' }).catch((e) => {
+      if (/404|422|not found|no commit found/i.test(String(e?.message))) return []
+      throw e
+    })
+    out[sha] = firstPr(list, 'html_url', 'number') ?? null
+  }
+  return out
+}

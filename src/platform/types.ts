@@ -52,6 +52,8 @@ export interface RepoState {
   removed?: number
   /** The commit currently checked out. */
   head?: string
+  /** True when the committed work is already in the target branch (as last fetched), by ancestry or because it was squash/rebase-merged. */
+  merged?: boolean
 }
 
 /** CI's verdict on one commit. */
@@ -61,6 +63,12 @@ export interface DefaultBranchCi {
   contained: string[]
   /** False if answered through the rate-limited anonymous API. */
   authenticated?: boolean
+}
+
+/** A pull (or merge) request that contains a commit. */
+export interface CommitPr {
+  url: string
+  number: number
 }
 
 export interface CommitCi {
@@ -217,6 +225,8 @@ export interface Platform {
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
   /** CI's verdict on several pushed commits of the CI repo at once, keyed by commit (one lookup however many commits; rejects if it can't be fetched). */
   getCommitsCi(req: { ciUrl?: string; shas: string[] }): Promise<Record<string, CommitCi>>
+  /** The pull request each of `shas` is part of in the repo at `prUrl` (null for none). Rejects if it can't be fetched. */
+  getCommitsPrs(req: { prUrl?: string; shas: string[] }): Promise<Record<string, CommitPr | null>>
   /** CI on the CI repo's default branch head, and which of `shas` that head includes (none unless it passed). Undefined when there is nothing to look at. */
   getDefaultBranchCi(req: { ciUrl?: string; shas: string[] }): Promise<DefaultBranchCi | undefined>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */

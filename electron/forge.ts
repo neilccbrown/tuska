@@ -6,7 +6,7 @@
 import { detectForge, type ForgeId } from './detect'
 import * as github from './github'
 import * as gitlab from './gitlab'
-import type { CommitCi, DefaultBranchCi, RepoStats } from './github'
+import type { CommitCi, CommitPr, DefaultBranchCi, RepoStats } from './github'
 import { parseGitLabRepo } from './gitlab'
 
 export interface Forge {
@@ -18,6 +18,7 @@ export interface Forge {
   getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi>
   getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>>
   getDefaultBranchCi(ciUrl: string | undefined, shas: unknown): Promise<DefaultBranchCi | undefined>
+  getCommitsPrs(prUrl: string | undefined, shas: unknown): Promise<Record<string, CommitPr | null>>
 }
 
 export const forges: Record<ForgeId, Forge> = {
@@ -101,4 +102,12 @@ export async function getDefaultBranchCi(ciUrl: string | undefined, shas: unknow
   checkShas(shas)
   const f = await forgeFor(ciUrl)
   return f?.getDefaultBranchCi(ciUrl, shas)
+}
+
+/** The pull request each commit is part of in `prUrl`'s project (null for none). A repository on no known host has none we can see. */
+export async function getCommitsPrs(prUrl: string | undefined, shas: unknown): Promise<Record<string, CommitPr | null>> {
+  checkShas(shas)
+  const f = await forgeFor(prUrl)
+  if (f) return f.getCommitsPrs(prUrl, shas)
+  return Object.fromEntries([...new Set(shas as string[])].map((s) => [s, null]))
 }

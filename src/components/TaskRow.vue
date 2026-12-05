@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { costTooltip, taskCost, taskUsageLabel } from '../model/cost'
 import { repoStates, usage } from '../model/store'
 import { taskLabel } from '../model/taskLabel'
+import { t } from '../i18n'
 import type { Task } from '../model/types'
 import StatusIcon from './StatusIcon.vue'
 
@@ -12,7 +13,10 @@ const props = defineProps<{ task: Task; selected: boolean }>()
 const cost = computed(() => taskCost(props.task))
 const label = computed(() => taskUsageLabel(cost.value, usage.value))
 
-const finishTitle = computed(() => (props.task.status === 'running' ? 'Will archive once the agent finishes and CI passes' : 'Will archive once CI passes'))
+const finishTitle = computed(() => {
+  const until = t(`done.until.${props.task.finish?.mode ?? 'ci'}`)
+  return props.task.status === 'running' ? `Will archive once the agent finishes and ${until}` : t('chat.done.willArchive', { until })
+})
 
 const unsaved = computed(() => {
   const r = repoStates.value[props.task.id]

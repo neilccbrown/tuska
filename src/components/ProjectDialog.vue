@@ -3,16 +3,18 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
 import { discardProbe, probeProject } from '../model/store'
 import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
+import { DONE_CHOICES } from '../model/finish'
+import type { DoneWhen } from '../model/types'
 import type { ProjectDetection } from '../platform'
 
 const props = defineProps<{
   open: boolean
   /** Present when editing an existing project. */
-  editing?: { gitUrl: string; upstreamUrl?: string; devCommand?: string; contributeCommand?: string }
+  editing?: { gitUrl: string; upstreamUrl?: string; devCommand?: string; contributeCommand?: string; doneWhen?: DoneWhen }
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
-const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string]; cancel: [] }>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen]; cancel: [] }>()
 
 const PUSH_DEFAULT = 'Commit and push to origin main, rebasing if necessary'
 const PR_DEFAULT = 'Commit to an appropriately-named new branch on origin and open a PR to upstream'
@@ -32,6 +34,7 @@ let probedUrl = ''
 /** True if the wizard's clone created the planet for `probedUrl`, so cancelling should delete it again. */
 let planetCreated = false
 
+const doneWhen = ref<DoneWhen>('ci')
 const choice = ref<Choice>('push')
 const texts = ref<Record<Choice, string>>({ push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' })
 const editingChoice = ref<Choice>()
@@ -60,6 +63,7 @@ watch(() => props.open, async (open) => {
     origin.value = props.editing?.gitUrl ?? ''
     upstream.value = props.editing?.upstreamUrl ?? ''
     devCommand.value = props.editing?.devCommand ?? ''
+    doneWhen.value = props.editing?.doneWhen ?? 'ci'
     texts.value = { push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' }
     editingChoice.value = undefined
     const saved = props.editing?.contributeCommand?.trim()
@@ -117,9 +121,9 @@ function cancel() {
 
 function submit() {
   if (props.editing) {
-    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value)
+    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value)
   } else if (step.value === 1) void clone()
-  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value)
+  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value)
 }
 </script>
 
@@ -173,6 +177,15 @@ function submit() {
             </label>
           </div>
           <input v-if="choice === 'other'" v-model="texts.other" type="text" spellcheck="false" autocomplete="off" placeholder="Describe what to do to contribute" aria-label="Other contribute command" />
+        </fieldset>
+
+        <fieldset>
+          <legend>A task is done when</legend>
+          <span class="help">When a task is marked Done, it is archived once this happens for the commit it pushed.</span>
+          <label v-for="d in DONE_CHOICES" :key="d.id" class="radio" :title="d.help">
+            <input type="radio" name="done-when" :value="d.id" v-model="doneWhen" />
+            <span>{{ d.label }}</span>
+          </label>
         </fieldset>
       </template>
 

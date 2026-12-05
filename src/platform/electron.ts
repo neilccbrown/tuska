@@ -1,5 +1,5 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
-import type { CommitCi, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -18,6 +18,7 @@ interface ElectronAPI {
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
   getCommitsCi(req: { ciUrl?: string; shas: string[] }): Promise<Record<string, CommitCi>>
+  getCommitsPrs(req: { prUrl?: string; shas: string[] }): Promise<Record<string, CommitPr | null>>
   getDefaultBranchCi(req: { ciUrl?: string; shas: string[] }): Promise<DefaultBranchCi | undefined>
   openFolder(cwd: string): Promise<void>
   openTerminal(cwd: string, command?: string): Promise<void>
@@ -67,6 +68,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     getRepoStats: (req) => api.getRepoStats(req),
     getCommitCi: (req) => api.getCommitCi(req),
     getCommitsCi: (req) => api.getCommitsCi(req),
+    getCommitsPrs: (req) => api.getCommitsPrs(req),
     getDefaultBranchCi: (req) => api.getDefaultBranchCi(req),
     openFolder: (cwd) => api.openFolder(cwd),
     openTerminal: (cwd, command) => api.openTerminal(cwd, command),

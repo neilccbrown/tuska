@@ -130,6 +130,8 @@ export interface RepoState {
   removed: number
   /** The commit currently checked out (absent in a repository with no commits). */
   head?: string
+  /** True when everything committed here is already in the target branch (merged there, or squash/rebase-merged). Absent when there is no target branch or no commit. */
+  merged?: boolean
 }
 
 export const git = (cwd: string, args: string[]): Promise<string> =>
@@ -226,13 +228,14 @@ export async function getRepoState(cwd: string, targetBranch?: unknown, root?: s
   let mergeBase = base ? (await git(cwd, ['merge-base', 'HEAD', base]).catch(() => '')).trim() : ''
   // The base has moved on and our commits are not part of it: they may still be in it, merged under other hashes.
   if (base && head && mergeBase && mergeBase !== head && await committedWorkIsInBase(cwd, base)) mergeBase = head
+  const merged = base && head && mergeBase ? mergeBase === head : undefined
   const [status, unpushed, stash, numstat] = await Promise.all([
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),
     git(cwd, ['stash', 'list']),
     git(cwd, ['diff', mergeBase || 'HEAD', '--numstat']).catch(() => ''),
   ])
-  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), ...sumNumstat(numstat), head: head || undefined }
+  return { uncommitted: lines(status), unpushed: Number(unpushed.trim()) || 0, stashes: lines(stash), ...sumNumstat(numstat), head: head || undefined, ...(merged !== undefined ? { merged } : {}) }
 }
 
 /** Updates a project's planet from its remote unless that happened within the last `minutes`. Resolves true if it did. */

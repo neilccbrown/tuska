@@ -372,6 +372,17 @@ describe('+/- counts against the planet', () => {
     expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 1, removed: 0 })
   })
 
+  it('reports merged once the committed work is in the target branch (even squashed), and not before', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    expect((await getRepoState(sat, undefined, root)).merged).toBe(true) // nothing beyond the target yet
+    work(sat)
+    expect((await getRepoState(sat, undefined, root)).merged).toBe(false)
+    fs.writeFileSync(path.join(origin, 'work.txt'), '1\n2\n3\n'); git(origin, 'add -A'); git(origin, 'commit -qm squashed')
+    expect((await getRepoState(sat, undefined, root)).merged).toBe(false) // the planet has not been refreshed
+    await refreshPlanetIfStale(root, url, 0)
+    expect((await getRepoState(sat, undefined, root)).merged).toBe(true)
+  })
+
   it('still counts work that upstream does not have, and ignores upstream commits the task never saw', async () => {
     const sat = await cloneRepo(root, 't1', url)
     work(sat)

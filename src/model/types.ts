@@ -131,8 +131,8 @@ export interface Task {
   reportedState?: AgentState
   /** True once the Upload button was used (and no other prompt sent since): the button is then "Done". */
   uploaded?: boolean
-  /** Set once "Done" is clicked: the task is archived when CI has passed for the pushed commit. */
-  finish?: { startedAt: number; sha?: string; shaSeenAt?: number; note?: string; pendingRuns?: { name: string; url?: string }[] }
+  /** Set once "Done" is clicked: the task is archived when the project's Done condition (`mode`) is met for the pushed commit. */
+  finish?: { startedAt: number; mode?: DoneWhen; sha?: string; shaSeenAt?: number; note?: string; pendingRuns?: { name: string; url?: string }[] }
   /** Why a pending "Done" was abandoned (CI failed, or work was left unpushed). */
   finishError?: string
   /** Link to the failed CI run, when finishError is a CI failure. */
@@ -179,6 +179,9 @@ export interface Task {
   runEffort?: string
 }
 
+/** What has to happen after Contribute before a task counts as "Done" and is archived. */
+export type DoneWhen = 'ci' | 'merged' | 'pr'
+
 export interface Project {
   id: string
   name: string
@@ -191,6 +194,8 @@ export interface Project {
    * task's own port. Undefined until the user has been asked; '' means they chose not to start one automatically.
    */
   devCommand?: string
+  /** When a task is Done and archived: CI passed on the pushed commit (the default), the work is in the target branch, or a pull request exists for it. */
+  doneWhen?: DoneWhen
   /** Prompt texts that override the central ones in Settings, for this project only. */
   prompts?: { upload?: string; explain?: string; instructions?: string }
   /** The coding agent new tasks in this project use. Claude Code when absent. */

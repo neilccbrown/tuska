@@ -170,6 +170,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/commits-ci', JSON.stringify(req))
   },
+  async getCommitsPrs(req) {
+    await needBackend()
+    return api('POST', '/api/commits-prs', JSON.stringify(req))
+  },
   async getDefaultBranchCi(req) {
     await needBackend()
     return (await api('POST', '/api/default-branch-ci', JSON.stringify(req))) ?? undefined

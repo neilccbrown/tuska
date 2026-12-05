@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { classifyCommitRuns, getCommitCi, getCommitsCi } from '../../electron/github'
-import { decideFinish, DEFAULT_FINISH_TIMING } from '../../src/model/finish'
+import { afterEach, vi } from 'vitest'
+import { classifyCommitRuns, firstPr, getCommitCi, getCommitsCi, getCommitsPrs } from '../../electron/github'
+import { getCommitsPrs as getGitLabPrs } from '../../electron/gitlab'
+import { getCommitsPrs as getForgePrs } from '../../electron/forge'
+import { decideFinish, DEFAULT_FINISH_TIMING, doneWhenFor } from '../../src/model/finish'
 
 const run = (status: string, conclusion: string | null = null, name = 'ci') => ({ status, conclusion, name })
 
@@ -76,5 +79,46 @@ describe('decideFinish', () => {
   it('treats "no runs" as no CI only after the grace period', () => {
     expect(decideFinish({ state: 'none' }, t.noCiGraceMs - 1, t)).toBe('wait')
     expect(decideFinish({ state: 'none' }, t.noCiGraceMs, t)).toBe('archive')
+  })
+})
+
+describe('doneWhenFor', () => {
+  it('defaults to CI passing, and honours the project\'s choice', () => {
+    expect(doneWhenFor(undefined)).toBe('ci')
+    expect(doneWhenFor({})).toBe('ci')
+    expect(doneWhenFor({ doneWhen: 'pr' })).toBe('pr')
+    expect(doneWhenFor({ doneWhen: 'merged' })).toBe('merged')
+  })
+})
+
+describe('pull request lookup', () => {
+  const SHA = 'a'.repeat(40)
+  afterEach(() => vi.unstubAllGlobals())
+  it('takes the first pull request with an https link and a number, and ignores anything else', () => {
+    expect(firstPr([{ html_url: 'http://x/1', number: 1 }, { html_url: 'https://x/2', number: 2 }], 'html_url', 'number')).toEqual({ url: 'https://x/2', number: 2 })
+    expect(firstPr([{ html_url: 'javascript:alert(1)', number: 1 }, { html_url: 'https://x/3' }], 'html_url', 'number')).toBeUndefined()
+    expect(firstPr([], 'html_url', 'number')).toBeUndefined()
+    expect(firstPr({ message: 'nope' }, 'html_url', 'number')).toBeUndefined()
+  })
+  it('rejects invalid commits, and finds none for a repository on no known host', async () => {
+    for (const bad of [undefined, 'main', ['main'], ['abcdef1234567', 5]]) {
+      await expect(getCommitsPrs('https://github.com/a/b.git', bad)).rejects.toThrow('Invalid commit')
+      await expect(getGitLabPrs('https://gitlab.com/a/b', bad)).rejects.toThrow('Invalid commit')
+      await expect(getForgePrs('https://github.com/a/b.git', bad)).rejects.toThrow('Invalid commit')
+    }
+    expect(await getCommitsPrs('file:///tmp/some/repo', [SHA, SHA])).toEqual({ [SHA]: null })
+    expect(await getForgePrs('file:///tmp/some/repo', [SHA])).toEqual({ [SHA]: null })
+  })
+  it('asks GitLab for the merge requests of each commit, treating an unknown commit as having none', async () => {
+    const other = 'b'.repeat(40)
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+      seen.push(String(u))
+      const body = String(u).includes(SHA) ? [{ web_url: 'https://gitlab.com/g/p/-/merge_requests/7', iid: 7 }] : { message: '404 Commit Not Found' }
+      const ok = String(u).includes(SHA)
+      return { ok, status: ok ? 200 : 404, json: async () => body }
+    }))
+    expect(await getGitLabPrs('https://gitlab.com/g/p', [SHA, other])).toEqual({ [SHA]: { url: 'https://gitlab.com/g/p/-/merge_requests/7', number: 7 }, [other]: null })
+    expect(seen.some((u) => u.includes(`/commits/${SHA}/merge_requests`))).toBe(true)
   })
 })

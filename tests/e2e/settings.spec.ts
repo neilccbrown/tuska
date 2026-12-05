@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, openProjectSettings, taskRow } from './helpers'
+import { addProject, ask, freshApp, newTask, openProjectSettings, project, taskRow } from './helpers'
+import { FIXTURE_URL } from './env'
 
 test.beforeEach(async ({ page, request }) => { await freshApp(page, request) })
 
@@ -223,6 +224,96 @@ test('cancelling a pending Done keeps the task, and sending another prompt turns
   await ask(page, 'one more thing')
   await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Contribute' })).toBeVisible()
+})
+
+test('the new-project wizard offers three ways of being Done, CI passing by default, and the choice can be edited', async ({ page }) => {
+  await page.getByRole('button', { name: '+ Add project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill(FIXTURE_URL)
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
+  await expect(dialog.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'The change is in the target branch' })).not.toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).not.toBeChecked()
+  await dialog.getByRole('radio', { name: 'A pull request has been created' }).check()
+  await dialog.getByLabel('Dev server command').fill('')
+  await dialog.getByRole('button', { name: 'Add project' }).click()
+  await expect(dialog).toBeHidden()
+
+  // The choice is saved with the project, shown again when editing, and can be changed.
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
+  await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).toBeChecked()
+  await dialog.getByRole('radio', { name: 'The change is in the target branch' }).check()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
+  await expect(dialog.getByRole('radio', { name: 'The change is in the target branch' })).toBeChecked()
+  await dialog.getByRole('radio', { name: 'CI has passed' }).check()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
+  await expect(dialog.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
+})
+
+test('Done on a project that waits for a pull request archives once one exists', async ({ page }) => {
+  await addProject(page, FIXTURE_URL, undefined, '', 'A pull request has been created')
+  const asked: { prUrl: string; shas: string[] }[] = []
+  let pr: { url: string; number: number } | null = null
+  await page.route('**/api/commits-prs', async (route) => {
+    const body = route.request().postDataJSON()
+    asked.push(body)
+    await route.fulfill({ json: Object.fromEntries(body.shas.map((sha: string) => [sha, pr])) })
+  })
+  let ciCalls = 0
+  await page.route('**/api/commits-ci', async (route) => { ciCalls++; await route.fulfill({ json: {} }) })
+  await setUpUploadThatPushes(page)
+  await page.getByRole('button', { name: 'Contribute' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Will archive once a pull request has been created' })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('waiting for a pull request')
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(asked[0].prUrl).toBe(FIXTURE_URL) // no upstream: the PR would be on origin
+  await expect(page.locator('.archived-head')).toHaveCount(0)
+
+  pr = { url: 'https://github.com/o/r/pull/3', number: 3 }
+  await expect(page.locator('.archived-head')).toContainText('Archived (1)')
+  expect(ciCalls).toBe(0) // CI is not consulted in this mode
+})
+
+test('a pull request is looked for in the upstream repository when the project has one', async ({ page }) => {
+  await addProject(page, FIXTURE_URL, 'https://github.com/up/stream.git', '', 'A pull request has been created')
+  const asked: string[] = []
+  await page.route('**/api/commits-prs', async (route) => {
+    const body = route.request().postDataJSON()
+    asked.push(body.prUrl)
+    await route.fulfill({ json: Object.fromEntries(body.shas.map((sha: string) => [sha, null])) })
+  })
+  await setUpUploadThatPushes(page)
+  await page.getByRole('button', { name: 'Contribute' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(asked[0]).toBe('https://github.com/up/stream.git')
+})
+
+test('Done on a project that waits for the change to be merged archives once the checkout is in the target branch', async ({ page }) => {
+  await addProject(page, FIXTURE_URL, undefined, '', 'The change is in the target branch')
+  let merged = false
+  await page.route('**/api/repo-state', async (route) => {
+    const res = await route.fetch()
+    const state = await res.json()
+    await route.fulfill({ response: res, json: { ...state, merged } })
+  })
+  await setUpUploadThatPushes(page)
+  await page.getByRole('button', { name: 'Contribute' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+
+  await expect(page.getByRole('status')).toContainText('Will archive once the change is in the target branch')
+  await expect(page.getByRole('status')).toContainText('to be merged')
+  await expect(page.locator('.archived-head')).toHaveCount(0)
+  merged = true
+  await expect(page.locator('.archived-head')).toContainText('Archived (1)')
 })
 
 test('the Interface tab switches the language live, falls back to English for untranslated text, and remembers it', async ({ page }) => {

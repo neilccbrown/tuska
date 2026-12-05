@@ -3,7 +3,7 @@ import { platform, type CommitCi, type Issue, type RepoState, type RepoStats, ty
 import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
-import { decideFinish, loadFinishTiming } from './finish'
+import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
 import { aiFor, autoFetchMinutesFor, explainPromptFor, gitTargetFor, instructionsFor, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
@@ -13,7 +13,7 @@ import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
-import type { Project, Task } from './types'
+import type { DoneWhen, Project, Task } from './types'
 
 export const projects = ref<Project[]>([])
 export const selectedId = ref<string>()
@@ -52,9 +52,10 @@ export const probeProject = (gitUrl: string) => platform.probeRepo(gitUrl)
 /** Removes the shared history a cancelled wizard made. Best effort. */
 export const discardProbe = (gitUrl: string) => platform.discardPlanet(gitUrl).catch(() => false)
 
-export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string) {
+export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen) {
   const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, tasks: [] }
   if (contributeCommand?.trim()) project.prompts = { upload: contributeCommand.trim() }
+  if (doneWhen && doneWhen !== 'ci') project.doneWhen = doneWhen
   projects.value.push(project)
   void refreshStats(project.id)
 }
@@ -64,12 +65,13 @@ export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: st
  * from the new origin. A blank command forgets the saved one, so the next task asks again (unless the user had
  * chosen not to start dev servers, which stays chosen).
  */
-export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string) {
+export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen) {
   const p = projects.value.find((p) => p.id === projectId)
   if (!p) return
   p.gitUrl = gitUrl
   p.upstreamUrl = upstreamUrl || undefined
   if (contributeCommand?.trim()) p.prompts = { ...p.prompts, upload: contributeCommand.trim() }
+  if (doneWhen) p.doneWhen = doneWhen === 'ci' ? undefined : doneWhen
   if (devCommand !== undefined) {
     if (devCommand.trim()) setDevCommand(p, devCommand.trim())
     else if (p.devCommand) p.devCommand = undefined
@@ -517,7 +519,7 @@ const finishNextCheck = new Map<string, number>()
 /** "Done": once the upload has finished and its commit has passed CI (or has no CI), the task is archived. */
 export function markDone(task: Task) {
   if (!task.uploaded || task.finish || task.archived) return
-  task.finish = { startedAt: Date.now() }
+  task.finish = { startedAt: Date.now(), mode: doneWhenFor(projectOf(task)) }
   task.finishError = undefined
   task.finishErrorUrl = undefined
   task.finishCiFailed = undefined
@@ -568,7 +570,7 @@ async function advanceFinishes(project: Project) {
       const f = task.finish!
       try {
         if (!f.sha && task.checkout?.state === 'ready') {
-          const state = await platform.getRepoState(task.checkout.path)
+          const state = await platform.getRepoState(task.checkout.path, gitTargetFor(project))
           if (task.finish !== f) continue // cancelled meanwhile
           if (state.uncommitted || state.unpushed) { abandonFinish(task, 'Not archived: some work is still uncommitted or unpushed.'); continue }
           if (!state.head) { abandonFinish(task, 'Not archived: could not tell which commit was pushed.'); continue }
@@ -579,6 +581,12 @@ async function advanceFinishes(project: Project) {
       } catch (e) { retryLater(task, f, e) }
     }
     if (!waiting.length) return
+    const mode = doneWhenFor(project)
+    for (const w of waiting) w.f.mode = mode
+    if (mode !== 'ci') {
+      await advanceNonCi(project, mode, waiting, timing.pollMs, retryLater)
+      return
+    }
     let results: Record<string, CommitCi>
     try {
       results = await platform.getCommitsCi({ ciUrl: project.gitUrl, shas: [...new Set(waiting.map((w) => w.sha))] })
@@ -594,10 +602,7 @@ async function advanceFinishes(project: Project) {
       const decision = decideFinish(ci, Date.now() - (f.shaSeenAt ?? Date.now()), timing)
       if (decision === 'fail') { abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`, { url: ci.failedUrl }); continue }
       if (decision === 'archive') {
-        task.finish = undefined
-        task.uploaded = undefined
-        finishNextCheck.delete(task.id)
-        await requestArchive(task)
+        await finishNow(task)
         continue
       }
       f.pendingRuns = ci.pendingRuns
@@ -607,6 +612,56 @@ async function advanceFinishes(project: Project) {
   } finally {
     for (const t of due) finishBusy.delete(t.id)
     finishProjectBusy.delete(project.id)
+  }
+}
+
+/** Archives a task whose Done condition has been met. */
+async function finishNow(task: Task) {
+  task.finish = undefined
+  task.uploaded = undefined
+  finishNextCheck.delete(task.id)
+  await requestArchive(task)
+}
+
+/**
+ * The "pull request created" and "merged" ways of being Done, for tasks whose pushed commit is known. A pull request is
+ * looked up on the forge (in the upstream repository when there is one); being merged is read from the checkout against
+ * the target branch, after bringing the project's shared history up to date (at most once a minute).
+ */
+async function advanceNonCi(
+  project: Project,
+  mode: 'merged' | 'pr',
+  waiting: { task: Task; f: NonNullable<Task['finish']>; sha: string }[],
+  pollMs: number,
+  retryLater: (t: Task, f: NonNullable<Task['finish']>, e: any) => void,
+) {
+  const next = (t: Task) => finishNextCheck.set(t.id, Date.now() + pollMs)
+  if (mode === 'pr') {
+    let prs: Record<string, { url: string; number: number } | null>
+    try {
+      prs = await platform.getCommitsPrs({ prUrl: project.upstreamUrl || project.gitUrl, shas: [...new Set(waiting.map((w) => w.sha))] })
+    } catch (e) {
+      for (const w of waiting) retryLater(w.task, w.f, e)
+      return
+    }
+    for (const { task, f, sha } of waiting) {
+      if (task.finish !== f) continue
+      if (prs[sha]) { await finishNow(task); continue }
+      f.note = `waiting for a pull request for ${sha.slice(0, 7)}…`
+      next(task)
+    }
+    return
+  }
+  await platform.refreshPlanet(project.gitUrl, 1).catch(() => false) // offline: judge by what was last fetched
+  for (const { task, f, sha } of waiting) {
+    if (task.finish !== f || task.checkout?.state !== 'ready') continue
+    try {
+      const state = await platform.getRepoState(task.checkout.path, gitTargetFor(project))
+      if (task.finish !== f) continue
+      if (state.merged) { await finishNow(task); continue }
+      f.note = `waiting for ${sha.slice(0, 7)} to be merged…`
+      next(task)
+    } catch (e) { retryLater(task, f, e) }
   }
 }
 

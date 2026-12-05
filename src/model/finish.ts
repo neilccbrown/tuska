@@ -1,4 +1,15 @@
 import type { CommitCi } from '../platform/types'
+import type { DoneWhen } from './types'
+
+export const DONE_CHOICES: { id: DoneWhen; label: string; help: string }[] = [
+  { id: 'ci', label: 'CI has passed', help: 'The pushed commit’s CI runs have passed (or it has none).' },
+  { id: 'merged', label: 'The change is in the target branch', help: 'The work has been merged into the target branch (upstream main by default), as of its last fetch.' },
+  { id: 'pr', label: 'A pull request has been created', help: 'A pull (or merge) request exists for the pushed commit.' },
+]
+
+/** How a project decides a task is Done: its own choice, else CI passing (the original behaviour). */
+export const doneWhenFor = (project?: { doneWhen?: DoneWhen }): DoneWhen => project?.doneWhen ?? 'ci'
+
 
 /** How "Done" waits for CI. Overridable (localStorage `tuska.ci-timing`, JSON) so tests need not wait for real time. */
 export interface FinishTiming {

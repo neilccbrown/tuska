@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process'
 import { resolveBinary } from './agent'
 import { buildEnv } from './env'
 import { parseRemote, type Remote } from './detect'
-import { classifyCommitRuns, classifyRuns, type CommitCi, type DefaultBranchCi, type RepoStats, type StaleRun } from './github'
+import { classifyCommitRuns, classifyRuns, firstPr, type CommitCi, type CommitPr, type DefaultBranchCi, type RepoStats, type StaleRun } from './github'
 
 /** A GitLab project: where its API is, and its "group/subgroup/project" path. */
 export type GitLabRepo = Remote
@@ -214,4 +214,20 @@ export async function getDefaultBranchCi(ciUrl: string | undefined, shas: unknow
     if (typeof base?.id === 'string' && base.id.toLowerCase().startsWith(sha.toLowerCase())) contained.push(sha)
   }
   return { ci, contained, authenticated: via.glab }
+}
+
+/** The merge request each of `shas` is part of in `prUrl`'s project (any state), if there is one. Rejects if GitLab can't be asked. */
+export async function getCommitsPrs(prUrl: string | undefined, shas: unknown): Promise<Record<string, CommitPr | null>> {
+  const unique = [...new Set(checkShas(shas))]
+  const out: Record<string, CommitPr | null> = {}
+  const repo = parseGitLabRepo(prUrl)
+  for (const sha of unique) {
+    if (!repo) { out[sha] = null; continue }
+    const list = await glGet(repo, `${projectApi(repo)}/repository/commits/${enc(sha)}/merge_requests`, {}).catch((e) => {
+      if (/404|not found/i.test(String(e?.message))) return []
+      throw e
+    })
+    out[sha] = firstPr(list, 'web_url', 'iid') ?? null
+  }
+  return out
 }

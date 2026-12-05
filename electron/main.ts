@@ -5,7 +5,7 @@ import { ApprovalBroker, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
-import { getCommitCi, getCommitsCi, getDefaultBranchCi, getRepoStats } from './forge'
+import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart } from './devserver'
@@ -151,6 +151,8 @@ handle('repo:stats', async (_e, req: { issuesUrl?: string; ciUrl?: string }) =>
 handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
 
 handle('repo:commits-ci', (_e, req: { ciUrl?: string; shas?: unknown }) => getCommitsCi(req?.ciUrl, req?.shas))
+
+handle('repo:commits-prs', (_e, req: { prUrl?: string; shas?: unknown }) => getCommitsPrs(req?.prUrl, req?.shas))
 
 handle('repo:default-branch-ci', (_e, req: { ciUrl?: string; shas?: unknown }) => getDefaultBranchCi(req?.ciUrl, req?.shas))
 
