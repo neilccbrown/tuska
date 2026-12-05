@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { WEB2_URL, WEB_URL } from './env'
-import { addProject, API, freshApp, taskRow, chooseFreeText, clickNewTask, clickNewTaskOn } from './helpers'
+import { addProject, openProjectSettings, API, freshApp, taskRow, chooseFreeText, clickNewTask, clickNewTaskOn } from './helpers'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 // The backend outlives each test, so stop whatever dev servers a test left running.
@@ -102,12 +102,14 @@ test('a command that fails is reported with its output, and can be corrected fro
   await page.getByTestId('dev-log-toggle').click()
   await expect(page.getByTestId('dev-log')).toContainText('boom')
 
-  await page.locator('.project', { hasText: 'webapp' }).first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('Dev server command')).toHaveValue(/process\.exit\(3\)/)
-  await dialog.getByLabel('Dev server command').fill('node serve.mjs')
-  await dialog.getByRole('button', { name: 'Save' }).click()
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Tools' }).click()
+  const field = dialog.getByLabel('Dev server command')
+  await expect(field).toHaveValue(/process\.exit\(3\)/)
+  await field.fill('node serve.mjs')
+  await field.blur()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(status(page)).toHaveText('running')
   expect(await body(request, port)).toBe(`dev server on ${port}`)
