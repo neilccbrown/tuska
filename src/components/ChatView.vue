@@ -43,10 +43,15 @@ const devLabel = computed(() => {
 const now = ref(Date.now())
 const timer = setInterval(() => { now.value = Date.now() }, 1000)
 onUnmounted(() => clearInterval(timer))
-const elapsed = computed(() => {
+const elapsedSeconds = computed(() => {
   const start = props.task.runStartedAt
-  if (props.task.status !== 'running' || !start) return ''
-  const s = Math.max(0, Math.floor((now.value - start) / 1000))
+  if (props.task.status !== 'running' || !start) return 0
+  return Math.max(0, Math.floor((now.value - start) / 1000))
+})
+const showProgress = computed(() => props.task.checkout?.state === 'ready' && elapsedSeconds.value >= 15)
+const elapsed = computed(() => {
+  if (props.task.status !== 'running' || !props.task.runStartedAt) return ''
+  const s = elapsedSeconds.value
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 })
 const groups = computed(() => groupTranscript(props.task.messages))
@@ -249,7 +254,9 @@ const diff = computed(() => {
         </div>
         <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
-      <div v-if="task.status === 'running' && task.messages.length" class="hint">Working…<template v-if="elapsed"> {{ elapsed }}</template></div>
+      <div v-if="task.status === 'running' && task.messages.length" class="hint working">Working…<template v-if="elapsed"> {{ elapsed }}</template>
+        <button v-if="showProgress" type="button" class="secondary progress-btn" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
+      </div>
       <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">Resend last prompt</button>
     </div>
 
@@ -282,7 +289,6 @@ const diff = computed(() => {
         :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
       <div class="actions">
         <button type="button" class="secondary" :disabled="!canExplain()" :title="t('chat.explain.title')" @click="emit('explain')">{{ t('chat.explain') }}</button>
-        <button v-if="isBusy(task) && task.checkout?.state === 'ready'" type="button" class="secondary" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting', { until: untilText(task.finish.mode) }) : t('chat.done.title', { until: untilText(doneWhenFor(project)) })" @click="emit('done')">{{ t('chat.done') }}</button>
         <button v-else type="button" :disabled="!canUpload()" :title="hasUnsavedWork(task) ? t('chat.upload.title') : t('chat.upload.nothing')" @click="emit('upload')">{{ t('chat.upload') }}</button>
         <button v-if="isBusy(task) && task.checkout?.state === 'ready'" type="button" class="danger" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
@@ -344,6 +350,8 @@ code { font-size: 0.846rem; }
 .bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.846rem; font-variant-numeric: tabular-nums; }
 .log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 0.923rem ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { color: var(--fg-dim); margin: 0; }
+.working { display: flex; align-items: center; gap: 8px; }
+.progress-btn { padding: 0 8px; font-size: 0.846rem; }
 .input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }

@@ -11,11 +11,11 @@ test.beforeEach(async ({ page, request }) => {
   await newTask(page)
 })
 
-test('while the agent runs, Send is replaced by Progress? and Interrupt; both go away afterwards', async ({ page }) => {
+test('while the agent runs, Send is replaced by Interrupt, which goes away afterwards', async ({ page }) => {
   await expect(progress(page)).toHaveCount(0)
   await ask(page, 'glacial one', false)
   await expect(page.getByRole('button', { name: 'Enter', exact: true })).toHaveCount(0)
-  await expect(progress(page)).toBeEnabled()
+  await expect(progress(page)).toHaveCount(0) // only offered once the run has taken 15s
   await expect(interrupt(page)).toBeEnabled()
   await expect(page.getByText('You said: glacial one')).toBeVisible({ timeout: 20000 }) // the run finishes by itself
   await expect(progress(page)).toHaveCount(0)
@@ -23,18 +23,21 @@ test('while the agent runs, Send is replaced by Progress? and Interrupt; both go
   await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeVisible()
 })
 
-test('Progress? shows an answer about the running agent without stopping it', async ({ page }) => {
-  await ask(page, 'glacial two', false)
+test('Progress? appears after 15s and shows an answer about the running agent without stopping it', async ({ page }) => {
+  await ask(page, 'endless two', false)
+  await expect(progress(page)).toHaveCount(0)
+  await expect(progress(page)).toBeEnabled({ timeout: 20000 })
   await progress(page).click()
   const note = page.locator('.item.note')
   await expect(note).toContainText('Progress')
-  await expect(note).toContainText('The request was: glacial two')
+  await expect(note).toContainText('The request was: endless two')
   await expect(progress(page)).toBeEnabled() // can be asked again
-  await expect(page.getByText('You said: glacial two')).toBeVisible({ timeout: 20000 }) // the agent was not disturbed
+  await expect(page.getByText('You said: endless two')).toBeVisible({ timeout: 20000 }) // the agent was not disturbed
 })
 
 test('a failed progress check says so', async ({ page }) => {
-  await ask(page, 'glacial progress-fail', false)
+  await ask(page, 'endless progress-fail', false)
+  await expect(progress(page)).toBeEnabled({ timeout: 20000 })
   await progress(page).click()
   await expect(page.locator('.item.note')).toContainText('Could not check progress')
   await expect(interrupt(page)).toBeEnabled()
@@ -54,13 +57,12 @@ test('Interrupt stops the run, frees the prompt box, and the next prompt carries
   await expect(prompt(page)).toHaveValue('')
 })
 
-test('after an interrupt, the next run shows Progress? and Interrupt again', async ({ page }) => {
+test('after an interrupt, the next run shows Interrupt again', async ({ page }) => {
   await ask(page, 'glacial four', false)
   await expect(page.locator('.item.tool .chip').first()).toBeVisible()
   await interrupt(page).click()
   await expect(page.locator('.item.note', { hasText: 'Interrupted' })).toBeVisible()
   await ask(page, 'glacial five', false)
-  await expect(progress(page)).toBeEnabled()
   await expect(interrupt(page)).toBeEnabled()
   await page.waitForTimeout(1500) // a late exit from the interrupted run must not land on this one
   await expect(interrupt(page)).toBeEnabled()
