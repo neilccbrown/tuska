@@ -122,7 +122,7 @@ h2 { margin: 0; font-size: 1.077rem; }
 .starter span { color: var(--fg-dim); font-size: 0.923rem; }
 .starter:hover:not(:disabled), .starter:focus-visible { border-color: var(--c-running); }
 .starter:disabled { opacity: .5; cursor: default; }
-.engage-input { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+.engage-input { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: stretch; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 .actions { display: flex; flex-direction: column; gap: 6px; }

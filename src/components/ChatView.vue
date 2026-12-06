@@ -388,7 +388,7 @@ code { font-size: 0.846rem; }
 .queued-bubble { background: var(--bg-selected); padding: 8px 28px 8px 12px; border-radius: 10px; }
 .queued-cancel { position: absolute; top: 3px; right: 5px; width: 18px; height: 18px; padding: 0; border-radius: 9px; line-height: 16px; font-size: 14px; background: transparent; color: var(--fg); }
 .queued-cancel:hover { background: var(--bg-hover); }
-.input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
+.input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: stretch; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
 .finish .auto-fix { padding: 1px 8px; font-size: 0.846rem; }
