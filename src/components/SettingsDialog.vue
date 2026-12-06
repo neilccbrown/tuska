@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
@@ -16,6 +16,18 @@ const dialog = ref<HTMLDialogElement>()
 const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
   ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
   : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'engage', label: 'settings.tab.engage' }, { id: 'tools', label: 'settings.tab.tools' }])
+/** Arrow keys / Home / End move between the section tabs (selecting as they go), as in the ARIA tabs pattern. */
+function onTabKey(e: KeyboardEvent) {
+  const ids = sections.value.map((s) => s.id)
+  const i = ids.indexOf(section.value)
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1
+    : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (i + 1) % ids.length
+    : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? (i - 1 + ids.length) % ids.length : -1
+  if (next < 0) return
+  e.preventDefault()
+  section.value = ids[next]
+  void nextTick(() => document.getElementById(`settings-tab-${ids[next]}`)?.focus())
+}
 const title = computed(() => props.project ? t('settings.project.title', { project: props.project.name }) : t('settings.title'))
 
 const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; choices: readonly string[] }[]>(() => [
@@ -106,14 +118,14 @@ watch(() => props.open, (open) => {
     <div class="box">
       <h2 id="settings-title">{{ title }}</h2>
       <div class="body">
-        <div class="tabs" role="tablist" aria-orientation="vertical">
+        <div class="tabs" role="tablist" aria-orientation="vertical" :aria-label="t('settings.sections')" @keydown="onTabKey">
           <button
-            v-for="s in sections" :key="s.id" role="tab" class="tab"
-            :aria-selected="section === s.id" :class="{ active: section === s.id }"
+            v-for="s in sections" :key="s.id" role="tab" class="tab" :id="`settings-tab-${s.id}`"
+            :aria-selected="section === s.id" :aria-controls="'settings-panel'" :tabindex="section === s.id ? 0 : -1" :class="{ active: section === s.id }"
             @click="section = s.id"
           >{{ t(s.label) }}</button>
         </div>
-        <div class="panel" role="tabpanel">
+        <div class="panel" role="tabpanel" id="settings-panel" :aria-labelledby="`settings-tab-${section}`">
           <fieldset v-if="section === 'interface'">
             <legend>{{ t('settings.appearance') }}</legend>
             <label><input v-model="theme" type="radio" name="theme" value="light"> {{ t('settings.light') }}</label>

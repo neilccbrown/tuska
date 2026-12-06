@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { t } from '../i18n'
 
 /**
  * Two panes with a draggable divider. The `fixed` pane (left by default) has the width the divider sets; the other
@@ -43,7 +44,7 @@ function onKey(e: KeyboardEvent) {
   <div ref="root" class="split" :class="{ dragging }">
     <div v-if="fixed === 'left'" class="pane" :style="{ width: width + 'px' }"><slot name="left" /></div>
     <div v-else class="pane flex"><slot name="left" /></div>
-    <div v-if="open" class="divider" role="separator" aria-orientation="vertical" tabindex="0" :aria-valuenow="width"
+    <div v-if="open" class="divider" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('a11y.resize')" :aria-valuemin="min" :aria-valuenow="Math.round(width)"
          @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @keydown="onKey" />
     <div v-if="fixed === 'left'" class="pane flex"><slot name="right" /></div>
     <div v-else-if="open" class="pane" :style="{ width: width + 'px' }"><slot name="right" /></div>

@@ -20,7 +20,7 @@ import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -64,10 +64,10 @@ watch(() => props.task.id, () => { showDevLog.value = false })
 const devLive = computed(() => props.task.devServer?.status === 'starting' || props.task.devServer?.status === 'running')
 const devLabel = computed(() => {
   const s = props.task.devServer
-  if (!s) return 'not running'
-  if (s.status === 'starting') return 'starting…'
-  if (s.status === 'failed') return `failed${s.code != null && s.code >= 0 ? ` (exit ${s.code})` : ''}`
-  return s.status
+  if (!s) return t('chat.dev.notRunning')
+  if (s.status === 'starting') return t('chat.dev.starting')
+  if (s.status === 'failed') return s.code != null && s.code >= 0 ? t('chat.dev.failedExit', { code: s.code }) : t('chat.dev.failed')
+  return s.status === 'running' ? t('chat.dev.running') : t('chat.dev.stopped')
 })
 
 // Elapsed time of the current run, ticking once a second while the task is running.
@@ -204,91 +204,91 @@ const diff = computed(() => {
     <header ref="head">
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
-        <span v-if="diff" class="diffstat" data-testid="diffstat" :title="`Lines changed as a pull request against the upstream main branch would show them (committed and uncommitted): ${diff.added} added, ${diff.removed} removed. New files only count once git-added`"><span class="add">+{{ diff.added }}</span> <span class="del">-{{ diff.removed }}</span></span>
+        <span v-if="diff" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ t('chat.diff.sr', { added: diff.added, removed: diff.removed }) }}</span></span>
         <span v-if="capabilitiesOf(task).effort" ref="choices" class="agent-choice">
           <span class="sel" :class="{ compact }" data-face="Model">
-            <select v-model="modelValue" data-testid="model-select" aria-label="AI model" :title="`AI model this task uses for its next prompt${compact ? ` (now: ${choiceLabel(modelValue, defaultModelLabel())})` : ''}`">
-              <option value="">Model: {{ defaultModelLabel() }}</option>
-              <option v-for="m in MODEL_CHOICES" :key="m" :value="m">Model: {{ m }}</option>
+            <select v-model="modelValue" data-testid="model-select" :aria-label="t('chat.model.aria')" :title="t('chat.model.title') + (compact ? t('chat.now', { value: choiceLabel(modelValue, defaultModelLabel()) }) : '')">
+              <option value="">{{ t('chat.model.option', { value: defaultModelLabel() }) }}</option>
+              <option v-for="m in MODEL_CHOICES" :key="m" :value="m">{{ t('chat.model.option', { value: m }) }}</option>
             </select>
           </span>
           <span class="sel" :class="{ compact }" data-face="Effort">
-            <select v-model="effortValue" data-testid="effort-select" aria-label="Effort level" :title="`Effort level this task uses for its next prompt${compact ? ` (now: ${choiceLabel(effortValue, defaultEffortLabel())})` : ''}`">
-              <option value="">Effort: {{ defaultEffortLabel() }}</option>
-              <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">Effort: {{ e }}</option>
+            <select v-model="effortValue" data-testid="effort-select" :aria-label="t('chat.effort.aria')" :title="t('chat.effort.title') + (compact ? t('chat.now', { value: choiceLabel(effortValue, defaultEffortLabel()) }) : '')">
+              <option value="">{{ t('chat.effort.option', { value: defaultEffortLabel() }) }}</option>
+              <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
             </select>
           </span>
         </span>
       </div>
-      <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : 'Click to expand'" @click="descOpen = !descOpen">{{ task.description }}</p>
+      <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : t('chat.desc.expand')" role="button" tabindex="0" :aria-expanded="descOpen" :aria-label="`${t('chat.descToggle')}: ${task.description}`" @click="descOpen = !descOpen" @keydown.enter.prevent="descOpen = !descOpen" @keydown.space.prevent="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
         <template v-if="!task.type">{{ project.gitUrl }}</template>
-        <template v-else-if="task.archived">(archived) ·</template>
+        <template v-else-if="task.archived">{{ t('chat.meta.archived') }}</template>
         <template v-if="!task.type" />
         <template v-else-if="task.checkout?.state === 'ready'">
-          <button type="button" class="dev-btn" data-testid="copy-path" :title="task.checkout.path" @click="copyPath(task.checkout.path)">{{ copied ? 'Copied' : 'Copy path' }}</button>
-          <button type="button" class="dev-btn" data-testid="view-folder" title="Show this folder in the system file manager" @click="viewFolder(task.checkout.path)">View folder</button>
-          <button type="button" class="dev-btn" data-testid="open-terminal" title="Open a terminal in this folder" @click="openTerminal(task.checkout.path)">Open terminal</button>
+          <button type="button" class="dev-btn" data-testid="copy-path" :title="task.checkout.path" @click="copyPath(task.checkout.path)">{{ copied ? t('chat.copied') : t('chat.copyPath') }}</button>
+          <button type="button" class="dev-btn" data-testid="view-folder" :title="t('chat.viewFolder.title')" @click="viewFolder(task.checkout.path)">{{ t('chat.viewFolder') }}</button>
+          <button type="button" class="dev-btn" data-testid="open-terminal" :title="t('chat.openTerminal.title')" @click="openTerminal(task.checkout.path)">{{ t('chat.openTerminal') }}</button>
           <span v-if="toolError" class="tool-error" role="alert" data-testid="tool-error">{{ toolError }}</span>
-          <template v-if="task.devPort"> · dev server <a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="`Open http://localhost:${task.devPort}/ in a new tab. This is the task's own dev-server port, unique across all projects and tasks`"><code>:{{ task.devPort }}</code></a>
+          <template v-if="task.devPort">{{ t('chat.devServer') }}<a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="t('chat.port.title', { port: task.devPort })"><code>:{{ task.devPort }}</code></a>
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
-            <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">Stop</button>
-            <button v-else-if="!task.awaitingDevCommand && !task.archived" type="button" class="dev-btn" @click="emit('startDev')">Start</button>
-            <button v-if="task.devServer?.log.length" type="button" class="dev-btn" data-testid="dev-log-toggle" :aria-expanded="showDevLog" @click="showDevLog = !showDevLog">{{ showDevLog ? 'Hide log' : 'Show log' }}</button>
+            <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">{{ t('chat.dev.stop') }}</button>
+            <button v-else-if="!task.awaitingDevCommand && !task.archived" type="button" class="dev-btn" @click="emit('startDev')">{{ t('chat.dev.start') }}</button>
+            <button v-if="task.devServer?.log.length" type="button" class="dev-btn" data-testid="dev-log-toggle" :aria-expanded="showDevLog" @click="showDevLog = !showDevLog">{{ showDevLog ? t('chat.dev.hideLog') : t('chat.dev.showLog') }}</button>
           </template>
         </template>
-        <template v-else-if="task.checkout?.state === 'cloning'">cloning (~{{ task.checkout.percent }}%)</template>
-        <template v-else-if="task.checkout?.state === 'setup'">installing dependencies…</template>
-        <template v-else-if="task.checkout?.state === 'error'">clone failed</template>
-        <template v-else-if="task.checkout?.state === 'removed'">working copy deleted</template>
-        <template v-else>no checkout</template>
+        <template v-else-if="task.checkout?.state === 'cloning'">{{ t('chat.co.cloning', { n: task.checkout.percent }) }}</template>
+        <template v-else-if="task.checkout?.state === 'setup'">{{ t('chat.co.setup') }}</template>
+        <template v-else-if="task.checkout?.state === 'error'">{{ t('chat.co.error') }}</template>
+        <template v-else-if="task.checkout?.state === 'removed'">{{ t('chat.co.removed') }}</template>
+        <template v-else>{{ t('chat.co.none') }}</template>
       </div>
       <div v-if="task.setup?.error || task.setup?.portError" class="setup-warning" role="alert">
-        <template v-if="task.setup.error">⚠ {{ task.setup.command ? 'Installing dependencies failed' : 'Setting up failed' }}: {{ task.setup.error }}</template>
-        <template v-if="task.setup.portError"> ⚠ No dev-server port assigned: {{ task.setup.portError }}</template>
-        <span class="dim"> The task still works; the agent can retry the install.</span>
+        <template v-if="task.setup.error">{{ t(task.setup.command ? 'chat.setup.installFailed' : 'chat.setup.failed', { error: task.setup.error }) }}</template>
+        <template v-if="task.setup.portError">{{ t('chat.setup.port', { error: task.setup.portError }) }}</template>
+        <span class="dim">{{ t('chat.setup.retry') }}</span>
       </div>
       <form v-if="task.awaitingDevCommand && task.checkout?.state === 'ready'" class="dev-ask" @submit.prevent="devCommand.trim() && emit('setDevCommand', devCommand)">
         <label>
-          How do you start {{ project.name }}'s dev server?
-          <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" aria-label="Dev server command" placeholder="npm run dev" />
+          {{ t('chat.devAsk', { project: project.name }) }}
+          <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" :aria-label="t('chat.devAsk.aria')" placeholder="npm run dev" />
         </label>
         <div v-if="suggestions.length > 1" class="chips">
           <button v-for="c in suggestions" :key="c" type="button" class="chip" @click="devCommand = c">{{ c }}</button>
         </div>
         <div class="dev-ask-buttons">
-          <button type="submit" :disabled="!devCommand.trim()">Start dev server</button>
-          <button type="button" class="secondary" @click="emit('setDevCommand', '')">Don't start one</button>
+          <button type="submit" :disabled="!devCommand.trim()">{{ t('chat.devAsk.start') }}</button>
+          <button type="button" class="secondary" @click="emit('setDevCommand', '')">{{ t('chat.devAsk.no') }}</button>
         </div>
-        <span class="dim">It runs in each task's checkout on that task's own port, and is remembered for every task in this project. Change it later with Edit project.</span>
+        <span class="dim">{{ t('chat.devAsk.note') }}</span>
       </form>
       <pre v-if="showDevLog && task.devServer?.log.length" class="dev-log-pre" data-testid="dev-log">{{ task.devServer.log.join('\n') }}</pre>
     </header>
 
-    <div ref="transcript" class="transcript">
+    <div ref="transcript" class="transcript" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" :aria-label="t('chat.transcript')" :aria-busy="isBusy(task) && task.status === 'running' ? true : undefined">
       <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" @edit-file="emit('editFile')" />
       <p v-else-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
       <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
-        <div class="hint">Preparing a checkout — you can edit your prompt now, and Enter unlocks when it's done.</div>
+        <div class="hint">{{ t('chat.hint.cloning') }}</div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="task.checkout.percent"
-             :aria-label="`Estimated clone progress ${task.checkout.percent}%`">
+             :aria-label="t('chat.clone.aria', { n: task.checkout.percent })">
           <div class="fill" :style="{ width: task.checkout.percent + '%' }" />
           <span>~{{ task.checkout.percent }}%</span>
         </div>
         <pre class="log">{{ task.checkout.log.join('\n') }}</pre>
       </div>
       <div v-else-if="task.checkout?.state === 'setup'" class="clone">
-        <div class="hint">Installing the project's dependencies — you can edit your prompt now, and Enter unlocks when it's done.</div>
-        <pre class="log">{{ task.checkout.log.slice(-40).join('\n') || 'Starting…' }}</pre>
+        <div class="hint">{{ t('chat.hint.setup') }}</div>
+        <pre class="log">{{ task.checkout.log.slice(-40).join('\n') || t('chat.starting') }}</pre>
       </div>
-      <p v-else-if="!task.messages.length" class="hint">Edit the prompt below and press Enter to start.</p>
+      <p v-else-if="!task.messages.length" class="hint">{{ t('chat.hint.start') }}</p>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
           <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
         </div>
         <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
-      <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">Working…<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else>Waiting for you…</template>
+      <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">{{ t('chat.working') }}<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else>{{ t('chat.waiting') }}</template>
         <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-if="showProgress" type="button" class="secondary progress-btn" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
       </div>
@@ -296,26 +296,26 @@ const diff = computed(() => {
         <div class="plain queued-bubble">{{ q.text }}</div>
         <button type="button" class="queued-cancel" :title="t('chat.queued.cancel')" :aria-label="t('chat.queued.cancel')" @click="emit('cancelQueued', q.id)">×</button>
       </div>
-      <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">Resend last prompt</button>
+      <button v-if="canResend(task)" type="button" class="resend" @click="emit('resend')">{{ t('chat.resend') }}</button>
     </div>
 
     <div v-if="task.finish" class="finish-overlay" role="status">
       <div class="finish-card">
         <strong>{{ t('chat.done.willArchive', { until: untilText(task.finish.mode) }) }}</strong>
         <p v-if="task.finish.note">{{ task.finish.note }}<template v-if="task.finish.pendingRuns?.length"> (<template v-for="(r, i) in task.finish.pendingRuns" :key="i"><template v-if="i">, </template><a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }}</a><template v-else>{{ r.name }}</template></template>)</template></p>
-        <button type="button" @click="emit('cancelDone')">Cancel</button>
+        <button type="button" @click="emit('cancelDone')">{{ t('common.cancel') }}</button>
       </div>
     </div>
-    <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template><button v-if="task.finishCiFailed" type="button" class="auto-fix" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.autoFix.title')" @click="emit('autoFix')">{{ t('chat.autoFix') }}</button></div>
+    <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" :title="t('chat.ci.title')">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template><button v-if="task.finishCiFailed" type="button" class="auto-fix" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.autoFix.title')" @click="emit('autoFix')">{{ t('chat.autoFix') }}</button></div>
 
     <form class="input" @submit.prevent="submit">
-      <ul v-if="completions.length" class="completions" role="listbox" data-testid="slash-completions">
-        <li v-for="(c, i) in completions" :key="c.name" role="option" :aria-selected="i === picked" :class="{ picked: i === picked }" @mousedown.prevent="complete(c.name)">
+      <ul v-if="completions.length" id="slash-completions" class="completions" role="listbox" :aria-label="t('chat.commands')" data-testid="slash-completions">
+        <li v-for="(c, i) in completions" :key="c.name" :id="`slash-option-${i}`" role="option" :aria-selected="i === picked" :class="{ picked: i === picked }" @mousedown.prevent="complete(c.name)">
           <code>/{{ c.name }}</code><span v-if="c.description" class="cmd-desc">{{ c.description }}</span>
         </li>
       </ul>
-      <textarea ref="box" v-model="draft" rows="4" spellcheck="true" @keydown="onKey" @input="onInput"
-        :placeholder="!task.type ? 'Describe what you want done' : task.checkout?.state === 'ready' ? 'Prompt (Enter to send, Shift+Enter for newline)' : 'Prompt (available once the checkout finishes)'" />
+      <textarea ref="box" data-chat-input v-model="draft" rows="4" spellcheck="true" :aria-label="t('chat.input')" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="completions.length > 0" aria-controls="slash-completions" :aria-activedescendant="completions.length ? `slash-option-${picked}` : undefined" @keydown="onKey" @input="onInput"
+        :placeholder="!task.type ? t('chat.ph.none') : task.checkout?.state === 'ready' ? t('chat.ph.ready') : t('chat.ph.wait')" />
       <div class="actions">
         <button type="button" class="secondary" :disabled="!canEngage()" :aria-pressed="engaged" :title="t('chat.engage.title')" @click="emit('engage')">{{ t('chat.engage') }}</button>
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting', { until: untilText(task.finish.mode) }) : t('chat.done.title', { until: untilText(doneWhenFor(project)) })" @click="emit('done')">{{ t('chat.done') }}</button>
@@ -342,11 +342,11 @@ const diff = computed(() => {
 .sel.compact::after { content: attr(data-face); position: absolute; left: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--fg); font-size: 0.923rem; }
 .agent-choice select { font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
-.diffstat .add { color: #2da44e; }
-.diffstat .del { color: #cf222e; }
+.diffstat .add { color: var(--c-done); }
+.diffstat .del { color: var(--c-error); }
 header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 1.077rem; }
-.desc { margin: 4px 0 0; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desc { margin: 4px 0 0; min-height: 24px; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .completions { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; max-height: 240px; overflow-y: auto; z-index: 10; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 .completions li { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: 16px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
@@ -366,7 +366,7 @@ code { font-size: 0.846rem; }
 .dev-status.running { color: var(--c-done); }
 .dev-status.failed { color: var(--c-error); }
 .tool-error { margin-left: 6px; color: var(--danger, #c0392b); }
-.dev-btn { margin-left: 4px; padding: 0 8px; font-size: 0.846rem; background: var(--bg); color: var(--fg); border: 1px solid var(--border); }
+.dev-btn { margin-left: 4px; padding: 0 8px; min-height: 24px; font-size: 0.846rem; background: var(--bg); color: var(--fg); border: 1px solid var(--border); }
 .dev-ask { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-running); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 0.923rem; }
 .dev-ask label { display: flex; flex-direction: column; gap: 4px; }
 .dev-ask input { font: 0.923rem ui-monospace, monospace; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
@@ -397,6 +397,6 @@ button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px so
 .actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
-button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: #fff; cursor: pointer; }
+button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: var(--on-accent); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 </style>

@@ -1,21 +1,27 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import type { ChatMessage } from '../../model/types'
+import { t } from '../../i18n'
 
 type Approval = Extract<ChatMessage, { kind: 'approval' }>
 const props = defineProps<{ item: Approval; root?: string }>()
 const emit = defineEmits<{ decide: [mode: 'once' | 'task' | 'deny'] }>()
 
+const allowOnce = ref<HTMLButtonElement>()
+// A pending request blocks the agent, so move keyboard focus to it as it appears (this also makes screen readers read it).
+onMounted(() => { if (props.item.state === 'pending') allowOnce.value?.focus({ preventScroll: false }) })
 const command = computed(() => (typeof props.item.input.command === 'string' ? props.item.input.command : undefined))
 const description = computed(() => (typeof props.item.input.description === 'string' ? props.item.input.description : undefined))
 const rest = computed(() => JSON.stringify(props.item.input, null, 2))
-const result = computed(() => ({ allowed: props.item.remembered ? 'Allowed for this task' : 'Allowed', denied: 'Denied', cancelled: 'Cancelled before it was answered' } as Record<string, string>)[props.item.state])
+const result = computed(() => ({ allowed: props.item.remembered ? t('approval.allowed.task') : t('approval.allowed'), denied: t('approval.denied'), cancelled: t('approval.cancelled') } as Record<string, string>)[props.item.state])
+// The sentence has the tool name in bold in the middle, so translate it whole and split around a marker.
+const wants = computed(() => t('approval.wants', { tool: '\u0000' }).split('\u0000'))
 </script>
 
 <template>
-  <div class="approval" :class="item.state">
+  <div class="approval" :class="item.state" role="group" :aria-label="t('approval.group', { tool: item.toolName })">
     <p v-if="item.state === 'pending'" class="ask">
-      Claude wants to use <b>{{ item.toolName }}</b> and needs your permission:
+      {{ wants[0] }}<b>{{ item.toolName }}</b>{{ wants[1] }}
     </p>
     <p v-else class="ask dim">{{ result }}</p>
 
@@ -24,9 +30,10 @@ const result = computed(() => ({ allowed: props.item.remembered ? 'Allowed for t
     <pre v-else class="cmd">{{ rest }}</pre>
 
     <div v-if="item.state === 'pending'" class="buttons">
-      <button class="primary" autofocus @click="emit('decide', 'once')">Allow once</button>
-      <button title="Automatically allow this exact action again for the rest of this task" @click="emit('decide', 'task')">Allow for this task</button>
-      <button class="deny" @click="emit('decide', 'deny')">Deny</button>
+      <button ref="allowOnce" class="primary" data-allow @click="emit('decide', 'once')">{{ t('approval.allowOnce') }}</button>
+      <button aria-describedby="approval-task-hint" @click="emit('decide', 'task')">{{ t('approval.allowTask') }}</button>
+      <button class="deny" data-deny @click="emit('decide', 'deny')">{{ t('approval.deny') }}</button>
+      <span id="approval-task-hint" class="sr-only">{{ t('approval.allowTask.hint') }}</span>
     </div>
   </div>
 </template>
@@ -43,6 +50,6 @@ p { margin: 0; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 button:hover { border-color: var(--c-running); }
-button.primary { background: var(--c-running); border-color: var(--c-running); color: #fff; }
+button.primary { background: var(--c-running); border-color: var(--c-running); color: var(--on-accent); }
 button.deny { color: var(--c-error); }
 </style>

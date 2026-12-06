@@ -44,6 +44,8 @@ export type ChatMessage =
       state: 'pending' | 'allowed' | 'denied' | 'cancelled'
       /** True if the user chose to allow this action for the rest of the task. */
       remembered?: boolean
+      /** For an AskUserQuestion request: the user's answer to each question (by question text). */
+      answers?: Record<string, string>
     }
   /** A line from the app itself rather than the agent: a "Check progress" answer (pending until it arrives) or a note that the user interrupted the run. */
   | { kind: 'note'; label: string; text: string; pending?: boolean }

@@ -48,7 +48,7 @@ const diffTitle = computed(() => {
     </svg>
     <StatusIcon v-else :status="task.finishCiFailed ? 'error' : task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
-    <span v-if="diff" class="diffstat" data-testid="task-diffstat" :title="diffTitle"><span class="add">+{{ diff.added }}</span><span class="del">-{{ diff.removed }}</span></span>
+    <span v-if="diff" class="diffstat" data-testid="task-diffstat" :title="diffTitle"><span class="add" aria-hidden="true">+{{ diff.added }}</span><span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ diff.added }} lines added, {{ diff.removed }} removed</span></span>
     <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
   </button>
 </template>
@@ -63,7 +63,7 @@ const diffTitle = computed(() => {
 .finishing.working { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .diffstat { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 0.65rem; line-height: 0.95; font-variant-numeric: tabular-nums; }
-.diffstat .add { color: #2da44e; }
-.diffstat .del { color: #cf222e; }
+.diffstat .add { color: var(--c-done); }
+.diffstat .del { color: var(--c-error); }
 .cost { flex: none; font-size: 0.846rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 </style>

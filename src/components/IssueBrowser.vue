@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { locale, t } from '../i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { platform, type Issue, type IssueList } from '../platform'
 
@@ -46,13 +47,14 @@ onMounted(() => load(true))
 onUnmounted(() => { clearTimeout(timer); generation++ })
 
 const ago = (iso: string) => {
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return ''
-  const d = Math.max(0, Math.floor((Date.now() - t) / 60000))
-  if (d < 60) return `${d}m ago`
-  if (d < 1440) return `${Math.floor(d / 60)}h ago`
-  if (d < 43200) return `${Math.floor(d / 1440)}d ago`
-  return new Date(t).toLocaleDateString()
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return ''
+  const d = Math.max(0, Math.floor((Date.now() - ms) / 60000))
+  const rtf = new Intl.RelativeTimeFormat(locale.value, { style: 'narrow' }) // "5m ago" in English, in the current language otherwise
+  if (d < 60) return rtf.format(-d, 'minute')
+  if (d < 1440) return rtf.format(-Math.floor(d / 60), 'hour')
+  if (d < 43200) return rtf.format(-Math.floor(d / 1440), 'day')
+  return new Date(ms).toLocaleDateString(locale.value)
 }
 const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColor: `#${c}` } : {})
 </script>
@@ -60,21 +62,21 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
 <template>
   <div class="issues">
     <div class="head">
-      <button class="close" type="button" aria-label="Cancel and choose a different task type" title="Cancel" @click="emit('cancel')">✕</button>
-      <h2>Choose a ticket to fix</h2>
+      <button class="close" type="button" :aria-label="t('issues.cancel.aria')" :title="t('common.cancel')" @click="emit('cancel')">✕</button>
+      <h2>{{ t('issues.title') }}</h2>
       <p class="sub">
         {{ projectName }}<template v-if="meta"> · {{ meta.trackerName }} {{ meta.project }}</template>
-        <template v-if="meta && meta.authenticated === false"> · anonymous (rate-limited; sign in with <code>{{ meta.signIn ?? 'gh auth login' }}</code>)</template>
+        <template v-if="meta && meta.authenticated === false"> · <template v-for="(part, n) in t('issues.anon', { cmd: '\u0000' }).split('\u0000')" :key="n"><code v-if="n">{{ meta.signIn ?? 'gh auth login' }}</code>{{ part }}</template></template>
       </p>
       <div class="controls">
-        <select v-if="sources.length > 1" v-model="sourceIndex" aria-label="Ticket source">
+        <select v-if="sources.length > 1" v-model="sourceIndex" :aria-label="t('issues.source')">
           <option v-for="(s, i) in sources" :key="s.url" :value="i">{{ s.label }}</option>
         </select>
-        <input v-model="search" type="search" placeholder="Search tickets" aria-label="Search tickets" />
-        <select v-model="state" aria-label="Ticket state">
-          <option value="open">Open</option>
-          <option value="closed">Closed</option>
-          <option value="all">All</option>
+        <input v-model="search" type="search" :placeholder="t('issues.search')" :aria-label="t('issues.search')" />
+        <select v-model="state" :aria-label="t('issues.state')">
+          <option value="open">{{ t('issues.open') }}</option>
+          <option value="closed">{{ t('issues.closed') }}</option>
+          <option value="all">{{ t('issues.all') }}</option>
         </select>
       </div>
     </div>
@@ -86,16 +88,16 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
             <span class="key">{{ i.key }}</span> {{ i.title }}
           </a>
           <div class="meta">
-            <span v-if="i.state === 'closed'" class="closed">closed</span>
+            <span v-if="i.state === 'closed'" class="closed">{{ t('issues.closedBadge') }}</span>
             <span v-for="l in i.labels" :key="l.name" class="label" :style="labelStyle(l.color)">{{ l.name }}</span>
-            <span>{{ i.author ? `${i.author} · ` : '' }}updated {{ ago(i.updatedAt) }}<template v-if="i.comments"> · {{ i.comments }} comments</template></span>
+            <span>{{ i.author ? `${i.author} · ` : '' }}{{ t('issues.updated', { ago: ago(i.updatedAt) }) }}<template v-if="i.comments"> · {{ t('issues.comments', { n: i.comments }) }}</template></span>
           </div>
         </div>
-        <button class="fix" @click="emit('pick', i)">Fix this one</button>
+        <button class="fix" @click="emit('pick', i)">{{ t('issues.fix') }}</button>
       </div>
-      <p v-if="loading" class="empty">Loading…</p>
-      <p v-else-if="!error && !issues.length" class="empty">No tickets found.</p>
-      <button v-if="hasMore && !loading" class="plain more" @click="more">Load more</button>
+      <p v-if="loading" class="empty">{{ t('common.loading') }}</p>
+      <p v-else-if="!error && !issues.length" class="empty">{{ t('issues.none') }}</p>
+      <button v-if="hasMore && !loading" class="plain more" @click="more">{{ t('issues.more') }}</button>
     </div>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as tr, type MessageKey } from '../i18n'
 import { taskTypes, type TaskTypeId } from '../model/taskTypes'
 const emit = defineEmits<{ pick: [type: TaskTypeId]; editFile: [] }>()
 const guided = taskTypes.filter((t) => t.id !== 'prompt')
@@ -6,18 +7,18 @@ const guided = taskTypes.filter((t) => t.id !== 'prompt')
 
 <template>
   <div class="picker">
-    <h3>What kind of task is this?</h3>
+    <h3>{{ tr('picker.title') }}</h3>
     <div class="types">
       <button v-for="t in guided" :key="t.id" @click="emit('pick', t.id)">
-        <strong>{{ t.label }}</strong>
-        <span>{{ t.description }}</span>
+        <strong>{{ tr(`type.${t.id}.label` as MessageKey) }}</strong>
+        <span>{{ tr(`type.${t.id}.desc` as MessageKey) }}</span>
       </button>
       <button @click="emit('editFile')">
-        <strong>Edit a file directly</strong>
-        <span>Open this task’s files and edit them yourself</span>
+        <strong>{{ tr('picker.editFile') }}</strong>
+        <span>{{ tr('picker.editFile.desc') }}</span>
       </button>
     </div>
-    <p class="or">or enter a free text prompt below</p>
+    <p class="or">{{ tr('picker.or') }}</p>
   </div>
 </template>
 

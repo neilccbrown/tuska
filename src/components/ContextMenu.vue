@@ -9,7 +9,7 @@ export interface MenuItem {
   onSelect: () => void
 }
 
-const props = defineProps<{ items: MenuItem[]; x: number; y: number }>()
+const props = defineProps<{ items: MenuItem[]; x: number; y: number; label?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const menu = ref<HTMLElement>()
@@ -18,8 +18,22 @@ const pos = ref({ x: props.x, y: props.y })
 function onOutside(e: Event) {
   if (!menu.value?.contains(e.target as Node)) emit('close')
 }
+// Where focus was before the menu opened, so closing it puts the keyboard user back where they were.
+const opener = document.activeElement as HTMLElement | null
+function enabledItems(): HTMLElement[] {
+  return [...(menu.value?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
+}
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
+  if (e.key === 'Escape') { e.preventDefault(); emit('close'); return }
+  if (e.key === 'Tab') { emit('close'); return } // as in native menus, Tab leaves the menu
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+  const items = enabledItems()
+  if (!items.length) return
+  e.preventDefault()
+  const i = items.indexOf(document.activeElement as HTMLElement)
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+    : e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1)
+  items[next]?.focus()
 }
 
 onMounted(async () => {
@@ -36,6 +50,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onOutside, true)
   window.removeEventListener('keydown', onKey)
+  const a = document.activeElement
+  if (opener?.isConnected && (!a || a === document.body || menu.value?.contains(a))) opener.focus()
 })
 
 function choose(item: MenuItem) {
@@ -47,9 +63,9 @@ function choose(item: MenuItem) {
 
 <template>
   <Teleport to="body">
-    <ul ref="menu" class="ctx" role="menu" :style="{ left: pos.x + 'px', top: pos.y + 'px' }" @contextmenu.prevent>
+    <ul ref="menu" class="ctx" role="menu" :aria-label="label" :style="{ left: pos.x + 'px', top: pos.y + 'px' }" @contextmenu.prevent>
       <li v-for="item in items" :key="item.label" role="none">
-        <button role="menuitem" :disabled="item.disabled" :title="item.title" @click="choose(item)">{{ item.label }}</button>
+        <button role="menuitem" :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :title="item.title" tabindex="-1" @click="choose(item)">{{ item.label }}</button>
       </li>
     </ul>
   </Teleport>

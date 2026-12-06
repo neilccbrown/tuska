@@ -116,6 +116,21 @@ onMounted(() => {
   initDogfood()
 })
 
+// Tell screen-reader users when a task, which may be in the background, needs them or has finished.
+const announcement = ref('')
+const taskStatuses = computed(() => projects.value.flatMap((p) => p.tasks.map((x) => [x.id, x.status, taskLabel(x)] as const)))
+watch(taskStatuses, (now, before) => {
+  const was = new Map((before ?? []).map(([id, status]) => [id, status]))
+  const lines: string[] = []
+  for (const [id, status, label] of now) {
+    const prev = was.get(id)
+    if (prev === undefined || prev === status) continue
+    const key = ({ 'awaiting-input': 'a11y.task.awaiting', error: 'a11y.task.error', done: 'a11y.task.done' } as Partial<Record<string, MessageKey>>)[status]
+    if (key) lines.push(t(key, { task: label }))
+  }
+  if (lines.length) announcement.value = lines.join('. ')
+})
+
 function onDogfood() {
   const busy = busyAgentCount()
   if (busy && !window.confirm(`${busy === 1 ? 'An agent is' : `${busy} agents are`} still working, and restarting will stop ${busy === 1 ? 'it' : 'them'}. You can resume ${busy === 1 ? 'its' : 'their'} session afterwards, but the current turn will be lost. Update and restart anyway?`)) return
@@ -144,6 +159,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 </script>
 
 <template>
+  <div class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</div>
   <SplitPane>
     <template #left>
       <div class="side">
@@ -189,6 +205,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         />
         <ChatView
           v-else
+          role="main"
+          :aria-label="t('chat.transcript')"
           :project="selected.project"
           :task="selected.task"
           :engaged="engageShown"
@@ -213,7 +231,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
       </template>
-      <div v-else class="detail"><p class="empty">Select a task</p></div>
+      <div v-else class="detail" role="main"><p class="empty">{{ t('app.selectTask') }}</p></div>
       </template>
       <template #right>
         <EngagePane
@@ -252,18 +270,29 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 
 <style>
 :root {
-  --bg: #fff; --fg: #1f2328; --fg-dim: #656d76; --border: #d0d7de;
+  --bg: #fff; --fg: #1f2328; --fg-dim: #59636e; --on-accent: #fff; --border: #d0d7de;
   --bg-hover: #f3f4f6; --bg-selected: #dbeafe;
   --c-idle: #8c959f; --c-running: #0969da; --c-await: #bf8700; --c-error: #cf222e; --c-done: #1a7f37;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --border: #30363d;
+  --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --on-accent: #0d1117; --border: #30363d;
   --bg-hover: #161b22; --bg-selected: #1f3a5f;
   --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-error: #f85149; --c-done: #3fb950;
 }
 html { font-size: 15.6px; } /* the one place the base font size is set; every other size is in rem */
 html, body, #app { height: 100%; margin: 0; }
+/* One visible keyboard focus ring everywhere. !important because several components reset buttons with `all: unset`,
+   which would otherwise leave the focused control invisible. Mouse clicks don't trigger :focus-visible. */
+:focus-visible { outline: 2px solid var(--c-running) !important; outline-offset: -2px; }
+/* Text that is only for assistive technology. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight !important; }
+}
 .tooltip { position: fixed; z-index: 10000; max-width: 360px; padding: 8px 12px; border: 1px solid color-mix(in srgb, #b39ddb 45%, var(--border)); border-radius: 6px; background: color-mix(in srgb, #b39ddb 18%, var(--bg)); color: var(--fg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity 0.1s; }
 .tooltip.visible { opacity: 1; }
 body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }

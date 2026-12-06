@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
+import { t, type MessageKey } from '../i18n'
 import { discardProbe, findForkParent, probeProject } from '../model/store'
 import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
 import { DONE_CHOICES } from '../model/finish'
@@ -49,11 +50,11 @@ const o = computed(() => origin.value.trim())
 const u = computed(() => upstream.value.trim())
 const originError = computed(() => {
   if (!o.value) return ''
-  if (!isValidGitUrl(o.value)) return 'Enter a Git URL, e.g. https://github.com/owner/repo.git'
-  if (props.existingUrls.includes(o.value)) return 'This project has already been added'
+  if (!isValidGitUrl(o.value)) return t('project.err.url')
+  if (props.existingUrls.includes(o.value)) return t('project.err.dup')
   return ''
 })
-const upstreamError = computed(() => (u.value && !isValidGitUrl(u.value) ? 'Enter a Git URL, or leave blank' : ''))
+const upstreamError = computed(() => (u.value && !isValidGitUrl(u.value) ? t('project.err.upstream') : ''))
 /** Set once the user types in the upstream field: from then on it is never filled in automatically. */
 let upstreamEdited = false
 let forkLookup = 0
@@ -69,7 +70,7 @@ watch(o, async (url) => {
 })
 const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.value)
 const contribute = computed(() => texts.value[choice.value].trim())
-const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : 'Enter a branch such as origin/main, or leave blank'))
+const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
 const canAdd = computed(() => !!contribute.value && !targetError.value)
 
 watch(() => props.open, async (open) => {
@@ -173,82 +174,82 @@ function submit() {
 </script>
 
 <template>
-  <dialog ref="dialog" @cancel.prevent="cancel" @click.self="cancel">
+  <dialog ref="dialog" aria-labelledby="project-title" @cancel.prevent="cancel" @click.self="cancel">
     <form @submit.prevent="submit">
-      <h2>{{ editing ? 'Edit project' : step === 1 ? 'New project: repositories' : 'New project: setup' }}</h2>
-      <p v-if="!editing" class="step">Step {{ step }} of 2</p>
+      <h2 id="project-title">{{ editing ? t('project.dlg.edit') : step === 1 ? t('project.dlg.step1') : t('project.dlg.step2') }}</h2>
+      <p v-if="!editing" class="step">{{ t('project.dlg.step', { n: step }) }}</p>
 
       <template v-if="editing || step === 1">
         <label>
-          Origin repository URL
+          {{ t('project.origin') }}
           <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" :disabled="cloning" />
-          <span class="help">Tasks are cloned from here, and CI status is read from here.</span>
+          <span class="help">{{ t('project.origin.help') }}</span>
         </label>
         <p class="error">{{ originError }}</p>
         <label>
-          Upstream repository URL <span class="opt">(optional)</span>
-          <input v-model="upstream" @input="upstreamEdited = true" type="text" spellcheck="false" autocomplete="off" placeholder="Same as origin" :disabled="cloning" />
-          <span class="help">Open issues are counted here. Set this if you work on a fork and issues live in the original repository.</span>
+          {{ t('project.upstream') }} <span class="opt">{{ t('common.optional') }}</span>
+          <input v-model="upstream" @input="upstreamEdited = true" type="text" spellcheck="false" autocomplete="off" :placeholder="t('project.upstream.placeholder')" :disabled="cloning" />
+          <span class="help">{{ t('project.upstream.help') }}</span>
         </label>
         <p class="error">{{ upstreamError }}</p>
-        <p v-if="cloning" class="help" role="status">Cloning the repository…</p>
+        <p v-if="cloning" class="help" role="status">{{ t('project.cloning') }}</p>
         <p v-if="cloneError" class="error" role="alert">{{ cloneError }}</p>
       </template>
 
       <template v-if="editing || step === 2">
-        <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">Detected a web project ({{ detection.webApp.framework }}).</p>
-        <p v-else-if="!editing" class="detected" data-testid="detected">No web project detected.</p>
-        <p v-if="!editing && reasons.length" class="detected" data-testid="suggested">Pre-selected from the repository's history: {{ reasons.join('; ') }}.</p>
+        <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">{{ t('project.detected.web', { framework: detection.webApp.framework }) }}</p>
+        <p v-else-if="!editing" class="detected" data-testid="detected">{{ t('project.detected.none') }}</p>
+        <p v-if="!editing && reasons.length" class="detected" data-testid="suggested">{{ t('project.reasons', { reasons: reasons.join('; ') }) }}</p>
         <label v-if="!editing && detection?.webApp">
-          Dev server command <span class="opt">(optional)</span>
+          {{ t('project.devCommand') }} <span class="opt">{{ t('common.optional') }}</span>
           <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
-          <span class="help">Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.</span>
+          <span class="help">{{ t('project.devCommand.help') }}</span>
         </label>
 
         <fieldset>
-          <legend>Command to contribute</legend>
-          <span class="help">What the Contribute button asks the agent to do.</span>
+          <legend>{{ t('project.contribute') }}</legend>
+          <span class="help">{{ t('project.contribute.help') }}</span>
           <div v-for="c in (['push', 'pr'] as const)" :key="c" class="opt-row">
             <label class="radio">
               <input type="radio" name="contribute" :checked="choice === c" @change="pick(c)" />
               <span>{{ texts[c] }}</span>
             </label>
-            <button v-if="choice === c" type="button" class="small" @click="editAsOther(c)">Edit</button>
+            <button v-if="choice === c" type="button" class="small" @click="editAsOther(c)">{{ t('common.edit') }}</button>
           </div>
           <div class="opt-row">
             <label class="radio">
               <input type="radio" name="contribute" :checked="choice === 'other'" @change="pick('other')" />
-              <span>Other</span>
+              <span>{{ t('project.contribute.other') }}</span>
             </label>
           </div>
-          <input v-if="choice === 'other'" ref="otherInput" v-model="texts.other" type="text" spellcheck="false" autocomplete="off" placeholder="Describe what to do to contribute" aria-label="Other contribute command" />
+          <input v-if="choice === 'other'" ref="otherInput" v-model="texts.other" type="text" spellcheck="false" autocomplete="off" :placeholder="t('project.contribute.other.placeholder')" :aria-label="t('project.contribute.other.aria')" />
         </fieldset>
 
         <fieldset>
-          <legend>A task is done when</legend>
-          <span class="help">When a task is marked Done, it is archived once this happens for the commit it pushed.</span>
-          <label v-for="d in DONE_CHOICES" :key="d.id" class="radio" :title="d.help">
+          <legend>{{ t('project.doneWhen') }}</legend>
+          <span class="help">{{ t('project.doneWhen.help') }}</span>
+          <label v-for="d in DONE_CHOICES" :key="d.id" class="radio" :title="t(`done.${d.id}.help` as MessageKey)">
             <input type="radio" name="done-when" :value="d.id" v-model="doneWhen" @change="setupTouched = true" />
-            <span>{{ d.label }}</span>
+            <span>{{ t(`done.${d.id}.label` as MessageKey) }}</span>
           </label>
         </fieldset>
 
         <template v-if="!editing">
           <label>
-            Target branch <span class="opt">(optional)</span>
-            <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="detection?.workflow?.defaultBranch ? `origin/${detection.workflow.defaultBranch}` : 'Origin\'s default branch'" />
-            <span class="help">The +N / -X change counts are measured against this branch, and "has been merged" waits for the work to reach it. Leave blank for origin's default branch.</span>
+            {{ t('project.target') }} <span class="opt">{{ t('common.optional') }}</span>
+            <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="detection?.workflow?.defaultBranch ? `origin/${detection.workflow.defaultBranch}` : t('project.target.placeholder')" />
+            <span class="help">{{ t('project.target.help') }}</span>
           </label>
           <p class="error">{{ targetError }}</p>
         </template>
       </template>
 
-      <p v-if="editing" class="help">Existing task checkouts are not changed; new tasks use these URLs.</p>
+      <p v-if="editing" class="help">{{ t('project.existingNote') }}</p>
       <div class="buttons">
-        <button type="button" @click="cancel">Cancel</button>
-        <button v-if="!editing && step === 2" type="button" @click="step = 1">&lt; Back</button>
-        <button v-if="!editing && step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? 'Cloning…' : 'Clone >' }}</button>
-        <button v-else type="submit" class="primary" :disabled="!canAdd || (!!editing && !urlsOk)">{{ editing ? 'Save' : 'Add project' }}</button>
+        <button type="button" @click="cancel">{{ t('common.cancel') }}</button>
+        <button v-if="!editing && step === 2" type="button" @click="step = 1">{{ t('project.back') }}</button>
+        <button v-if="!editing && step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? t('project.cloningBtn') : t('project.clone') }}</button>
+        <button v-else type="submit" class="primary" :disabled="!canAdd || (!!editing && !urlsOk)">{{ editing ? t('project.save') : t('project.add') }}</button>
       </div>
     </form>
   </dialog>
@@ -267,7 +268,7 @@ input:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 .error { margin: 0; min-height: 1.2em; color: var(--c-error); font-size: 0.923rem; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
-button.primary { background: var(--c-running); border-color: var(--c-running); color: #fff; }
+button.primary { background: var(--c-running); border-color: var(--c-running); color: var(--on-accent); }
 fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 4px 0 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 legend { padding: 0 4px; }
 .step, .detected { margin: 0; color: var(--fg-dim); font-size: 0.923rem; }

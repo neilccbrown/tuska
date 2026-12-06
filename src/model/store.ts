@@ -453,10 +453,12 @@ async function archive(task: Task, deleteCopy: boolean, force = false) {
 
 type ApprovalItem = Extract<Task['messages'][number], { kind: 'approval' }>
 
-/** Answers a pending permission request: allow once, allow for the rest of the task, or deny. */
-export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | 'task' | 'deny') {
+/** Answers a pending permission request: allow once, allow for the rest of the task, or deny. For an agent's question, `{ answers }` carries the user's choices. */
+export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }) {
   if (item.state !== 'pending') return
+  const answers = typeof mode === 'object' ? mode.answers : undefined
   item.state = mode === 'deny' ? 'denied' : 'allowed'
+  if (answers) item.answers = answers
   if (mode === 'task') {
     item.remembered = true
     task.allowedActions = [...new Set([...(task.allowedActions ?? []), item.key])]
@@ -464,7 +466,7 @@ export function respondApproval(task: Task, item: ApprovalItem, mode: 'once' | '
   // The agent carries on once every outstanding question is answered.
   if (!task.messages.some((m) => m.kind === 'approval' && m.state === 'pending')) task.status = 'running'
   platform
-    .respondApproval(item.id, mode === 'deny' ? { allow: false, message: 'The user declined this action.' } : { allow: true, remember: mode === 'task' })
+    .respondApproval(item.id, mode === 'deny' ? { allow: false, message: 'The user declined this action.' } : { allow: true, remember: mode === 'task', answers })
     .catch(() => { item.state = 'cancelled' }) // the run had already ended
 }
 

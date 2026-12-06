@@ -9,6 +9,7 @@ export function installTooltips(): void {
   const bubble = document.createElement('div')
   bubble.className = 'tooltip'
   bubble.setAttribute('role', 'tooltip')
+  bubble.setAttribute('aria-hidden', 'true') // an empty tooltip has no name; it is only exposed while it shows text
   document.body.appendChild(bubble)
 
   let current: HTMLElement | null = null
@@ -17,6 +18,7 @@ export function installTooltips(): void {
   const hide = () => {
     window.clearTimeout(timer)
     bubble.classList.remove('visible')
+    bubble.setAttribute('aria-hidden', 'true')
     if (current) {
       const tip = current.getAttribute('data-tip')
       if (tip !== null && !current.hasAttribute('title')) current.setAttribute('title', tip)
@@ -36,8 +38,7 @@ export function installTooltips(): void {
     bubble.style.top = `${top}px`
   }
 
-  document.addEventListener('mouseover', (e) => {
-    const el = (e.target as Element | null)?.closest?.('[title], [data-tip]') as HTMLElement | null
+  const show = (el: HTMLElement | null, delay: number) => {
     if (el === current) return
     hide()
     if (!el) return
@@ -50,8 +51,17 @@ export function installTooltips(): void {
       bubble.textContent = tip
       place(el)
       bubble.classList.add('visible')
-    }, SHOW_DELAY_MS)
+      bubble.removeAttribute('aria-hidden')
+    }, delay)
+  }
+  document.addEventListener('mouseover', (e) => show((e.target as Element | null)?.closest?.('[title], [data-tip]') as HTMLElement | null, SHOW_DELAY_MS))
+  // Keyboard focus shows the tip too (only when the browser would draw a focus ring, so clicks don't pop one up).
+  document.addEventListener('focusin', (e) => {
+    const el = e.target as HTMLElement | null
+    if (el?.matches?.(':focus-visible') && el.hasAttribute('title')) show(el, SHOW_DELAY_MS)
   })
-  for (const ev of ['mousedown', 'keydown', 'scroll', 'blur']) window.addEventListener(ev, hide, true)
+  for (const ev of ['mousedown', 'scroll', 'blur']) window.addEventListener(ev, hide, true)
   document.addEventListener('mouseleave', hide)
+  // Escape dismisses a tip (WCAG 1.4.13); other keys leave it, so it stays while you read it.
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() }, true)
 }

@@ -1,24 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ProjectStats } from '../model/store'
+import { t } from '../i18n'
 
 const props = defineProps<{ stats?: ProjectStats; supported: boolean }>()
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-
-const issues = computed(() => (props.stats?.issues === undefined ? undefined : `${plural(props.stats.issues, 'open issue')}`))
+const issues = computed(() => (props.stats?.issues === undefined ? undefined : t(props.stats.issues === 1 ? 'status.issues.one' : 'status.issues.many', { n: props.stats.issues })))
 const ci = computed(() => {
   const s = props.stats
   if (!s || s.ciQueued === undefined || s.ciRunning === undefined) return undefined
-  if (!s.ciQueued && !s.ciRunning) return 'CI idle'
-  return `CI: ${s.ciQueued ? `${s.ciRunning}+${s.ciQueued}` : s.ciRunning} running`
+  if (!s.ciQueued && !s.ciRunning) return t('status.ci.idle')
+  return t('status.ci.running', { n: s.ciQueued ? `${s.ciRunning}+${s.ciQueued}` : s.ciRunning })
 })
 /** Whether CI passed on the latest commit: a tick or a cross, or nothing while any CI is running or queued, or the verdict is unknown. */
 const verdict = computed(() => {
   if (props.stats?.ciRunning || props.stats?.ciQueued) return undefined
   const st = props.stats?.ciLatest?.state
-  if (st === 'passed') return { mark: '✓', cls: 'pass', text: 'CI passed on the latest commit' }
-  if (st === 'failed') return { mark: '✗', cls: 'fail', text: `CI failed on the latest commit${props.stats?.ciLatest?.failedName ? `: ${props.stats.ciLatest.failedName}` : ''}` }
+  if (st === 'passed') return { mark: '✓', cls: 'pass', text: t('status.ci.passed') }
+  if (st === 'failed') return { mark: '✗', cls: 'fail', text: props.stats?.ciLatest?.failedName ? t('status.ci.failedName', { name: props.stats.ciLatest.failedName }) : t('status.ci.failed') }
   return undefined
 })
 /** The host gave a link we can open only if it is a plain web address. */
@@ -37,13 +36,13 @@ const title = computed(() => {
 
 <template>
   <div v-if="supported && !stats?.unsupported" class="status" :class="{ stale: stats?.loading }" :title="title">
-    <template v-if="!stats || (stats.loading && issues === undefined && ci === undefined)">Loading…</template>
+    <template v-if="!stats || (stats.loading && issues === undefined && ci === undefined)">{{ t('common.loading') }}</template>
     <template v-else>
       <span v-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
       <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
       <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>
-      <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? ' (some figures unavailable)' : 'status unavailable' }}</span>
+      <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? t('status.partial') : t('status.unavailable') }}</span>
     </template>
   </div>
 </template>
@@ -55,7 +54,7 @@ const title = computed(() => {
 .ci-link:hover { text-decoration: underline; }
 .busy { color: var(--c-running); }
 .verdict { margin-right: 4px; font-weight: 700; }
-.pass { color: #2da44e; }
-.fail { color: #cf222e; }
+.pass { color: var(--c-done); }
+.fail { color: var(--c-error); }
 .warn { color: var(--c-await); }
 </style>

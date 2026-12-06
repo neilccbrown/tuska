@@ -126,7 +126,7 @@ h2 { margin: 0; font-size: 1.077rem; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 .actions { display: flex; flex-direction: column; gap: 6px; }
-button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: #fff; cursor: pointer; }
+button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: var(--on-accent); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 button.danger { background: var(--c-error); }
 button.starter { color: var(--fg); background: var(--bg-hover); padding: 8px 12px; border: 1px solid var(--border); }

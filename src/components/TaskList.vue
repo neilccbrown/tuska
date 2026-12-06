@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import { t } from '../i18n'
+const tr = t // the task list's `v-for="t in …"` shadows `t` in the template
 import { isBusy } from '../model/taskState'
 import { hasStatus, projectStats } from '../model/store'
 import { renameTask, taskLabel } from '../model/taskLabel'
@@ -82,28 +83,36 @@ function endDrag() {
   dropAt.value = undefined
 }
 
-// Right-click menu
+// Right-click menu, which the keyboard opens with Shift+F10 or the Menu key, at the focused row.
+function keyMenu(e: KeyboardEvent, open: (at: { clientX: number; clientY: number }) => void) {
+  const arrow = e.key === 'ArrowRight' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target as HTMLElement).tagName === 'BUTTON' && !(e.target as HTMLElement).classList.contains('new-task')
+  if (!(arrow || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return
+  if ((e.target as HTMLElement).tagName === 'INPUT') return
+  e.preventDefault()
+  const r = (e.target as HTMLElement).getBoundingClientRect()
+  open({ clientX: r.left + 16, clientY: r.bottom })
+}
 const menu = ref<{ x: number; y: number; items: MenuItem[] }>()
-function openMenu(e: MouseEvent, task: Task) {
+function openMenu(e: { clientX: number; clientY: number }, task: Task) {
   const items: MenuItem[] = task.archived
-    ? [{ label: 'Rename', onSelect: () => startRename(task) }, { label: 'Unarchive', onSelect: () => emit('unarchive', task) }]
-    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, { label: 'Rename', onSelect: () => startRename(task) }, {
-        label: 'Archive',
+    ? [{ label: t('menu.rename'), onSelect: () => startRename(task) }, { label: t('menu.unarchive'), onSelect: () => emit('unarchive', task) }]
+    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, { label: t('menu.rename'), onSelect: () => startRename(task) }, {
+        label: t('menu.archive'),
         disabled: isBusy(task) && task.checkout?.state !== 'cloning',
-        title: isBusy(task) && task.checkout?.state !== 'cloning' ? 'Wait for the task to finish first' : undefined,
+        title: isBusy(task) && task.checkout?.state !== 'cloning' ? t('menu.archive.wait') : undefined,
         onSelect: () => emit('archive', task),
       }]
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
-function openProjectMenu(e: MouseEvent, p: Project) {
-  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: 'New task', onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: 'Edit project…', onSelect: () => emit('edit-project', p.id) }] }
+function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.editProject'), onSelect: () => emit('edit-project', p.id) }] }
 }
 </script>
 
 <template>
-  <nav class="task-list">
+  <nav class="task-list" :aria-label="t('nav.tasks')">
     <section v-for="p in projects" :key="p.id">
-      <div class="project-row" @contextmenu.prevent="openProjectMenu($event, p)">
+      <div class="project-row" @contextmenu.prevent="openProjectMenu($event, p)" @keydown="keyMenu($event, (at) => openProjectMenu(at, p))">
         <button class="project" :title="p.gitUrl" @click="toggleProject(p.id)" :aria-expanded="!collapsed.has(p.id)">
           <span class="chevron" :class="{ closed: collapsed.has(p.id) }">▾</span>
           {{ p.name }}
@@ -122,6 +131,7 @@ function openProjectMenu(e: MouseEvent, p: Project) {
             'drop-after': dropAt?.taskId === t.id && dropAt.after && drag?.taskId !== t.id,
           }"
           @contextmenu.prevent="openMenu($event, t)"
+          @keydown="keyMenu($event, (at) => openMenu(at, t))"
           @dragstart="onDragStart($event, p, t)"
           @dragover="onDragOver($event, p, t)"
           @drop="onDrop($event, p)"
@@ -132,8 +142,8 @@ function openProjectMenu(e: MouseEvent, p: Project) {
             ref="renameInput"
             v-model="renaming.value"
             class="rename"
-            aria-label="Task name"
-            placeholder="Blank to use the automatic name"
+            :aria-label="tr('task.name')"
+            :placeholder="tr('task.name.placeholder')"
             @keydown.enter.prevent="commitRename(t)"
             @keydown.esc.prevent="renaming = undefined"
             @blur="commitRename(t)"
@@ -141,22 +151,22 @@ function openProjectMenu(e: MouseEvent, p: Project) {
           <TaskRow v-else :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
         </li>
         <li class="new-task-item">
-          <button class="new-task" @click="emit('add-task', p.id)">+ New {{ p.name }} task</button>
+          <button class="new-task" @click="emit('add-task', p.id)">{{ tr('task.new', { project: p.name }) }}</button>
         </li>
         <li v-if="archived(p).length" class="archived-section">
           <button class="archived-head" :aria-expanded="archivedOpen.has(p.id)" @click="toggleArchived(p.id)">
             <span class="chevron" :class="{ closed: !archivedOpen.has(p.id) }">▾</span>
-            Archived ({{ archived(p).length }})
+            {{ tr('task.archived', { n: archived(p).length }) }}
           </button>
           <ul v-show="archivedOpen.has(p.id)">
-            <li v-for="t in archived(p)" :key="t.id" @contextmenu.prevent="openMenu($event, t)">
+            <li v-for="t in archived(p)" :key="t.id" @contextmenu.prevent="openMenu($event, t)" @keydown="keyMenu($event, (at) => openMenu(at, t))">
               <input
             v-if="renaming?.id === t.id"
             ref="renameInput"
             v-model="renaming.value"
             class="rename"
-            aria-label="Task name"
-            placeholder="Blank to use the automatic name"
+            :aria-label="tr('task.name')"
+            :placeholder="tr('task.name.placeholder')"
             @keydown.enter.prevent="commitRename(t)"
             @keydown.esc.prevent="renaming = undefined"
             @blur="commitRename(t)"
@@ -178,7 +188,7 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .project-row { display: flex; align-items: center; }
 .project-row:hover { background: var(--bg-hover); }
 .project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
-.add-task { width: 22px; height: 22px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: var(--fg-dim); }
+.add-task { width: 24px; height: 24px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: var(--fg-dim); }
 .project-row:hover .add-task, .add-task:focus-visible { color: var(--fg); }
 .add-task:hover { background: var(--border); color: var(--fg); }
 .new-task-item { padding: 4px 10px 4px 30px; }

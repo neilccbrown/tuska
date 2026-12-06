@@ -295,7 +295,7 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
         </template>
       </div>
 
-      <div v-if="searching || openPath" class="splitter" role="separator" aria-orientation="vertical" tabindex="0"
+      <div v-if="searching || openPath" class="splitter" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('a11y.resize')"
            data-testid="splitter" @pointerdown="onSplitDown" @pointermove="onSplitMove" @pointerup="onSplitUp" @keydown="onSplitKey" />
       <div v-if="openPath" class="viewer" data-testid="viewer">
         <div class="vbar">
