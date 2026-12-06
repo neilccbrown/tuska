@@ -56,6 +56,31 @@ export interface ToolEndEvent {
 export interface QuotaWindow { utilization: number; resetsAt: number }
 export interface QuotaEvent { type: 'quota'; fiveHour?: QuotaWindow; sevenDay?: QuotaWindow }
 
+/**
+ * What a non-Claude harness (or a Claude credit plan) reports about the account's allowance: any number of windows
+ * (monthly, weekly...), and credits. Account-wide, like `quota`.
+ */
+export interface AllowanceWindow {
+  /** How long the window lasts, when known. */
+  minutes?: number
+  /** Used share, 0..1. */
+  utilization: number
+  /** Epoch seconds, when known. */
+  resetsAt?: number
+  /** Shown instead of a duration when the window has no fixed length (e.g. "Premium requests"). */
+  label?: string
+}
+export interface AllowanceEvent {
+  type: 'allowance'
+  harness: 'claude' | 'codex' | 'copilot'
+  windows: AllowanceWindow[]
+  /** Prepaid credits. `balance` is in the account's currency, when reported. */
+  credits?: { balance?: number; unlimited?: boolean }
+  /** Usage has gone past the plan's allowance and is being billed as extra. */
+  overage?: boolean
+  plan?: string
+}
+
 /** A prompt's run is over. */
 export interface ResultEvent {
   type: 'result'
@@ -94,7 +119,7 @@ export interface RunCommandEvent { type: 'run_command'; status: 'running' | 'sto
 export interface RemoteUpdatedEvent { type: 'remote_updated'; superseded?: boolean }
 
 export type AgentEvent =
-  | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | ResultEvent
+  | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | AllowanceEvent | ResultEvent
   | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
 
 /** What a backend can do, so the interface can hide what a harness lacks instead of assuming Claude. */
@@ -116,8 +141,8 @@ export type HarnessId = 'claude' | 'copilot' | 'codex'
 /** The coding harnesses the app can drive, with what each can do, where to install its command-line program, and the environment variable that points at it. The backends and the interface both read this. */
 export const HARNESSES: Record<HarnessId, { label: string; capabilities: BackendCapabilities; installUrl: string; binEnv: string }> = {
   claude: { label: 'Claude Code', installUrl: 'https://code.claude.com/docs/en/overview', binEnv: 'CLAUDE_BIN', capabilities: { quota: true, cost: true, effort: true, slashCommands: true, approvals: true } },
-  codex: { label: 'OpenAI Codex', installUrl: 'https://developers.openai.com/codex/cli', binEnv: 'CODEX_BIN', capabilities: { quota: false, cost: false, effort: false, slashCommands: false, approvals: false } },
-  copilot: { label: 'GitHub Copilot', installUrl: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli', binEnv: 'COPILOT_CLI_PATH', capabilities: { quota: false, cost: false, effort: false, slashCommands: false, approvals: true } },
+  codex: { label: 'OpenAI Codex', installUrl: 'https://developers.openai.com/codex/cli', binEnv: 'CODEX_BIN', capabilities: { quota: true, cost: false, effort: false, slashCommands: false, approvals: false } },
+  copilot: { label: 'GitHub Copilot', installUrl: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli', binEnv: 'COPILOT_CLI_PATH', capabilities: { quota: true, cost: false, effort: false, slashCommands: false, approvals: true } },
 }
 
 export const isHarnessId = (v: unknown): v is HarnessId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(HARNESSES, v)

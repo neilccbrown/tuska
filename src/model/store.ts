@@ -12,7 +12,7 @@ import { ENGAGE_STARTERS } from './engage'
 import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
-import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
+import { emptyUsage, finishRun, readingFromEvent, recordAllowance, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import { noteArchived, noteContribute, noteEngage, noteFeature, noteRun, noteTaskCreated, noteWebApp, startTelemetry } from './telemetry'
 import type { DoneWhen, Project, Task } from './types'
@@ -936,6 +936,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     }
     return
   }
+  if (ev?.type === 'allowance') { recordAllowance(usage.value, ev, Date.now()); return }
   const task = findTask(taskId)
   if (!task) return
   if (ev.type === 'dev_server') {
@@ -954,6 +955,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
   if (type === 'result') {
     const last = task.messages[task.messages.length - 1]
     const run = activeRuns.get(taskId)
+    if (last?.kind === 'summary' && (task.harness ?? 'claude') === 'claude' && last.costUsd > 0) usage.value.spendUsd = (usage.value.spendUsd ?? 0) + last.costUsd
     if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
   }
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)

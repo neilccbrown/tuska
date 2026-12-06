@@ -10,6 +10,8 @@ import { makeRepo, tmpDir } from './helpers'
 
 const FAKE_CODEX = path.resolve('tests/fixtures/fake-codex.mjs')
 const THREAD = '01a24533-14a7-78a3-8c62-66b5ffd465b1'
+// The backend reads the account's limits from Codex's session files: keep it away from the real ones.
+process.env.CODEX_HOME = tmpDir('tuska-codex-home-')
 
 describe('unwrapShell', () => {
   it.each([

@@ -190,7 +190,12 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
       const w = ev.rate_limit_info?.unifiedWindows
       const fiveHour = quotaWindow(w?.five_hour)
       const sevenDay = quotaWindow(w?.seven_day)
-      return fiveHour || sevenDay ? [{ type: 'quota', fiveHour, sevenDay }] : []
+      const out: AgentEvent[] = fiveHour || sevenDay ? [{ type: 'quota', fiveHour, sevenDay }] : []
+      // Usage past the plan's allowance is billed as extra (credits); the CLI says so on the same event.
+      const info = ev.rate_limit_info
+      if (info?.isUsingOverage === true || info?.overageStatus === 'allowed' && info?.status === 'rejected') out.push({ type: 'allowance', harness: 'claude', windows: [], overage: true })
+      else if (info?.isUsingOverage === false) out.push({ type: 'allowance', harness: 'claude', windows: [], overage: false })
+      return out
     }
     case 'assistant': {
       const out: AgentEvent[] = []

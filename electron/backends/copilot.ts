@@ -114,12 +114,29 @@ export function translateCopilotEvent(ev: { type: string; data?: any }, state: C
       state.tokens.output += num(d.outputTokens)
       state.tokens.cacheRead += num(d.cacheReadTokens)
       state.tokens.cacheWrite += num(d.cacheWriteTokens)
-      return []
+      return allowanceFromQuota(d.quotaSnapshots)
     case 'session.error':
       state.error = String(d.message ?? 'Copilot reported an error')
       return []
   }
   return []
+}
+
+/** A friendlier name for Copilot's quota kinds ("premium_interactions" -> "Premium requests"). */
+const QUOTA_LABELS: Record<string, string> = { premium_interactions: 'Premium requests', chat: 'Chat', completions: 'Completions' }
+
+/**
+ * The per-quota snapshots that come with a usage event (`remainingPercentage`, `resetDate`, whether the quota is
+ * unlimited) as an allowance event. Unlimited quotas are left out: there is nothing to meter. Pure.
+ */
+export function allowanceFromQuota(snapshots: unknown): AgentEvent[] {
+  if (!snapshots || typeof snapshots !== 'object') return []
+  const windows = Object.entries(snapshots as Record<string, any>).flatMap(([key, q]) => {
+    if (!q || q.isUnlimitedEntitlement === true || !Number.isFinite(q.remainingPercentage)) return []
+    const reset = Date.parse(String(q.resetDate ?? ''))
+    return [{ label: QUOTA_LABELS[key] ?? key.replace(/_/g, ' '), utilization: Math.min(1, Math.max(0, 1 - q.remainingPercentage / 100)), resetsAt: Number.isFinite(reset) ? Math.floor(reset / 1000) : undefined }]
+  })
+  return windows.length ? [{ type: 'allowance', harness: 'copilot', windows }] : []
 }
 
 export function resultEvent(state: CopilotRunState, now = Date.now()): AgentEvent {

@@ -31,7 +31,48 @@ export interface UsageState {
   weekHistory?: UsageWindow[]
   /** Totals behind the dollars-to-points conversion. */
   calibration: { costUsd: number; points: number }
+  /** Dollars spent by Claude runs started here: the only figure there is on a credit plan, which has no windows. */
+  spendUsd?: number
+  /** What the other harnesses (and Claude's credits) last reported. */
+  allowances?: Partial<Record<HarnessKey, Allowance>>
 }
+
+export type HarnessKey = 'claude' | 'codex' | 'copilot'
+
+/** One reading of a harness's allowance windows and credits, and when it was read. */
+export interface Allowance {
+  at: number
+  windows: { minutes?: number; utilization: number; resetsAt?: number; label?: string }[]
+  credits?: { balance?: number; unlimited?: boolean }
+  overage?: boolean
+  plan?: string
+}
+
+/** Records an `allowance` event. A reading with no windows (Claude's overage flag) updates only what it carries. */
+export function recordAllowance(
+  state: UsageState,
+  ev: { harness: HarnessKey; windows?: Allowance['windows']; credits?: Allowance['credits']; overage?: boolean; plan?: string },
+  now: number,
+) {
+  const all = (state.allowances ??= {})
+  const a = (all[ev.harness] ??= { at: now, windows: [] })
+  a.at = now
+  const windows = (ev.windows ?? []).filter((w) => num(w?.utilization) && (w.resetsAt === undefined || num(w.resetsAt)))
+  if (windows.length) a.windows = windows.map((w) => ({ minutes: num(w.minutes) ? w.minutes : undefined, utilization: w.utilization, resetsAt: w.resetsAt, label: w.label }))
+  if (ev.credits) a.credits = ev.credits
+  if (ev.overage !== undefined) a.overage = ev.overage
+  if (ev.plan) a.plan = ev.plan
+}
+
+/** "5h", "7d", "30d", "90m". */
+export function windowLabel(minutes: number): string {
+  if (minutes >= 1440 && minutes % 1440 === 0) return `${minutes / 1440}d`
+  if (minutes >= 60 && minutes % 60 === 0) return `${minutes / 60}h`
+  return `${Math.round(minutes)}m`
+}
+
+/** "$12.40", "$0.07", "$130". */
+export const formatUsd = (usd: number) => `$${usd < 100 ? usd.toFixed(2) : Math.round(usd)}`
 
 export const emptyUsage = (): UsageState => ({ calibration: { costUsd: 0, points: 0 } })
 

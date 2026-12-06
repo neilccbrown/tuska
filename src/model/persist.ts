@@ -97,5 +97,10 @@ function repairUsage(u: UsageState | undefined): UsageState {
   if (Array.isArray(u.weekHistory)) { const h = u.weekHistory.filter(ok); if (h.length) out.weekHistory = h }
   const c = u.calibration
   if (c && Number.isFinite(c.costUsd) && Number.isFinite(c.points) && c.costUsd >= 0 && c.points >= 0) out.calibration = { costUsd: c.costUsd, points: c.points }
+  if (Number.isFinite(u.spendUsd) && (u.spendUsd as number) >= 0) out.spendUsd = u.spendUsd
+  for (const k of ['claude', 'codex', 'copilot'] as const) {
+    const a = u.allowances?.[k]
+    if (a && Number.isFinite(a.at) && Array.isArray(a.windows)) (out.allowances ??= {})[k] = { ...a, windows: a.windows.filter((w) => w && Number.isFinite(w.utilization)) }
+  }
   return out
 }

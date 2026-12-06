@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
 import { usage } from '../model/store'
-import { burnRate, dayRate, formatDuration, paceLevel, SEVEN_DAYS_S, windowExpired, windowProgress, type UsageWindow } from '../model/usage'
+import { burnRate, dayRate, formatDuration, formatUsd, paceLevel, SEVEN_DAYS_S, windowExpired, windowLabel, windowProgress, type Allowance, type HarnessKey, type UsageWindow } from '../model/usage'
 
 // A clock that ticks, so the countdown stays current without any new readings.
 const now = ref(Date.now())
@@ -58,6 +58,49 @@ const weekTitle = computed(() => {
   return usedTitle(pct(seven.value.utilization), weekElapsed.value, weeklyReset.value ? t('usage.resetsAt', { when: weeklyReset.value }) : undefined)
 })
 
+// ---- Credits (Claude), and the other harnesses' allowances ----
+
+/** A credit plan has no 5-hour or 7-day windows: all there is to show is what was spent, and whether extra usage is billing. */
+const claudeAllowance = computed(() => usage.value.allowances?.claude)
+const spend = computed(() => usage.value.spendUsd)
+const showCredits = computed(() => !five.value && !seven.value && (!!spend.value || !!claudeAllowance.value?.overage))
+const overage = computed(() => !!claudeAllowance.value?.overage)
+const creditsTitle = computed(() =>
+  t('usage.creditsTitle') + (overage.value ? `\n${t('usage.overage')}` : ''))
+
+interface Row { key: string; label: string; pct: number; elapsed?: number; level: string; title: string; reset?: string }
+interface Block { id: HarnessKey; name: string; rows: Row[]; credits?: string; plan?: string }
+
+function rowsFor(a: Allowance, id: string): Row[] {
+  return a.windows.map((w, i) => {
+    const expired = w.resetsAt !== undefined && now.value / 1000 >= w.resetsAt
+    const used = expired ? 0 : Math.round(w.utilization * 100)
+    const el = w.minutes && w.resetsAt !== undefined && !expired ? Math.round(windowProgress({ utilization: 0, resetsAt: w.resetsAt, at: 0 }, now.value, w.minutes * 60) * 100) : undefined
+    const diff = el === undefined ? (used >= 90 ? 4 : 0) : used - el
+    const reset = w.resetsAt !== undefined && !expired ? t('usage.resetsIn', { time: formatDuration(w.resetsAt * 1000 - now.value) }) : undefined
+    const label = w.label ?? (w.minutes ? windowLabel(w.minutes) : '')
+    return {
+      key: `${id}${i}`, label, pct: used, elapsed: el, level: diff > 3 ? 'high' : diff >= -3 && used > 0 ? 'mid' : 'ok',
+      title: expired ? t('usage.windowReset') : `${t('usage.used', { used })}${el === undefined ? '' : ' ' + t('usage.elapsed', { elapsed: el })}` + (reset ? `\n${reset}` : ''),
+      reset,
+    }
+  })
+}
+const NAMES: Record<HarnessKey, string> = { claude: 'Claude', codex: 'CODEX', copilot: 'COPILOT' }
+const blocks = computed<Block[]>(() => {
+  const out: Block[] = []
+  for (const id of ['codex', 'copilot'] as const) {
+    const a = usage.value.allowances?.[id]
+    if (!a || (!a.windows.length && !a.credits)) continue
+    const c = a.credits
+    out.push({
+      id, name: NAMES[id], rows: rowsFor(a, id), plan: a.plan,
+      credits: c ? (c.unlimited ? t('usage.creditsUnlimited') : c.balance !== undefined ? t('usage.creditsBalance', { amount: formatUsd(c.balance) }) : undefined) : undefined,
+    })
+  }
+  return out
+})
+
 /** Pace tooltip: the current rate against an even one, and whether the window would run out before it resets. */
 function paceTitle(w: UsageWindow | undefined, r: number | undefined, unit: 'hour' | 'day', evenPace: number, unitMs: number, lookback: string): string | undefined {
   if (!w || r === undefined) return undefined
@@ -86,6 +129,7 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
         <span v-if="rate !== undefined" class="rate" :title="fivePaceTitle" :class="{ fast, 'very-fast': veryFast }">· {{ Math.round(rate) }}%/h</span>
       </template>
       <span v-else-if="five" class="dim" :title="fiveTitle">{{ t('usage.windowReset') }}</span>
+      <span v-else-if="showCredits" class="credits" :title="creditsTitle">{{ t('usage.credits') }} · {{ formatUsd(spend ?? 0) }} {{ t('usage.spent') }}<template v-if="overage"> · {{ t('usage.extra') }}</template></span>
       <span v-else class="dim">{{ t('usage.noReading') }}</span>
     </div>
     <div v-if="seven" class="line week">
@@ -100,6 +144,20 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
       </template>
       <span v-else class="dim" :title="weekTitle">{{ t('usage.weekWindowReset') }}</span>
     </div>
+    </div>
+  </div>
+  <div v-for="b in blocks" :key="b.id" class="usage" :data-harness="b.id">
+    <span class="brand" aria-hidden="true">{{ b.name }}</span>
+    <div class="body">
+      <div v-for="r in b.rows" :key="r.key" class="line">
+        <span class="label" :class="{ wide: r.label.length > 3 }" :title="r.title">{{ r.label }}</span>
+        <span class="bars" :class="r.level" :title="r.title" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="r.pct" :aria-label="r.label">
+          <span class="track use"><span class="fill" :style="{ width: r.pct + '%' }" /></span>
+          <span v-if="r.elapsed !== undefined" class="track time"><span class="fill" :style="{ width: r.elapsed + '%' }" /></span>
+        </span>
+        <span class="pct" :title="r.title">{{ r.pct }}{{ r.elapsed !== undefined ? '/' + r.elapsed : '' }}%</span>
+      </div>
+      <div v-if="b.credits" class="line"><span class="credits">{{ b.credits }}</span></div>
     </div>
   </div>
 </template>
@@ -120,6 +178,8 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
 .time .fill { background: var(--fg-dim); opacity: .6; }
 .pct { font-variant-numeric: tabular-nums; font-weight: 600; }
 .dim { color: var(--fg-dim); }
+.credits { font-variant-numeric: tabular-nums; font-weight: 600; }
+.label.wide { width: auto; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 .rate.fast { color: var(--c-await); }
 .rate.very-fast { color: var(--c-error); }
 </style>

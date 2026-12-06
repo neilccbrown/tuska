@@ -1,4 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
 import { resolveBinary } from '../bin'
@@ -82,6 +84,8 @@ export interface CodexRunState {
   tokens?: AgentTokens
   turns: number
   resultSent: boolean
+  /** The conversation's id, which names its session file (where Codex records the account's limits). */
+  threadId?: string
   /** The last error Codex reported, which says why a run that ended badly did. */
   lastError?: string
 }
@@ -118,6 +122,7 @@ function toolFor(item: any): { name: string; input: Record<string, unknown>; ok:
 export function translateCodexEvent(ev: any, state: CodexRunState, cwd = ''): AgentEvent[] {
   switch (ev?.type) {
     case 'thread.started':
+      state.threadId = text(ev.thread_id) || undefined
       return [{ type: 'session', model: '', cwd, toolCount: 0, sessionId: text(ev.thread_id) || undefined }]
     case 'item.started':
     case 'item.updated':
@@ -153,6 +158,62 @@ export function translateCodexEvent(ev: any, state: CodexRunState, cwd = ''): Ag
       return []
   }
   return []
+}
+
+// ---- The account's limits ----
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/**
+ * Turns the `rate_limits` Codex records in its session file (after each turn) into an allowance event: the `primary`
+ * and `secondary` windows (percent used, length in minutes, reset time) and the credit balance. Pure.
+ */
+export function allowanceFromRateLimits(r: any): AgentEvent | undefined {
+  if (!r || typeof r !== 'object') return undefined
+  const windows = [r.primary, r.secondary].flatMap((w) =>
+    num(w?.used_percent) ? [{ utilization: Math.min(1, Math.max(0, w.used_percent / 100)), minutes: num(w.window_minutes) ? w.window_minutes : undefined, resetsAt: num(w.resets_at) ? w.resets_at : undefined }] : [])
+  const c = r.credits
+  const credits = c && (c.has_credits === true || c.unlimited === true) ? { balance: Number.isFinite(Number(c.balance)) && c.balance !== null ? Number(c.balance) : undefined, unlimited: c.unlimited === true } : undefined
+  if (!windows.length && !credits) return undefined
+  return { type: 'allowance', harness: 'codex', windows, credits, plan: typeof r.plan_type === 'string' ? r.plan_type : undefined }
+}
+
+/** The newest `rate_limits` in a session file's text, if any. */
+export function lastRateLimits(text: string): unknown {
+  const at = text.lastIndexOf('"rate_limits"')
+  if (at < 0) return undefined
+  const start = text.lastIndexOf('\n', at) + 1
+  const end = text.indexOf('\n', at)
+  try { return JSON.parse(text.slice(start, end < 0 ? undefined : end))?.payload?.rate_limits } catch { return undefined }
+}
+
+/** Finds a conversation's session file (`sessions/YYYY/MM/DD/rollout-…-<id>.jsonl`), newest days first. */
+function findSessionFile(threadId: string, home: string): string | undefined {
+  const sub = (dir: string) => { try { return fs.readdirSync(dir).sort().reverse() } catch { return [] } }
+  const root = path.join(home, 'sessions')
+  for (const y of sub(root)) for (const m of sub(path.join(root, y))) for (const d of sub(path.join(root, y, m))) {
+    const dir = path.join(root, y, m, d)
+    const hit = sub(dir).find((f) => f.endsWith(`${threadId}.jsonl`))
+    if (hit) return path.join(dir, hit)
+  }
+  return undefined
+}
+
+/** Reads the account's limits as Codex last recorded them for this conversation. Never throws. */
+export function readCodexAllowance(threadId: string | undefined, env: NodeJS.ProcessEnv = process.env): AgentEvent | undefined {
+  if (!threadId || !/^[\w-]+$/.test(threadId)) return undefined
+  try {
+    const file = findSessionFile(threadId, env.CODEX_HOME || path.join(os.homedir(), '.codex'))
+    if (!file) return undefined
+    const size = fs.statSync(file).size
+    const len = Math.min(size, 512 * 1024) // the newest reading is near the end
+    const fd = fs.openSync(file, 'r')
+    try {
+      const buf = Buffer.alloc(len)
+      fs.readSync(fd, buf, 0, len, size - len)
+      return allowanceFromRateLimits(lastRateLimits(buf.toString('utf8')))
+    } finally { fs.closeSync(fd) }
+  } catch { return undefined }
 }
 
 // ---- The backend ----
@@ -198,6 +259,8 @@ export class CodexBackend implements AgentBackend {
     child.stdin.on('error', () => { /* process exited early; reported via close/error */ })
     child.on('error', (e) => finish(-1, (e as NodeJS.ErrnoException).code === 'ENOENT' ? CODEX_MISSING : e.message))
     child.on('close', (code) => {
+      const allowance = readCodexAllowance(state.threadId ?? (req.resume ? req.sessionId : undefined))
+      if (allowance) ctx.emit(allowance)
       // A run that ended without a result says why with the last error Codex reported, else what it wrote to stderr.
       const why = !state.resultSent && code !== 0 ? state.lastError ?? stderr : stderr
       finish(code, !state.resultSent && code !== 0 && SIGNED_OUT.test(why) ? `${CODEX_SIGNED_OUT}\n\n${why}` : why)
