@@ -40,6 +40,7 @@
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
  *   POST /api/progress { context, elapsedSeconds } -> { answer } (a small tool-less Claude run describes what the agent is doing; only called when the user presses Progress?)
  *   POST /api/interrupt { taskId } -> { interrupted } (kills the task's running agent; the next prompt resumes its session)
+ *   POST /api/search { query, digest } -> { answer } (a small tool-less Claude run picks matching conversations; only called when the user chooses AI search)
  *   GET  /api/events  -> Server-Sent Events: `data: {"kind":"agent"|"progress", taskId, ...}`
  *
  * SECURITY: this can clone repos and run an agent, so it must not be reachable by other web pages.
@@ -58,6 +59,7 @@ import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutC
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
+import { askAiSearch, validateAiSearch } from '../electron/aiSearch'
 import { askProgress, validateProgress } from '../electron/progress'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
 import { isHarnessId } from '../electron/agentEvents'
@@ -299,6 +301,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/summarize') {
     return json(res, 200, { summary: await summarizeCommand(validateSummarize(JSON.parse(await readBody(req)))) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/search') {
+    return json(res, 200, { answer: await askAiSearch(validateAiSearch(JSON.parse(await readBody(req)))) })
   }
   if (req.method === 'POST' && url.pathname === '/api/progress') {
     return json(res, 200, { answer: await askProgress(validateProgress(JSON.parse(await readBody(req)))) })

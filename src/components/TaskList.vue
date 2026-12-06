@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import type { Project, Task } from '../model/types'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import { t } from '../i18n'
@@ -8,11 +8,12 @@ import { isBusy } from '../model/taskState'
 import { hasStatus, projectStats } from '../model/store'
 import { renameTask, taskLabel } from '../model/taskLabel'
 import CogIcon from './CogIcon.vue'
+import SearchIcon from './SearchIcon.vue'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
 import { moveTask } from '../model/taskOrder'
 
-defineProps<{ projects: Project[]; selectedId?: string }>()
+const props = defineProps<{ projects: Project[]; selectedId?: string }>()
 const emit = defineEmits<{
   select: [taskId: string]
   'add-task': [projectId: string]
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   'show-files': [projectId: string]
   'show-task-files': [taskId: string]
   'project-settings': [projectId: string]
+  'project-search': [projectId: string]
 }>()
 
 const collapsed = ref(new Set<string>())
@@ -33,6 +35,14 @@ const flip = (set: Set<string>, id: string) => {
 }
 const toggleProject = (id: string) => (collapsed.value = flip(collapsed.value, id))
 const toggleArchived = (id: string) => (archivedOpen.value = flip(archivedOpen.value, id))
+
+// Choosing a task from elsewhere (project search) must show it: open its project, and the archived section if needed.
+watch(() => props.selectedId, (id) => {
+  const p = props.projects.find((x) => x.tasks.some((tk) => tk.id === id))
+  if (!p) return
+  if (collapsed.value.has(p.id)) collapsed.value = flip(collapsed.value, p.id)
+  if (p.tasks.find((tk) => tk.id === id)?.archived && !archivedOpen.value.has(p.id)) archivedOpen.value = flip(archivedOpen.value, p.id)
+})
 
 const active = (p: Project) => p.tasks.filter((t) => !t.archived)
 const archived = (p: Project) => p.tasks.filter((t) => t.archived)
@@ -105,7 +115,7 @@ function openMenu(e: { clientX: number; clientY: number }, task: Task) {
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
 function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
-  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.removeProject'), onSelect: () => emit('remove-project', p.id) }] }
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.search'), onSelect: () => emit('project-search', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.removeProject'), onSelect: () => emit('remove-project', p.id) }] }
 }
 </script>
 
@@ -117,6 +127,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
           <span class="chevron" :class="{ closed: collapsed.has(p.id) }">▾</span>
           {{ p.name }}
         </button>
+        <button class="add-task search" data-testid="project-search-button" :title="t('project.search')" :aria-label="t('project.search.aria', { project: p.name })" @click="emit('project-search', p.id)"><SearchIcon /></button>
         <button class="add-task" :title="t('project.settings')" :aria-label="t('project.settings.aria', { project: p.name })" @click="emit('project-settings', p.id)"><CogIcon /></button>
       </div>
       <ProjectStatus :stats="projectStats[p.id]" :supported="hasStatus(p)" />
@@ -190,6 +201,7 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 .project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
 .add-task { width: 24px; height: 24px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: var(--fg-dim); }
 .project-row:hover .add-task, .add-task:focus-visible { color: var(--fg); }
+.add-task.search { margin-right: 2px; }
 .add-task:hover { background: var(--border); color: var(--fg); }
 .new-task-item { padding: 4px 10px 4px 30px; }
 .new-task { width: auto; padding: 3px 10px; font-size: 0.846rem; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 4px; }

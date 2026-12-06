@@ -1,4 +1,5 @@
-import { runClaudeText } from './summarize'
+import { isHarnessId, type HarnessId } from './agentEvents'
+import { runHarnessText } from './oneShot'
 
 /** Cheap and fast: a status update doesn't need a big model. Override with TUSKA_PROGRESS_MODEL. */
 const MODEL = () => process.env.TUSKA_PROGRESS_MODEL || 'haiku'
@@ -8,6 +9,8 @@ export interface ProgressRequest {
   /** A plain-text digest of the task's transcript so far, ending with what is running now (built by src/model/progress.ts). */
   context: string
   elapsedSeconds: number
+  /** The coding agent to ask: the task's project's own, so someone using Codex or Copilot needs no Claude. */
+  harness: HarnessId
 }
 
 /** Validates an untrusted request from the UI. */
@@ -15,7 +18,7 @@ export function validateProgress(req: unknown): ProgressRequest {
   const r = (req ?? {}) as Record<string, unknown>
   if (typeof r.context !== 'string' || !r.context.trim() || r.context.length > 200_000) throw new Error('Invalid progress request')
   const secs = Number(r.elapsedSeconds)
-  return { context: r.context.slice(-MAX_CONTEXT), elapsedSeconds: Number.isFinite(secs) && secs >= 0 ? Math.round(secs) : 0 }
+  return { context: r.context.slice(-MAX_CONTEXT), elapsedSeconds: Number.isFinite(secs) && secs >= 0 ? Math.round(secs) : 0, harness: isHarnessId(r.harness) ? r.harness : 'claude' }
 }
 
 export function progressPrompt(r: ProgressRequest): string {
@@ -31,7 +34,7 @@ export function progressPrompt(r: ProgressRequest): string {
   ].join('\n')
 }
 
-/** Asks a small, tool-less Claude run for a status update. Never touches the checkout or the task's session. */
+/** Asks a small, tool-less run of the project's coding agent for a status update. Never touches the checkout or the task's session. */
 export function askProgress(req: ProgressRequest, timeoutMs = 90_000): Promise<string> {
-  return runClaudeText(progressPrompt(req), MODEL(), 'checking progress', timeoutMs).then((t) => t.slice(0, 2000))
+  return runHarnessText(req.harness, progressPrompt(req), MODEL(), 'checking progress', timeoutMs).then((t) => t.slice(0, 2000))
 }

@@ -6,7 +6,7 @@ import type { DoneWhen } from '../model/types'
 import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy } from '../model/taskState'
-import { hasUnsavedWork, repoStates } from '../model/store'
+import { hasUnsavedWork, jumpTo, repoStates } from '../model/store'
 import { platform } from '../platform'
 import { terminalCommandFor } from '../model/settings'
 import { displayFor } from '../model/display'
@@ -169,6 +169,21 @@ watch(() => props.task.messages.length, async () => {
 // left at the bottom is not stored as a position: it goes back to the bottom, which by then may be further down.
 const savedScroll = new Map<string, number>()
 
+// Project search asks for a message to be shown. This waits until the task switch above has placed the transcript
+// (it scrolls after a tick), then centres the message and flashes it.
+watch([jumpTo, () => props.task.id], () => {
+  const j = jumpTo.value
+  if (!j || j.pane || j.taskId !== props.task.id) return
+  setTimeout(() => {
+    const el = transcript.value?.querySelector<HTMLElement>(`[data-msg-index="${j.index}"]`)
+    if (jumpTo.value === j) jumpTo.value = null
+    if (!el) return
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('found')
+    setTimeout(() => el.classList.remove('found'), 1600)
+  }, 0)
+}, { immediate: true })
+
 // Focus the prompt box (cursor after any prefilled text) when switching to this task.
 // This runs before the re-render (default 'pre' flush), so the transcript still shows the task being left.
 watch(() => props.task.id, async (id, previousId) => {
@@ -324,9 +339,9 @@ const diff = computed(() => {
       <p v-else-if="!task.messages.length" class="hint">{{ t('chat.hint.start') }}</p>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
-          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
+          <TranscriptItem v-for="e in g.entries" :key="e.index" :data-msg-index="e.index" :item="e.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
         </div>
-        <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
+        <TranscriptItem v-else :data-msg-index="g.entry.index" :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
       <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">{{ t('chat.working') }}<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else-if="task.status === 'background'">{{ t('chat.background') }}</template><template v-else>{{ t('chat.waiting') }}</template>
         <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
@@ -368,6 +383,8 @@ const diff = computed(() => {
 </template>
 
 <style scoped>
+.transcript :deep(.found) { animation: found-flash 1.6s ease-out; }
+@keyframes found-flash { from { background: var(--bg-selected); } to { background: transparent; } }
 .chat { display: flex; flex-direction: column; height: 100%; position: relative; }
 .finish-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bg, #000) 65%, transparent); backdrop-filter: blur(1px); }
 .finish-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px; padding: 24px 32px; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, #fff); box-shadow: 0 8px 32px rgba(0,0,0,.35); }

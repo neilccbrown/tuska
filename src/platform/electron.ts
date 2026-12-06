@@ -30,9 +30,10 @@ interface ElectronAPI {
   openFolder(cwd: string): Promise<void>
   openTerminal(cwd: string, command?: string): Promise<void>
   listIssues(req: IssueQuery): Promise<IssueList>
-  askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
+  askProgress(req: { context: string; elapsedSeconds: number; harness: string }): Promise<{ answer: string }>
+  askAiSearch(req: { query: string; digest: string; harness: string }): Promise<{ answer: string }>
   interruptAgent(taskId: string): Promise<boolean>
-  summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
+  summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean; harness: string }): Promise<{ summary: string }>
   listProjectFiles(gitUrl: string): Promise<string[]>
   searchProjectContent(req: ContentSearchRequest): Promise<ContentSearchResult>
   readProjectFile(req: { gitUrl: string; path: string }): Promise<FileRead>
@@ -88,6 +89,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     openTerminal: (cwd, command) => api.openTerminal(cwd, command),
     listIssues: (req) => api.listIssues(req),
     askProgress: (req) => api.askProgress(req),
+    askAiSearch: (req) => api.askAiSearch(req),
     interruptAgent: (taskId) => api.interruptAgent(taskId),
     summarizeCommand: (req) => api.summarizeCommand(req),
     listProjectFiles: (gitUrl) => api.listProjectFiles(gitUrl),

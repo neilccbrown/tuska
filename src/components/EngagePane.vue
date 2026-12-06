@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { jumpTo } from '../model/store'
 import { t } from '../i18n'
 import { ENGAGE_STARTERS } from '../model/engage'
 import { starterPrompt } from '../model/settings'
@@ -51,6 +52,19 @@ watch(() => messages.value.length, async () => {
   await nextTick()
   if (follow) transcript.value?.scrollTo({ top: transcript.value.scrollHeight })
 }, { flush: 'pre' })
+// Project search asks for a message of this conversation to be shown (the pane may have only just opened).
+watch([jumpTo, () => props.session?.messages.length], () => {
+  const j = jumpTo.value
+  if (!j || j.pane !== 'engage' || j.taskId !== props.task.id) return
+  setTimeout(() => {
+    const el = transcript.value?.querySelector<HTMLElement>(`[data-msg-index="${j.index}"]`)
+    if (jumpTo.value === j) jumpTo.value = null
+    if (!el) return
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('found')
+    setTimeout(() => el.classList.remove('found'), 1600)
+  }, 0)
+}, { immediate: true })
 // A different task has its own conversation, and its own unsent text.
 watch(() => props.task.id, () => { draft.value = '' })
 </script>
@@ -90,9 +104,9 @@ watch(() => props.task.id, () => { draft.value = '' })
       </template>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
-          <TranscriptItem v-for="e in g.entries" :key="e.index" :item="e.item" :root="root" />
+          <TranscriptItem v-for="e in g.entries" :key="e.index" :data-msg-index="e.index" :item="e.item" :root="root" />
         </div>
-        <TranscriptItem v-else :item="g.entry.item" :root="root" />
+        <TranscriptItem v-else :data-msg-index="g.entry.index" :item="g.entry.item" :root="root" />
       </template>
       <div v-if="busy && messages.length" class="hint working">{{ t('engage.thinking') }}</div>
     </div>
@@ -109,6 +123,8 @@ watch(() => props.task.id, () => { draft.value = '' })
 </template>
 
 <style scoped>
+.transcript :deep(.found) { animation: found-flash 1.6s ease-out; }
+@keyframes found-flash { from { background: var(--bg-selected); } to { background: transparent; } }
 .engage { display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--bg); }
 header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

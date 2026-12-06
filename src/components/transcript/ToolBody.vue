@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { platform } from '../../platform'
+import { harnessFor } from '../../model/settings'
+import { selected } from '../../model/store'
 import type { ChatMessage } from '../../model/types'
 import DiffView from './DiffView.vue'
 
@@ -28,7 +30,7 @@ async function summarize() {
   summarizing.value = true
   summaryFailed.value = false
   try {
-    t.summary = (await platform.summarizeCommand({ command, description: str('description') || undefined, output: t.output, failed: t.status === 'error' })).summary
+    t.summary = (await platform.summarizeCommand({ command, description: str('description') || undefined, output: t.output, failed: t.status === 'error', harness: harnessFor(selected.value?.project) })).summary
   } catch {
     summaryFailed.value = true
   } finally {

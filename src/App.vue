@@ -6,6 +6,8 @@ import ChatView from './components/ChatView.vue'
 import EngagePane from './components/EngagePane.vue'
 import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
+import ProjectSearch from './components/ProjectSearch.vue'
+import type { HitSource } from './model/search'
 import ProjectDialog from './components/ProjectDialog.vue'
 import RemoveProjectDialog from './components/RemoveProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
@@ -26,7 +28,7 @@ import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive,
+  projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -80,6 +82,22 @@ function closeFiles() {
   if (filesTarget.value?.taskId) taskFiles.delete(filesTarget.value.taskId)
   filesTarget.value = null
 }
+/** The project whose conversation search fills the right-hand pane, and what was typed there (kept per project). */
+const searchProjectId = ref<string | null>(null)
+const searchQueries = new Map<string, { query: string; regex: boolean }>()
+const searchProject = computed(() => projects.value.find((p) => p.id === searchProjectId.value))
+async function onProjectSearch(projectId: string) {
+  if (!await leaveFile()) return
+  filesTarget.value = null
+  searchProjectId.value = projectId
+}
+async function onSearchSelect(taskId: string, index?: number, source: HitSource = 'task') {
+  await onSelect(taskId)
+  if (selectedId.value !== taskId) return // refused to leave an unsaved file
+  // An Engage hit opens that pane; a finished Engage conversation is not shown, only listed there to resume.
+  if (source !== 'task') selected.value!.task.engageOpen = true
+  jumpTo.value = index === undefined || source === 'past' ? null : { taskId, index, ...(source === 'engage' && { pane: 'engage' as const }) }
+}
 const filesProject = computed(() => projects.value.find((p) => p.id === filesTarget.value?.projectId))
 const filesTask = computed(() => filesProject.value?.tasks.find((t) => t.id === filesTarget.value?.taskId))
 
@@ -88,6 +106,7 @@ async function onSelect(id: string) {
   selectedId.value = id
   const projectId = projects.value.find((p) => p.tasks.some((t) => t.id === id))?.id
   const remembered = taskFiles.get(id)
+  searchProjectId.value = null
   filesTarget.value = remembered && projectId ? { projectId, taskId: id, path: remembered.path } : null
 }
 async function onAddTask(projectId: string) {
@@ -97,7 +116,7 @@ async function onAddTask(projectId: string) {
   if (document.activeElement?.closest('.side-list')) (document.activeElement as HTMLElement).blur()
 }
 async function onShowFiles(projectId: string) {
-  if (await leaveFile()) filesTarget.value = { projectId }
+  if (await leaveFile()) { searchProjectId.value = null; filesTarget.value = { projectId } }
 }
 async function onShowTaskFiles(taskId: string) {
   const project = projects.value.find((p) => p.tasks.some((t) => t.id === taskId))
@@ -113,7 +132,7 @@ function onEditFile(path: string, line?: number) {
   if (selectedId.value) showTaskFiles(projectId, selectedId.value, path, line)
 }
 
-watch(selectedId, (id) => { if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
+watch(selectedId, (id) => { searchProjectId.value = null; if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
 
 // What is wrong with each coding agent in use (not installed, or not signed in), found before a prompt fails.
 const agentProblems = ref<Partial<Record<HarnessId, 'missing' | 'signed-out'>>>({})
@@ -252,7 +271,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <UsageMeter />
       <div class="side-list" @keydown="onListKey">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsSection = undefined; settingsFor = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-search="onProjectSearch" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template></p>
@@ -270,8 +289,18 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     <template #right>
       <SplitPane fixed="right" storage-key="tuska.engageWidth" :initial="420" :min="300" :open="engageShown">
       <template #left>
+      <ProjectSearch
+        v-if="searchProject"
+        :key="searchProject.id"
+        :project="searchProject"
+        :initial-query="searchQueries.get(searchProject.id)?.query"
+        :initial-regex="searchQueries.get(searchProject.id)?.regex"
+        @query="(query, regex) => searchQueries.set(searchProject!.id, { query, regex })"
+        @select="onSearchSelect"
+        @close="searchProjectId = null"
+      />
       <FileBrowser
-        v-if="filesProject"
+        v-else-if="filesProject"
         :key="`${filesProject.id}/${filesTarget?.taskId ?? ''}`"
         :project="filesProject"
         :task="filesTask"

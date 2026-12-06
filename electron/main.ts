@@ -14,6 +14,7 @@ import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { checkForUpdate } from './updates'
 import { sendTelemetry } from './telemetry'
+import { askAiSearch, validateAiSearch } from './aiSearch'
 import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFile, openFolder, openTerminal } from './tools'
@@ -199,6 +200,7 @@ handle('repo:default-branch-ci', (_e, req: { ciUrl?: string; shas?: unknown }) =
 
 handle('agent:summarize', async (_e, req: unknown) => ({ summary: await summarizeCommand(validateSummarize(req)) }))
 
+handle('agent:search', async (_e, req: unknown) => ({ answer: await askAiSearch(validateAiSearch(req)) }))
 handle('agent:progress', async (_e, req: unknown) => ({ answer: await askProgress(validateProgress(req)) }))
 handle('agent:interrupt', (_e, taskId: string) => {
   if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')

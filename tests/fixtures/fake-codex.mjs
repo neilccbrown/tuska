@@ -39,6 +39,16 @@ if (/slow/.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
 out({ type: 'item.completed', item: { id: 'item_0', type: 'command_execution', command: "/bin/zsh -lc 'cat a.txt'", aggregated_output: 'hello\n', exit_code: 0, status: 'completed' } })
 if (/edit/.test(prompt)) out({ type: 'item.completed', item: { id: 'item_1', type: 'file_change', changes: [{ path: 'a.txt', kind: 'update' }], status: 'completed' } })
 
+// AI search (an `exec --ephemeral` with a <search_query> prompt): name digest messages containing the query's first word.
+if (/<search_query>/.test(prompt)) {
+  if (/search-fail/.test(prompt)) { out({ type: 'turn.failed', error: { message: 'The model is unavailable' } }); process.exit(1) }
+  const q = (/<search_query>\n([^\n]*)/.exec(prompt)?.[1] ?? '').split(' ')[0].toLowerCase()
+  const lines = (prompt.split('<candidates>\n')[1] ?? '').split('\n').filter((l) => /^\d+[ep]?\d*\.\d+ /.test(l) && l.toLowerCase().includes(q))
+  out({ type: 'item.completed', item: { id: 'item_s', type: 'agent_message', text: lines.length ? lines.map((l) => `${l.split(' ')[0]} | codex match for ${q}`).join('\n') : 'NONE' } })
+  out({ type: 'turn.completed', usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } })
+  process.exit(0)
+}
+
 let reply = `Session was ${resumed ? 'resumed' : 'new'}. The request was: ${prompt.trim().split('\n')[0]}`
 if (/which args/.test(prompt)) {
   reply += `\nCommand: ${args.slice(0, 3).join(' ')}\nCwd: ${process.cwd()}\nC flag: ${args.includes('-C') ? args[args.indexOf('-C') + 1] : 'none'}`

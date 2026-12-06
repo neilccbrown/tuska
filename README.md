@@ -137,6 +137,11 @@ This tool runs AI agents and project scripts **on your computer, with your permi
   custom header, but it can clone repositories and run agents, so do not expose it to a network.
 - **Network use.** Conversations go through your `claude` CLI, to Anthropic, as they would in a terminal. Project status
   calls GitHub (through `gh`, or anonymously). GitLab support exists in the code but is switched off.
+- **AI search.** The project search's *AI* mode, used only when you press Enter or Ask, sends short excerpts of that project's
+  conversations, Engage ones included (the task names and the start and end of each, never tool output), to a small tool-less
+  run of the project's own coding agent: `claude` (model `haiku`, override with `TUSKA_SEARCH_MODEL`), or Codex or Copilot
+  with their default model, so it needs no Claude installed. The excerpts go wherever that agent's conversations already go.
+  The default *Text* mode never leaves your computer.
 - **Anonymous usage statistics, on by default, easy to turn off.** Tuska counts a few things (how many tasks you create
   and archive, how often you use Contribute, Run and Engage, how long tasks last, how many sessions) and, at most once a
   day, sends the totals to the project's stats server. There is no user or installation id, so reports cannot be linked

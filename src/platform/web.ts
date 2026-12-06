@@ -214,6 +214,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/issues', JSON.stringify(req))
   },
+  async askAiSearch(req) {
+    await needBackend()
+    return api('POST', '/api/search', JSON.stringify(req))
+  },
   async askProgress(req) {
     await needBackend()
     return api('POST', '/api/progress', JSON.stringify(req))

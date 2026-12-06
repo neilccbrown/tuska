@@ -273,9 +273,11 @@ export interface Platform {
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
   /** A one-line, high-level account of what a shell command was for, from a small tool-less Claude run. Costs a model call, so only ask when the user wants to see it. */
-  summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean }): Promise<{ summary: string }>
+  summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean; harness: string }): Promise<{ summary: string }>
   /** A short plain-language status of what the agent is doing, from a small tool-less Claude run over a digest of the transcript. Doesn't disturb the running agent. */
-  askProgress(req: { context: string; elapsedSeconds: number }): Promise<{ answer: string }>
+  askProgress(req: { context: string; elapsedSeconds: number; harness: string }): Promise<{ answer: string }>
+  /** Which conversations match a plain-language query, from a small tool-less run of the given coding agent over a digest of them. The answer is lines of `<task>.<message> | <why>`; it sends conversation excerpts to the model, so only ask when the user chose AI search. */
+  askAiSearch(req: { query: string; digest: string; harness: string }): Promise<{ answer: string }>
   /** Stops the task's running agent (its session is kept). Resolves false if nothing was running. */
   interruptAgent(taskId: string): Promise<boolean>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */

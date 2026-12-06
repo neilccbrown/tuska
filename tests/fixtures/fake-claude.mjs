@@ -27,6 +27,7 @@
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
  *                  and whether a tool was running; "progress-fail" in the log makes it fail
+ *   "--output-format text" with <search_query> (AI search) - names the digest messages containing the query's first word ("<task>.<message> | why"), else NONE; "search-fail" in the prompt makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given only when the system prompt asks for them (the task has no title yet).
@@ -86,6 +87,14 @@ process.stdin.on('data', (d) => (prompt += d))
 process.stdin.on('end', async () => {
   // The command summarizer runs as `claude -p --output-format text`: answer with a canned one-liner (or fail), no session.
   if (flag('--output-format') === 'text') {
+    if (prompt.includes('<search_query>')) {
+      // AI search: `search-fail` fails; otherwise name the task(s) whose digest line contains the query's first word, else NONE.
+      if (/search-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
+      const q = (/<search_query>\n([^\n]*)/.exec(prompt)?.[1] ?? '').split(' ')[0].toLowerCase()
+      const lines = (prompt.split('<candidates>\n')[1] ?? '').split('\n').filter((l) => /^\d+[ep]?\d*\.\d+ /.test(l) && l.toLowerCase().includes(q))
+      process.stdout.write(lines.length ? lines.map((l) => `${l.split(' ')[0]} | fake match for ${q}`).join('\n') + '\n' : 'NONE\n')
+      return
+    }
     if (prompt.includes('<activity_log>')) {
       if (/progress-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
       const request = /REQUEST: ([^\n]*)/.exec(prompt)?.[1] ?? 'unknown'

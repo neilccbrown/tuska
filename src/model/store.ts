@@ -19,6 +19,8 @@ import type { DoneWhen, Project, Task } from './types'
 
 export const projects = ref<Project[]>([])
 export const selectedId = ref<string>()
+/** A message to scroll into view in a task (set by project search; ChatView clears it once shown). */
+export const jumpTo = ref<{ taskId: string; index: number; pane?: 'engage' } | null>(null)
 
 export const selected = computed(() => {
   for (const project of projects.value) {
@@ -555,7 +557,7 @@ export function askProgress(task: Task) {
   const note = task.messages[task.messages.length - 1] as Extract<Task['messages'][number], { kind: 'note' }>
   const now = Date.now()
   platform
-    .askProgress({ context: progressContext(task, now), elapsedSeconds: task.runStartedAt ? (now - task.runStartedAt) / 1000 : 0 })
+    .askProgress({ context: progressContext(task, now), elapsedSeconds: task.runStartedAt ? (now - task.runStartedAt) / 1000 : 0, harness: harnessFor(projects.value.find((p) => p.tasks.includes(task))) })
     .then((r) => { if (note.pending) note.text = r.answer }, (e) => { if (note.pending) note.text = `Could not check progress: ${String(e?.message ?? e)}` })
     .finally(() => { note.pending = false })
 }

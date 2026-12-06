@@ -1,7 +1,5 @@
-import { spawn } from 'node:child_process'
-import os from 'node:os'
-import { agentEnv } from './agent'
-import { resolveBinary } from './bin'
+import { isHarnessId, type HarnessId } from './agentEvents'
+import { runHarnessText } from './oneShot'
 
 /** Cheap and fast: a summary of one shell command doesn't need a big model. Override with TUSKA_SUMMARY_MODEL. */
 const MODEL = () => process.env.TUSKA_SUMMARY_MODEL || 'haiku'
@@ -15,6 +13,8 @@ export interface SummarizeRequest {
   /** What the command printed (the tail is what usually matters). */
   output?: string
   failed?: boolean
+  /** The coding agent to ask: the project's own, so someone using Codex or Copilot needs no Claude. */
+  harness: HarnessId
 }
 
 /** Validates an untrusted request from the UI. */
@@ -22,7 +22,7 @@ export function validateSummarize(req: unknown): SummarizeRequest {
   const r = (req ?? {}) as Record<string, unknown>
   if (typeof r.command !== 'string' || !r.command.trim() || r.command.length > 200_000) throw new Error('Invalid command')
   const opt = (v: unknown) => (typeof v === 'string' ? v : undefined)
-  return { command: r.command, description: opt(r.description)?.slice(0, 1000), output: opt(r.output), failed: !!r.failed }
+  return { command: r.command, description: opt(r.description)?.slice(0, 1000), output: opt(r.output), failed: !!r.failed, harness: isHarnessId(r.harness) ? r.harness : 'claude' }
 }
 
 export function summaryPrompt(r: SummarizeRequest): string {
@@ -40,31 +40,9 @@ export function summaryPrompt(r: SummarizeRequest): string {
   ].join('\n')
 }
 
-/** Runs a small, tool-less, session-less Claude call and returns its trimmed text. Never touches any checkout. */
-export function runClaudeText(prompt: string, model: string, what: string, timeoutMs = 60_000): Promise<string> {
-  const bin = process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
-  const args = ['-p', '--output-format', 'text', '--model', model, '--tools', '', '--no-session-persistence']
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(undefined, undefined) })
-    let out = ''
-    let err = ''
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`Timed out ${what}`)) }, timeoutMs)
-    child.stdout.on('data', (c: Buffer) => { out += c.toString('utf8') })
-    child.stderr.on('data', (c: Buffer) => { err = (err + c.toString('utf8')).slice(-1000) })
-    child.stdin.on('error', () => {})
-    child.on('error', (e) => { clearTimeout(timer); reject(e) })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0 && out.trim()) resolve(out.trim())
-      else reject(new Error(err.trim() || `Claude exited with code ${code}`))
-    })
-    child.stdin.end(prompt)
-  })
-}
-
-/** Asks a small, tool-less Claude run for a one-line, high-level account of a command. Never touches the checkout. */
+/** Asks a small, tool-less run of the project's coding agent for a one-line, high-level account of a command. Never touches the checkout. */
 export async function summarizeCommand(req: SummarizeRequest, timeoutMs = 60_000): Promise<string> {
-  const text = (await runClaudeText(summaryPrompt(req), MODEL(), 'summarizing the command', timeoutMs)).split('\n')[0].trim().replace(/^["']|["']$/g, '').replace(/\.$/, '')
+  const text = (await runHarnessText(req.harness, summaryPrompt(req), MODEL(), 'summarizing the command', timeoutMs)).split('\n')[0].trim().replace(/^["']|["']$/g, '').replace(/\.$/, '')
   if (!text) throw new Error('Summarizer returned nothing')
   return text.slice(0, 200)
 }
