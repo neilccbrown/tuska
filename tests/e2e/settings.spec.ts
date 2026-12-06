@@ -319,7 +319,7 @@ test('Done on a project that waits for the change to be merged archives once the
   await expect(page.locator('.archived-head')).toContainText('Archived (1)')
 })
 
-test('the Interface tab switches the language live, falls back to English for untranslated text, and remembers it', async ({ page }) => {
+test('the Interface tab switches the language live, translates the dialog, and remembers it', async ({ page }) => {
   const html = page.locator('html')
   await expect(html).toHaveAttribute('lang', 'en')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -331,7 +331,7 @@ test('the Interface tab switches the language live, falls back to English for un
   await expect(frDialog).toBeVisible()
   await expect(frDialog.getByRole('radio', { name: 'Mode sombre' })).toBeVisible()
   await frDialog.getByRole('tab', { name: 'Prompts' }).click()
-  await expect(frDialog.getByText('Upload button prompt')).toBeVisible() // not yet translated: English fallback
+  await expect(frDialog.getByText('Prompt du bouton Téléverser')).toBeVisible()
 
   await page.reload()
   await expect(html).toHaveAttribute('lang', 'fr')

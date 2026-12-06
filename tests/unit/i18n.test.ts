@@ -7,7 +7,7 @@ import { detectLocale, LOCALES, translate } from '../../src/i18n'
 describe('translate', () => {
   it('uses the language when it has the key and English when it does not', () => {
     expect(translate('fr', 'common.close')).toBe('Fermer')
-    expect(translate('fr', 'settings.prompt.upload')).toBe(en['settings.prompt.upload'])
+    expect(translate('fr', 'settings.prompt.upload')).toBe('Prompt du bouton Téléverser')
     expect(translate('xx', 'common.close')).toBe('Close')
   })
   it('fills placeholders and leaves unknown ones alone', () => {
@@ -22,7 +22,7 @@ describe('translate', () => {
       expect(names(text!), key).toEqual(names(en[key as keyof typeof en]))
     }
   })
-  it('German is complete', () => { expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort()) })
+  it.each([['fr', fr], ['de', de]])('%s is complete', (_code, messages) => { expect(Object.keys(messages).sort()).toEqual(Object.keys(en).sort()) })
 })
 
 describe('detectLocale', () => {
