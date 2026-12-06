@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openTerminal: (cwd: string, command?: string) => ipcRenderer.invoke('checkout:open-terminal', cwd, command),
   listIssues: (req: unknown) => ipcRenderer.invoke('issues:list', req),
   reportBusyAgents: (n: number) => ipcRenderer.invoke('app:busy-agents', n),
+  sendTelemetry: (report: unknown) => ipcRenderer.invoke('telemetry:send', report),
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),
   onCloneProgress: (cb: (msg: { taskId: string; line: string }) => void) => {

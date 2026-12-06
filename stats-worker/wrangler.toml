@@ -1,0 +1,16 @@
+name = "tuska-stats"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Serve it from your own domain so the app never needs to change if the backend does. The domain (tuska.uk) must be on
+# Cloudflare's DNS; a custom domain creates the stats.tuska.uk DNS record and certificate by itself.
+routes = [{ pattern = "stats.tuska.uk", custom_domain = true }]
+
+# Logs would record request details; keep them off.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tuska-stats"
+database_id = "a187d73c-5b93-4cc1-9d85-1058abd52a4b"

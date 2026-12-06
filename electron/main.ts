@@ -13,6 +13,7 @@ import { DevServerRunner, validateDevStart, validateRunStart } from './devserver
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { checkForUpdate } from './updates'
+import { sendTelemetry } from './telemetry'
 import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFile, openFolder, openTerminal } from './tools'
@@ -211,6 +212,7 @@ handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerm
 handle('issues:list', (_e, req: unknown) => listIssues(req))
 
 handle('app:busy-agents', (_e, n: unknown) => { busyAgents = Number.isFinite(n) ? Math.max(0, Math.floor(n as number)) : 0 })
+handle('telemetry:send', (_e, report: unknown) => sendTelemetry(report, app.getVersion(), { useDefault: app.isPackaged }))
 
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))

@@ -1,4 +1,5 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
+import type { ClientReport } from '../../electron/telemetrySchema'
 
 export interface SendPromptRequest {
   /** The coding agent to run; Claude Code when absent. */
@@ -295,6 +296,8 @@ export interface Platform {
   writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
   sendPrompt(req: SendPromptRequest): Promise<void>
+  /** Sends one anonymous usage report (see src/model/telemetry.ts). Resolves true only if it was accepted; absent where the app cannot send. */
+  sendTelemetry?(report: ClientReport): Promise<boolean>
   /** App state as JSON text, or null on first run. */
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>

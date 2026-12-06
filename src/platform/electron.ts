@@ -1,4 +1,5 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
+import type { ClientReport } from '../../electron/telemetrySchema'
 import type { CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
@@ -40,6 +41,7 @@ interface ElectronAPI {
   readCheckoutFile(req: { cwd: string; path: string }): Promise<FileRead>
   writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
   sendPrompt(req: SendPromptRequest): Promise<void>
+  sendTelemetry(report: ClientReport): Promise<boolean>
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
   reportBusyAgents(n: number): Promise<void>
@@ -96,6 +98,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     readCheckoutFile: (req) => api.readCheckoutFile(req),
     writeCheckoutFile: (req) => api.writeCheckoutFile(req),
     sendPrompt: (req) => api.sendPrompt(req),
+    sendTelemetry: (report) => api.sendTelemetry(report),
     loadState: () => api.loadState(),
     saveState: (json) => api.saveState(json),
     reportBusyAgents: (n) => api.reportBusyAgents(n),

@@ -136,8 +136,15 @@ This tool runs AI agents and project scripts **on your computer, with your permi
   It binds to `127.0.0.1` only and rejects requests with an unexpected `Host` or `Origin` header or without the app's
   custom header, but it can clone repositories and run agents, so do not expose it to a network.
 - **Network use.** Conversations go through your `claude` CLI, to Anthropic, as they would in a terminal. Project status
-  calls GitHub (through `gh`, or anonymously). GitLab support exists in the code but is switched off. This project adds
-  no telemetry.
+  calls GitHub (through `gh`, or anonymously). GitLab support exists in the code but is switched off.
+- **Anonymous usage statistics, on by default, easy to turn off.** Tuska counts a few things (how many tasks you create
+  and archive, how often you use Contribute, Run and Engage, how long tasks last, how many sessions) and, at most once a
+  day, sends the totals to the project's stats server. There is no user or installation id, so reports cannot be linked
+  to each other or to you, and no names, paths, repository addresses, prompts or code are included; the server keeps
+  your country (from the connection) but not your IP address. **Settings > Telemetry** lists exactly what is sent and has
+  a button to opt out; counting then carries on locally but nothing is sent. The code is in
+  [`src/model/telemetry.ts`](src/model/telemetry.ts), [`electron/telemetrySchema.ts`](electron/telemetrySchema.ts) and
+  [`stats-worker/`](stats-worker/README.md).
 - **Usage figures are estimates.** Claude reports 5-hour and 7-day usage for your whole account, in whole percent; the
   per-task figures are estimated from token cost.
 

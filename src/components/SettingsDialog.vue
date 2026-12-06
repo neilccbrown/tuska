@@ -5,6 +5,7 @@ import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
 import { changeProjectOrigin, gitTargetChanged, projects, setDevCommand, setRunCommand, setUpstreamUrl } from '../model/store'
+import { telemetryEnabled } from '../model/telemetry'
 import { isValidGitUrl } from '../model/git'
 import { DONE_CHOICES } from '../model/finish'
 import type { HarnessId } from '../../electron/agentEvents'
@@ -17,7 +18,7 @@ const dialog = ref<HTMLDialogElement>()
 // Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
 const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
   ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'remotes', label: 'settings.tab.remotes' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
-  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'engage', label: 'settings.tab.engage' }, { id: 'tools', label: 'settings.tab.tools' }])
+  : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'engage', label: 'settings.tab.engage' }, { id: 'tools', label: 'settings.tab.tools' }, { id: 'telemetry', label: 'settings.tab.telemetry' }])
 /** Arrow keys / Home / End move between the section tabs (selecting as they go), as in the ARIA tabs pattern. */
 function onTabKey(e: KeyboardEvent) {
   const ids = sections.value.map((s) => s.id)
@@ -338,6 +339,26 @@ watch(() => props.open, (open) => {
               >
             </template>
           </fieldset>
+          <template v-if="section === 'telemetry'">
+            <fieldset data-testid="telemetry-panel">
+              <legend>{{ t('settings.telemetry.title') }}</legend>
+              <p class="hint">{{ t('settings.telemetry.intro') }}</p>
+              <h3>{{ t('settings.telemetry.sent') }}</h3>
+              <ul>
+                <li>{{ t('settings.telemetry.sent.counts') }}</li>
+                <li>{{ t('settings.telemetry.sent.perTask') }}</li>
+                <li>{{ t('settings.telemetry.sent.sessions') }}</li>
+                <li>{{ t('settings.telemetry.sent.app') }}</li>
+              </ul>
+              <h3>{{ t('settings.telemetry.never') }}</h3>
+              <p class="hint">{{ t('settings.telemetry.never.text') }}</p>
+              <p class="hint">{{ t('settings.telemetry.local') }}</p>
+              <div class="telemetry-choice">
+                <span data-testid="telemetry-status" role="status">{{ telemetryEnabled ? t('settings.telemetry.on') : t('settings.telemetry.off') }}</span>
+                <button type="button" data-testid="telemetry-toggle" @click="telemetryEnabled = !telemetryEnabled">{{ telemetryEnabled ? t('settings.telemetry.optOut') : t('settings.telemetry.optIn') }}</button>
+              </div>
+            </fieldset>
+          </template>
           <template v-if="section === 'engage'">
             <p class="hint">{{ t('settings.engage.hint') }}</p>
             <fieldset v-for="e in engageEntries" :key="e.key">
@@ -399,6 +420,9 @@ h2 { margin: 0; font-size: 1.154rem; }
 .panel { flex: 1; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+h3 { margin: 8px 0 0; font-size: 1rem; }
+ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.telemetry-choice { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .stack { flex-direction: column; align-items: stretch; cursor: default; }
 .hint { margin: 0; color: var(--fg-dim); }
