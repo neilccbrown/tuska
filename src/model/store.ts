@@ -5,7 +5,7 @@ import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
-import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, uploadPromptFor } from './settings'
+import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
@@ -840,6 +840,8 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
   if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task)
   if (ev.type === 'session') noteInit(ev)
   applyAgentEvent(task, ev)
+  // The agent has stopped and the user is wanted again (not when a queued message will keep it going, or after a deliberate interrupt).
+  if ((type === 'result' || type === 'approval_request') && !task.queued?.length) playFinishSound()
   if (type === 'result') {
     const last = task.messages[task.messages.length - 1]
     const run = activeRuns.get(taskId)

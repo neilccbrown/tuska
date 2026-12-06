@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
@@ -124,6 +124,11 @@ watch(() => props.open, (open) => {
             <select v-model="locale" :aria-label="t('settings.language.aria')">
               <option v-for="l in LOCALES" :key="l.code" :value="l.code">{{ l.name }}</option>
             </select>
+          </fieldset>
+          <fieldset v-if="section === 'interface'">
+            <legend>{{ t('settings.sound') }}</legend>
+            <label><input v-model="soundOnFinish" type="checkbox" data-testid="sound-on-finish"> {{ t('settings.sound.label') }}</label>
+            <p class="hint">{{ t('settings.sound.hint') }}</p>
           </fieldset>
           <fieldset v-if="section === 'git'">
             <legend>{{ t('settings.git.target') }}</legend>

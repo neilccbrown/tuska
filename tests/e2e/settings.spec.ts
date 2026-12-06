@@ -603,3 +603,14 @@ test('a project’s dev server command is set in its Tools settings', async ({ p
   await dialog.getByRole('tab', { name: 'Tools' }).click()
   await expect(field).toHaveValue('npm run dev')
 })
+
+test('the Interface tab has a sound-on-finish option that is off by default and remembered', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const box = dialog.getByRole('checkbox', { name: 'Play a sound when the agent is waiting for me' })
+  await expect(box).not.toBeChecked()
+  await box.check()
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(dialog.getByRole('checkbox', { name: 'Play a sound when the agent is waiting for me' })).toBeChecked()
+})

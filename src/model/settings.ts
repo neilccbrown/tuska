@@ -18,6 +18,48 @@ watch(theme, (t) => {
   try { localStorage.setItem(THEME_KEY, t) } catch { /* storage unavailable: keep it for this session only */ }
 }, { immediate: true })
 
+// ---- Sound ----
+
+const SOUND_KEY = 'tuska.soundOnFinish'
+
+function loadSound(): boolean {
+  try { return localStorage.getItem(SOUND_KEY) === 'true' } catch { return false }
+}
+
+/** Whether to play a short sound when the agent has stopped and is waiting for the user. Off by default. */
+export const soundOnFinish = ref<boolean>(loadSound())
+
+watch(soundOnFinish, (v) => {
+  try { localStorage.setItem(SOUND_KEY, String(v)) } catch { /* keep for this session only */ }
+})
+
+let audio: AudioContext | undefined
+
+/** Plays a short two-note chime, if the user has turned sound on. Never throws: no audio device just means silence. */
+export function playFinishSound(): void {
+  if (!soundOnFinish.value) return
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return
+    audio ??= new Ctx()
+    const ctx = audio
+    void ctx.resume?.()
+    const start = ctx.currentTime
+    for (const [i, freq] of [660, 880].entries()) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      const at = start + i * 0.15
+      osc.frequency.value = freq
+      gain.gain.setValueAtTime(0.0001, at)
+      gain.gain.exponentialRampToValueAtTime(0.2, at + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(at)
+      osc.stop(at + 0.32)
+    }
+  } catch { /* no sound available */ }
+}
+
 // ---- Git ----
 
 export const DEFAULT_GIT_TARGET = 'upstream/main'
