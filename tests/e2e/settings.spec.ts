@@ -218,6 +218,9 @@ test('cancelling a pending Done keeps the task, and sending another prompt turns
   await mockCi(page, { state: 'pending' })
   await setUpUploadThatPushes(page)
   await page.getByRole('button', { name: 'Contribute' }).click()
+  // Let the upload run finish (its summary is the second "Done · …" one) before cancelling and asking again: a slow runner
+  // must not let the news of its push arrive after the next prompt. (The app also ignores such late news.)
+  await expect(page.getByRole('button', { name: /^▾ Done · / })).toHaveCount(2, { timeout: 20000 })
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Will archive once CI passes')
   await page.getByRole('button', { name: 'Cancel' }).click()

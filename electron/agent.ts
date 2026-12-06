@@ -336,6 +336,9 @@ export class AgentRunner {
 
   private backends: Partial<Record<HarnessId, AgentBackend>> = {}
 
+  /** The latest run started for each task, to tell whether a run's exit is being reported after a newer run began. */
+  private runNumbers = new Map<string, number>()
+
   /** The backend for a harness, made on first use (so the Copilot SDK is only loaded by someone who uses it). */
   backend(harness: HarnessId = 'claude'): AgentBackend {
     return this.backends[harness] ??= this.opts.backends?.[harness] ?? (harness === 'copilot' ? new CopilotBackend() : harness === 'codex' ? new CodexBackend() : new ClaudeBackend())
@@ -345,6 +348,8 @@ export class AgentRunner {
     if (this.running.has(taskId)) throw new Error('The agent is still working on the previous prompt')
 
     const refsBefore = remoteRefsSnapshot(req.cwd)
+    const runNo = (this.runNumbers.get(taskId) ?? 0) + 1
+    this.runNumbers.set(taskId, runNo)
     const run = this.backend(req.harness).start(req, {
       taskId,
       broker: this.broker,
@@ -359,7 +364,9 @@ export class AgentRunner {
         if (deliberate) this.emit(taskId, exit)
         // If the run changed what the remote has, say so: CI is probably about to start.
         const [before, after] = await Promise.all([refsBefore, remoteRefsSnapshot(req.cwd)])
-        if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated' })
+        // The check can be slow (two ls-remotes), so the user may already have sent another prompt: say so, so that the
+        // late news about the old push is not taken to be about the new run.
+        if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated', ...(this.runNumbers.get(taskId) !== runNo ? { superseded: true } : {}) })
         if (!deliberate) this.emit(taskId, exit)
       },
     })

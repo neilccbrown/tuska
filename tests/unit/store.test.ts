@@ -472,6 +472,15 @@ describe('status polling schedule', () => {
     expect(task.uploaded).toBe(true)
   })
 
+  it('a push noticed after a newer prompt was sent does not bring Done back, but still checks CI', async () => {
+    const { S } = await start()
+    const task = ready('push-task')
+    S.projects.value[0].tasks.push(task)
+    agentCb!({ taskId: 'push-task', event: { type: 'remote_updated', superseded: true } })
+    expect(task.uploaded).toBeUndefined()
+    await advance(0); expect(statsRequests).toHaveLength(2)
+  })
+
   it('ignores a push event for a task it does not know', async () => {
     await start()
     agentCb!({ taskId: 'no-such-task', event: { type: 'remote_updated' } })

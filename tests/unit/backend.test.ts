@@ -263,6 +263,21 @@ describe('push detection (remote_updated)', () => {
   it('does not report committing without pushing', async () => {
     expect(kinds(await eventsFor('just commit it'))).not.toContain('remote_updated')
   })
+  it('says so when a newer prompt started before the push was noticed, so the late news is not taken for the new run', async () => {
+    const cwd = await cloneRepo(root, 'late' + Math.random().toString(36).slice(2, 8), `file://${origin}`)
+    const exits: Array<() => Promise<void>> = []
+    const fake: any = { id: 'claude', label: 'fake', capabilities: {}, check: async () => ({ ok: true }), start: (_req: any, ctx: any) => { exits.push(() => ctx.exit(0, '')); return { interrupt() {} } } }
+    const evs: any[] = []
+    const runner = new AgentRunner((_id, ev: any) => evs.push(ev), undefined, { backends: { claude: fake } })
+    runner.send('t', { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'push it' })
+    await new Promise((r) => setTimeout(r, 500)) // let the run's "before" snapshot of the remote refs be taken
+    fs.writeFileSync(path.join(cwd, 'late.txt'), 'x'); git(cwd, 'add -A'); git(cwd, 'commit -qm late')
+    git(cwd, 'push -q origin HEAD:refs/heads/late-branch')
+    const exited = exits[0]() // the run ends (and the slow remote check begins)...
+    runner.send('t', { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: true, prompt: 'one more thing' }) // ...and the user sends another prompt meanwhile
+    await exited
+    expect(evs.find((e) => e.type === 'remote_updated')).toEqual({ type: 'remote_updated', superseded: true })
+  })
   it('does not report a run that changes nothing', async () => {
     expect(kinds(await eventsFor('look around'))).not.toContain('remote_updated')
   })

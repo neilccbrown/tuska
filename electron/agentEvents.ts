@@ -87,8 +87,8 @@ export interface ProcessExitEvent { type: 'process_exit'; code: number | null; s
 /** Emitted by the host rather than the agent: the task's dev server changed state. */
 export interface DevServerEvent { type: 'dev_server'; status: 'running' | 'stopped' | 'failed'; code?: number | null; log?: string[] }
 
-/** Emitted by the host: a run changed what the remote has. */
-export interface RemoteUpdatedEvent { type: 'remote_updated' }
+/** Emitted by the host: a run changed what the remote has. `superseded` if a newer prompt had already started by the time that was noticed. */
+export interface RemoteUpdatedEvent { type: 'remote_updated'; superseded?: boolean }
 
 export type AgentEvent =
   | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | ResultEvent

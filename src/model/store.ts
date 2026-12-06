@@ -168,10 +168,11 @@ function scheduleStats(projectId: string) {
 }
 
 /** The agent just pushed: CI is probably about to start, so check now and keep checking briefly. */
-function noteRemoteUpdated(task: Task) {
+function noteRemoteUpdated(task: Task, superseded = false) {
   // Whatever pushed it (the Contribute button, or a chat about fixing CI), the task now has a pushed commit to wait on,
   // so the button is "Done" rather than "Archive" (which would not wait for CI). The next prompt clears this again.
-  if (!task.archived) task.uploaded = true
+  // Unless a newer prompt has been sent since (the news can be slow): that prompt cleared "Done" and must stay cleared.
+  if (!task.archived && !superseded) task.uploaded = true
   const project = projects.value.find((p) => p.tasks.some((t) => t.id === task.id))
   if (!project) return
   burstUntil.set(project.id, Date.now() + DEFAULT_POLL.burstDurationMs)
@@ -860,7 +861,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     task.devServer = { status: ev.status, code: ev.code, log: Array.isArray(ev.log) ? ev.log : [] }
     return
   }
-  if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task)
+  if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task, (ev as { superseded?: boolean }).superseded === true)
   if (ev.type === 'session') noteInit(ev)
   applyAgentEvent(task, ev)
   // The agent has stopped and the user is wanted again (not when a queued message will keep it going, or after a deliberate interrupt).
