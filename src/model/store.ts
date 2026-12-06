@@ -1004,9 +1004,6 @@ function handleCloneProgress(taskId: string, line: string) {
 platform.onCloneProgress(handleCloneProgress)
 platform.onAgentEvent(handleAgentEvent)
 
-// A first reading of each harness's usage, before any prompt has run (the CLIs can report it without spending tokens).
-platform.probeUsage?.().then((events) => { for (const ev of events) handleAgentEvent('', ev) }).catch(() => { /* no reading: the meter waits for a run */ })
-
 /**
  * The browser's event stream can drop (the dev server restarting is enough), and anything sent meanwhile is gone.
  * When it comes back, a task that still looks busy but has no agent running will never hear from it again.
@@ -1075,6 +1072,8 @@ export async function init() {
   for (const id of saved.orphanedApprovals) platform.respondApproval(id, { allow: false, message: 'The app was reloaded before this was answered.' }).catch(() => {})
   selectedId.value = saved.selectedId
   usage.value = saved.usage
+  // A first reading of each harness's usage, before any prompt has run (the CLIs report it without spending tokens). Taken after the saved usage is loaded so that cannot overwrite it.
+  Promise.resolve().then(() => platform.probeUsage?.() ?? []).then((events) => { for (const ev of events) handleAgentEvent('', ev) }).catch(() => { /* no reading: the meter waits for a run */ })
   if (reportedDevServers) applyDevServers(reportedDevServers)
   if (reportedRuns) applyRuns(reportedRuns)
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.

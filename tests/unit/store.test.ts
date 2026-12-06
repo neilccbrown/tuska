@@ -50,6 +50,7 @@ async function loadStore() {
         cloneRepo: (id: string) => cloneImpl(id),
         cancelClone: async () => {},
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
+        probeUsage: async () => [{ type: 'quota', fiveHour: { utilization: 0.4, resetsAt: 4_000_000_000 } }],
         sendPrompt: async (r: any) => { sent.push(r) },
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
         stopDevServer: async (id: string) => { devStops.push(id) },
@@ -1090,5 +1091,13 @@ describe('usage statistics', () => {
     S.addTask('p')
     const made = S.projects.value[0].tasks.at(-1)!
     expect(made.createdAt).toBeGreaterThan(Date.now() - 5000)
+  })
+})
+
+describe('usage at startup', () => {
+  it('records the usage the platform reads before any prompt has run', async () => {
+    const S = await loadStore()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(S.usage.value.fiveHour?.utilization).toBe(0.4)
   })
 })
