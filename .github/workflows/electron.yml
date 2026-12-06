@@ -60,6 +60,8 @@ jobs:
         shell: bash
         env:
           TUSKA_ELECTRON_EXE: ${{ matrix.exe }}
+          # On a tag build the packaged app carries the tag's version rather than package.json's.
+          TUSKA_EXPECTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
       - uses: actions/upload-artifact@v4
         with:

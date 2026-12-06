@@ -33,7 +33,8 @@ test('the Electron app starts, loads the interface and answers over IPC', async 
     expect(info.electron).toMatch(/^\d+\./)
     expect(info.platform).toBe(process.platform)
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { version: string }
-    expect(info.version).toBe(pkg.version)
+    // Tag builds stamp the version from the tag into the packaged app (package.json stays as is), so CI passes it in.
+    expect(info.version).toBe(process.env.TUSKA_EXPECTED_VERSION?.replace(/^v/, '') || pkg.version)
 
     // The Content-Security-Policy is in force on file:// too: injected script is refused, our own bundle ran fine (above).
     const injected = await page.evaluate(() => {
