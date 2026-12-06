@@ -229,7 +229,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <UsageMeter />
       <div class="side-list" @keydown="onListKey">
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
-      <button class="add-project" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
+      <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template></p>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
@@ -294,6 +294,19 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
       </template>
+      <div v-else-if="projects.length === 0" class="detail" role="main" data-testid="no-projects">
+        <p class="empty">{{ t('app.noProjects') }}</p>
+        <button class="add-project start" @click="projectDialog = 'new'">{{ t('app.addProject') }}</button>
+        <p class="empty hint">{{ t('app.projectExplain') }}</p>
+      </div>
+      <div v-else-if="!projects.some((p) => p.tasks.some((x) => !x.archived))" class="detail" role="main" data-testid="no-tasks">
+        <template v-if="projects.length === 1">
+          <p class="empty">{{ t('app.noTasks') }}</p>
+          <button class="add-project start" @click="onAddTask(projects[0].id)">{{ t('task.new', { project: projects[0].name }) }}</button>
+          <p class="empty hint">{{ t('app.taskExplain') }}</p>
+        </template>
+        <p v-else class="empty">{{ t('app.noTasksMany') }}</p>
+      </div>
       <div v-else class="detail" role="main"><p class="empty">{{ t('app.selectTask') }}</p></div>
       </template>
       <template #right>
@@ -375,4 +388,6 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .cog:hover { background: var(--bg-hover); color: var(--fg); }
 .detail { padding: 16px 20px; }
 .empty { color: var(--fg-dim); }
+.empty.hint { max-width: 36em; }
+.add-project.start { margin: 8px 0 0; padding: 5px 14px; }
 </style>

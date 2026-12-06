@@ -151,7 +151,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
           <TaskRow v-else :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
         </li>
         <li class="new-task-item">
-          <button class="new-task" @click="emit('add-task', p.id)">{{ tr('task.new', { project: p.name }) }}</button>
+          <button class="new-task" :title="tr('app.taskExplain')" @click="emit('add-task', p.id)">{{ tr('task.new', { project: p.name }) }}</button>
         </li>
         <li v-if="archived(p).length" class="archived-section">
           <button class="archived-head" :aria-expanded="archivedOpen.has(p.id)" @click="toggleArchived(p.id)">
