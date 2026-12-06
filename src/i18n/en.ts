@@ -4,7 +4,7 @@
  */
 export const en = {
   'common.close': 'Close',
-  'settings.title': 'Settings',
+  'settings.title': 'Global settings',
   'settings.open': 'Settings',
   'settings.tab.interface': 'Interface',
   'settings.tab.git': 'Git',

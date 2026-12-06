@@ -3,7 +3,7 @@ import type { Messages } from './en'
 /** German. */
 export const de: Messages = {
   'common.close': 'Schließen',
-  'settings.title': 'Einstellungen',
+  'settings.title': 'Globale Einstellungen',
   'settings.open': 'Einstellungen',
   'settings.tab.interface': 'Oberfläche',
   'settings.tab.git': 'Git',
