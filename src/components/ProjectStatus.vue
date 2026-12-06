@@ -22,6 +22,7 @@ const verdict = computed(() => {
 })
 /** The host gave a link we can open only if it is a plain web address. */
 const ciUrl = computed(() => (props.stats?.ciLink && /^https?:\/\//.test(props.stats.ciLink) ? props.stats.ciLink : undefined))
+const issuesUrl = computed(() => (props.stats?.issuesLink && /^https?:\/\//.test(props.stats.issuesLink) ? props.stats.issuesLink : undefined))
 const problems = computed(() => Object.values(props.stats?.errors ?? {}).filter(Boolean))
 const title = computed(() => {
   const s = props.stats
@@ -38,7 +39,8 @@ const title = computed(() => {
   <div v-if="supported && !stats?.unsupported" class="status" :class="{ stale: stats?.loading }" :title="title">
     <template v-if="!stats || (stats.loading && issues === undefined && ci === undefined)">{{ t('common.loading') }}</template>
     <template v-else>
-      <span v-if="issues">{{ issues }}</span>
+      <a v-if="issues && issuesUrl" class="ci-link" :href="issuesUrl" target="_blank" rel="noopener noreferrer">{{ issues }}</a>
+      <span v-else-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
       <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
       <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>

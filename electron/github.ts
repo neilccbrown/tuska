@@ -20,6 +20,8 @@ export interface RepoStats {
   forge?: string
   /** The page listing the CI runs (set by forge.ts). */
   ciLink?: string
+  /** The page listing the open issues (set by forge.ts). */
+  issuesLink?: string
   /** Runs GitHub still lists as queued/running but that are too old to be real (see classifyRuns). Not counted above. */
   ciStale?: StaleRun[]
   /** CI's verdict on the planet's latest commit, when the caller supplied that commit. */

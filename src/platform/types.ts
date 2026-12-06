@@ -113,6 +113,8 @@ export interface RepoStats {
   forge?: string
   /** The page listing the project's CI runs. */
   ciLink?: string
+  /** The page listing the open issues (set by forge.ts). */
+  issuesLink?: string
   /** True if neither the issues nor the CI repository is on a host we can query (so there is nothing to show). */
   unsupported?: boolean
   /** Runs the host lists as queued/running for over a day: stuck, so not included in the counts. */

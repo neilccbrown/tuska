@@ -14,6 +14,8 @@ export interface Forge {
   name: string
   /** The page listing a project's CI runs. */
   ciLink(url: string, repoName: string): string | undefined
+  /** The page listing a project's open issues. */
+  issuesLink(url: string, repoName: string): string | undefined
   getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats>
   getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi>
   getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>>
@@ -26,6 +28,7 @@ export const forges: Record<ForgeId, Forge> = {
     id: 'github',
     name: 'GitHub',
     ciLink: (_url, repo) => `https://github.com/${repo}/actions`,
+    issuesLink: (_url, repo) => `https://github.com/${repo}/issues`,
     ...github,
   },
   gitlab: {
@@ -34,6 +37,10 @@ export const forges: Record<ForgeId, Forge> = {
     ciLink: (url) => {
       const r = parseGitLabRepo(url)
       return r && `${r.base}/${r.path}/-/pipelines`
+    },
+    issuesLink: (url) => {
+      const r = parseGitLabRepo(url)
+      return r && `${r.base}/${r.path}/-/issues?state=opened`
     },
     ...gitlab,
   },
@@ -53,7 +60,7 @@ const checkShas = (shas: unknown) => { if (!Array.isArray(shas) || shas.length >
 function mergeStats(parts: RepoStats[]): RepoStats {
   const out: RepoStats = { errors: {} }
   for (const p of parts) {
-    for (const k of ['issues', 'ciQueued', 'ciRunning', 'issuesRepo', 'ciRepo', 'ciLatest', 'ciLink'] as const) if (p[k] !== undefined) (out as any)[k] = p[k]
+    for (const k of ['issues', 'ciQueued', 'ciRunning', 'issuesRepo', 'ciRepo', 'ciLatest', 'ciLink', 'issuesLink'] as const) if (p[k] !== undefined) (out as any)[k] = p[k]
     Object.assign(out.errors, p.errors)
     if (p.ciStale) out.ciStale = [...(out.ciStale ?? []), ...p.ciStale]
   }
@@ -74,12 +81,17 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
   const [issuesForge, ciForge] = await Promise.all([forgeFor(issuesUrl), forgeFor(ciUrl)])
   if (!issuesForge && !ciForge) return { errors: {}, unsupported: true }
   const parts: Promise<RepoStats>[] = []
-  const tag = (f: Forge, p: Promise<RepoStats>, ci: boolean, url: string | undefined) =>
-    p.then((s) => ({ ...s, forge: f.name, ...(ci && s.ciRepo && url ? { ciLink: f.ciLink(url, s.ciRepo) } : {}) }))
-  if (issuesForge && issuesForge === ciForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, ciUrl, latestSha), true, ciUrl))
+  const tag = (f: Forge, p: Promise<RepoStats>, ci: boolean, url: string | undefined, issues: boolean, iUrl: string | undefined) =>
+    p.then((s) => ({
+      ...s,
+      forge: f.name,
+      ...(ci && s.ciRepo && url ? { ciLink: f.ciLink(url, s.ciRepo) } : {}),
+      ...(issues && s.issuesRepo && iUrl ? { issuesLink: f.issuesLink(iUrl, s.issuesRepo) } : {}),
+    }))
+  if (issuesForge && issuesForge === ciForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, ciUrl, latestSha), true, ciUrl, true, issuesUrl))
   else {
-    if (issuesForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, undefined), false, undefined))
-    if (ciForge) parts.push(tag(ciForge, ciForge.getRepoStats(undefined, ciUrl, latestSha), true, ciUrl))
+    if (issuesForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, undefined), false, undefined, true, issuesUrl))
+    if (ciForge) parts.push(tag(ciForge, ciForge.getRepoStats(undefined, ciUrl, latestSha), true, ciUrl, false, undefined))
   }
   return mergeStats(await Promise.all(parts))
 }
