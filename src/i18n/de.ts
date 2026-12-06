@@ -209,6 +209,7 @@ export const de: Messages = {
   'app.agent.none': "Kein KI-Client erkannt.",
   'app.agent.ok': "{agent} gefunden und angemeldet.",
   'app.agent.settings': "KI-Einstellungen öffnen",
+  'app.updateTo': 'Auf {version} aktualisieren',
   'app.projectExplain': 'Ein Projekt ist ein Git-Remote-Repository, an dem Sie arbeiten möchten.',
   'app.taskExplain': 'Eine Aufgabe ist eine KI-Sitzung (meist kurzlebig), in der Sie an einem Punkt arbeiten.',
   'app.noTasks': 'Fügen Sie zum Start diesem Projekt eine Aufgabe hinzu',

@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 // Keep this surface small and explicit; src/platform/electron.ts consumes it.
 contextBridge.exposeInMainWorld('electronAPI', {
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  checkForUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
   checkAgent: (harness?: string) => ipcRenderer.invoke('agent:check', harness),
   cloneRepo: (taskId: string, gitUrl: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl),
   cancelClone: (taskId: string) => ipcRenderer.invoke('repo:cancel-clone', taskId),

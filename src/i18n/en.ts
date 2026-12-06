@@ -210,6 +210,7 @@ export const en = {
   'app.agent.none': "No AI client detected.",
   'app.agent.ok': "{agent} located and signed in.",
   'app.agent.settings': "Open the AI settings",
+  'app.updateTo': 'Update to {version}',
   'app.projectExplain': 'A project is a remote Git repository that you want to work on.',
   'app.taskExplain': 'A task is an AI session (usually short-lived) for working on one item.',
   'app.noTasks': 'To get started, add a task to this project',

@@ -19,7 +19,7 @@ import { HARNESSES, type HarnessId } from '../electron/agentEvents'
 import { LOCALES, locale, t, type MessageKey } from './i18n'
 import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
-import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
+import { busyAgentCount, availableUpdate, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { HARNESS_IDS, harnessLabel } from './model/harness'
 import { defaultHarness, harnessFor, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
@@ -251,6 +251,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           <CogIcon />
         </button>
         <span v-if="dogfoodEnabled && dogfoodStatus" class="dogfood-status" :title="`Last updated ${new Date(dogfoodStatus.updatedAt).toLocaleString()}`">Updated {{ formatUpdated(dogfoodStatus.updatedAt) }}<template v-if="dogfoodStatus.behind"> ({{ dogfoodStatus.behind }} behind)</template></span>
+        <a v-if="!dogfoodEnabled && availableUpdate" class="dogfood-status update-link" :href="availableUpdate.url" target="_blank" rel="noopener noreferrer" data-testid="update-link">{{ t('app.updateTo', { version: availableUpdate.version }) }}</a>
         <button v-if="dogfoodEnabled" class="dogfood" title="git pull, then restart the app" :disabled="dogfoodState.phase === 'working' || dogfoodState.phase === 'restarting'" @click="onDogfood">Dogfood</button>
       </div>
       </div>

@@ -209,6 +209,7 @@ export const fr: Messages = {
   'app.agent.none': "Aucun client IA détecté.",
   'app.agent.ok': "{agent} trouvé et connecté.",
   'app.agent.settings': "Ouvrir les réglages de l’IA",
+  'app.updateTo': 'Passer à {version}',
   'app.projectExplain': 'Un projet est un dépôt Git distant sur lequel vous souhaitez travailler.',
   'app.taskExplain': 'Une tâche est une session d’IA (généralement de courte durée) pour travailler sur un point précis.',
   'app.noTasks': 'Pour commencer, ajoutez une tâche à ce projet',

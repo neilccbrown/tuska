@@ -204,6 +204,8 @@ export interface Platform {
   getAppInfo(): Promise<AppInfo>
   /** Is the `claude` CLI installed and signed in? Absent where the app cannot tell. */
   checkAgent?(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  /** Electron only: a newer release than this one, if any. Asks GitHub at most once a day. */
+  checkForUpdate?(): Promise<{ version: string; url: string } | null>
   /** Dogfood mode only: git pull the app's own repo, reinstall dependencies if needed, and restart. Rejects (without restarting) if the pull fails. */
   dogfoodUpdate?(): Promise<DogfoodResult>
   /** Dogfood mode only: time of the checked-out commit and commits behind upstream. */

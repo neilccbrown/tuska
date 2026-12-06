@@ -10,6 +10,9 @@ export const dogfoodState = ref<{ phase: 'idle' | 'working' | 'restarting' | 'er
 /** When the checkout was last updated and how many commits it is behind upstream (null until known). */
 export const dogfoodStatus = ref<{ updatedAt: string; behind: number | null } | null>(null)
 
+/** A newer release than the one running (Electron, not dogfood), or null. */
+export const availableUpdate = ref<{ version: string; url: string } | null>(null)
+
 export async function refreshDogfoodStatus() {
   try { dogfoodStatus.value = (await platform.dogfoodStatus?.()) ?? null } catch { /* keep the last known status */ }
 }
@@ -22,6 +25,10 @@ export async function initDogfood() {
       const info = await platform.getAppInfo()
       dogfoodEnabled.value = !!info?.dogfood && !!platform.dogfoodUpdate
       if (dogfoodEnabled.value) { void refreshDogfoodStatus(); setInterval(refreshDogfoodStatus, 5 * 60_000) }
+      else if (platform.checkForUpdate) {
+        const check = async () => { try { availableUpdate.value = await platform.checkForUpdate!() } catch { /* try again later */ } }
+        void check(); setInterval(check, 60 * 60_000)
+      }
       return
     } catch {
       await new Promise((r) => setTimeout(r, 1000))

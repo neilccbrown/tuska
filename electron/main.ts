@@ -12,6 +12,7 @@ import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
+import { checkForUpdate } from './updates'
 import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFolder, openTerminal } from './tools'
@@ -91,6 +92,8 @@ handle('app:info', () => ({
   platform: process.platform,
   checkoutsRoot: checkoutsRoot(),
 }))
+
+handle('app:checkUpdate', () => checkForUpdate(path.join(app.getPath('userData'), 'update-check.json'), app.getVersion()))
 
 handle('agent:check', (_e, harness?: unknown) => runner.backend(isHarnessId(harness) ? harness : 'claude').check())
 
