@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain .mjs script without type declarations
-import { datePrefix, latestOpenRc, nextRcTag, releaseTagFor } from '../../scripts/release.mjs'
+import { ciProblem, datePrefix, latestOpenRc, nextRcTag, releaseTagFor } from '../../scripts/release.mjs'
 
 const dec4 = new Date(Date.UTC(2026, 11, 4, 12))
 
@@ -34,5 +34,24 @@ describe('release versions', () => {
     expect(latestOpenRc(['v2026.1204.1-rc.1', 'v2026.1204.1-rc.2', 'v2026.1203.1-rc.1'])).toBe('v2026.1204.1-rc.2')
     expect(latestOpenRc(['v2026.1204.1-rc.1', 'v2026.1204.1'])).toBeUndefined()
     expect(latestOpenRc(['v2026.1204.1-rc.10', 'v2026.1204.1-rc.9'])).toBe('v2026.1204.1-rc.10')
+  })
+})
+
+describe('a tag needs CI to have passed', () => {
+  const run = (status: string, conclusion: string) => ({ status, conclusion, url: 'https://ci/1' })
+
+  it('allows a commit whose latest run succeeded, whatever happened before', () => {
+    expect(ciProblem([run('completed', 'success')])).toBeUndefined()
+    expect(ciProblem([run('completed', 'success'), run('completed', 'failure')])).toBeUndefined()
+  })
+
+  it('refuses a commit with no run, or one still going', () => {
+    expect(ciProblem([])).toMatch(/has not run/)
+    expect(ciProblem([run('in_progress', '')])).toMatch(/not finished/)
+    expect(ciProblem([run('queued', '')])).toMatch(/not finished/)
+  })
+
+  it.each(['failure', 'cancelled', 'timed_out', 'skipped'])('refuses a run that ended in %s', (conclusion) => {
+    expect(ciProblem([run('completed', conclusion), run('completed', 'success')])).toContain(conclusion)
   })
 })

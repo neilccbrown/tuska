@@ -14,6 +14,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The whole of CI, run again on the tagged commit: `publish` needs it.
+  ci:
+    name: CI
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ci.yml
+
   package:
     name: Package and smoke-test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -79,7 +85,7 @@ jobs:
   publish:
     name: Publish GitHub release
     if: github.ref_type == 'tag'
-    needs: package
+    needs: [ci, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write

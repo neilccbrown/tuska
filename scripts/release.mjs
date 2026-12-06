@@ -4,6 +4,7 @@
 //   release candidate  v2026.1204.1-rc.1, -rc.2, ...
 //   release            v2026.1204.1  (same commit as the candidate it promotes)
 // Pushing a `v*` tag triggers .github/workflows/electron.yml, which builds and publishes a GitHub release.
+// Nothing is tagged unless CI has passed on the commit (asked with `gh`), and the workflow runs CI again before publishing.
 //
 //   node scripts/release.mjs rc                  tag HEAD as the next release candidate and push the tag
 //   node scripts/release.mjs release [rc-tag]    tag a candidate's commit as the release (default: latest candidate)
@@ -67,6 +68,25 @@ export function latestOpenRc(tags) {
     .at(-1)
 }
 
+/** Why a commit may not be tagged, given its CI runs (newest first, as `gh run list` gives them); undefined if CI passed. */
+export function ciProblem(runs) {
+  const latest = runs[0]
+  if (!latest) return 'CI has not run on it; push it and wait for CI'
+  if (latest.status !== 'completed') return 'CI has not finished on it yet'
+  if (latest.conclusion !== 'success') return `CI did not pass on it (${latest.conclusion}): ${latest.url}`
+}
+
+function requireCiSuccess(sha) {
+  let runs
+  try {
+    runs = JSON.parse(execFileSync('gh', ['run', 'list', '--workflow', 'ci.yml', '--event', 'push', '--commit', sha, '--json', 'status,conclusion,url'], { encoding: 'utf8' }))
+  } catch (e) {
+    throw new Error(`Cannot tell whether CI passed, so not tagging. Is \`gh\` installed and signed in? ${e.message}`)
+  }
+  const problem = ciProblem(runs)
+  if (problem) throw new Error(`Not tagging ${sha.slice(0, 7)}: ${problem}`)
+}
+
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 
 function main(argv) {
@@ -103,6 +123,7 @@ function main(argv) {
     throw new Error('Usage: release.mjs rc | release [rc-tag] | status  [--dry-run]')
   }
 
+  requireCiSuccess(git('rev-parse', commit))
   const sha = git('rev-parse', '--short', commit)
   console.log(`${dryRun ? 'Would tag' : 'Tagging'} ${sha} as ${tag}`)
   if (dryRun) return
