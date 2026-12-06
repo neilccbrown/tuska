@@ -25,12 +25,13 @@ Note: you need to already have the "claude" command installed and on your path, 
 
 Tuska currently has quite a limited focus that suits me specifically:
  - A focus on Claude Code CLI.  In theory Copilot and Codex are supported but I've not tested them.
- - Issues and CI support only support Github, not yet Gitlab or other systems
- - A heavy focus on projects which use CI for running tests
- - Centres around use of Git (and only Git, no other VCS)
- - No support for sync between devices
- - Focus on npm-based web systems
- - Focus on small-team or solo projects with rapid AI-based development
+ - Support only for locally-run agents, not cloud-run.
+ - Issues and CI support only support Github, not yet Gitlab or other systems.
+ - A heavy focus on projects which use CI for running tests.
+ - Centres around use of Git (and only Git, no other VCS).
+ - No support for sync between devices.
+ - Focus on npm-based web systems.
+ - Focus on small-team or solo projects with rapid AI-based development.
 
 I may or may not generalise some of this in future.
 
@@ -64,7 +65,7 @@ Plus, the idea of someone who once briefly saw a dead walrus and drew a bad pict
 
 ## Are you an AI proponent?
 
-No.  I think we need better legislation on its environmental effects, and I worry about its societal effects.  But as a working programmer it's clear that unless AI is banned for coding (which I wouldn't object to) or becomes punitively expensive (remains to be seen), that's how we have to work if we don't want to be left behind.  So for my work as it stands right now, this tool suits me on most of my projects.
+No.  I think we need better legislation on its environmental effects, and I worry about its societal effects.  But as a working programmer it's clear that unless AI is banned for coding (which I wouldn't object to) or becomes punitively expensive (remains to be seen), that's how we have to work if we don't want to be left behind.  For my work using AI as it stands right now, this tool suits me on most of my projects.  The tool may well not suit my needs in another few months as things continue to change.
 
 ## Are you an AI coding expert?
 
