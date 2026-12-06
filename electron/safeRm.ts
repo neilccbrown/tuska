@@ -17,6 +17,13 @@ export function allowDeleteRoot(dir: string): void {
   roots.add(path.resolve(dir))
 }
 
+const files = new Set<string>()
+
+/** Allows exactly one file outside the roots (e.g. the restart file the supervisor names), and nothing else near it. */
+export function allowFile(file: string): void {
+  files.add(realish(file))
+}
+
 /** Resolves symlinks in the deepest part of `p` that exists, so not-yet-existing targets can still be judged. */
 function realish(p: string): string {
   const resolved = path.resolve(p)
@@ -29,6 +36,7 @@ function isSafe(target: string): boolean {
   const real = realish(target)
   // A symlink as the final component is removed itself (not followed), so judge where the link lives, not where it points.
   const judged = (() => { try { return fs.lstatSync(target).isSymbolicLink() ? path.join(realish(path.dirname(target)), path.basename(target)) : real } catch { return real } })()
+  if (files.has(judged)) return true
   for (const root of roots) {
     const r = realish(root)
     if (r === path.parse(r).root || r === os.homedir()) continue // never trust a root that is the whole disk or home

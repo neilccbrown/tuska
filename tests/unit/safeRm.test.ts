@@ -46,3 +46,15 @@ describe('audit log and guarded writes', () => {
     safeRm(d)
   })
 })
+
+describe('allowFile', () => {
+  it('allows exactly that file and not its neighbours', async () => {
+    const { allowFile, safeWrite } = await import('../../electron/safeRm')
+    const dir = fs.mkdtempSync(path.join(os.homedir(), '.saferm-allow-'))
+    const f = path.join(dir, 'restart')
+    allowFile(f)
+    safeWrite(f, 'x')
+    expect(() => safeWrite(path.join(dir, 'other'), 'x')).toThrow(/Refusing/)
+    fs.rmSync(dir, { recursive: true })
+  })
+})

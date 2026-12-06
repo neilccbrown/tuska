@@ -49,7 +49,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
-import { setAuditLog } from '../electron/safeRm'
+import { allowFile, setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
@@ -69,6 +69,7 @@ const DATA_DIR = process.env.TUSKA_DATA ?? path.join(os.homedir(), '.tuska-dev')
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
 setAuditLog(path.join(DATA_DIR, 'audit.log'))
+if (process.env.TUSKA_RESTART_FILE) allowFile(process.env.TUSKA_RESTART_FILE) // named by the supervisor, so it is ours to write
 /** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
 const DOGFOOD = process.env.TUSKA_DOGFOOD === '1'
 const SELF_DIR = process.env.TUSKA_DOGFOOD_REPO ?? fileURLToPath(new URL('..', import.meta.url))
