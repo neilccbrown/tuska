@@ -129,7 +129,7 @@ export interface Task {
   effortEstimate?: EffortEstimate
   /** State reported in the current reply, applied when the run finishes. */
   reportedState?: AgentState
-  /** True once the Upload button was used (and no other prompt sent since): the button is then "Done". */
+  /** True once the Contribute button was used, or the agent pushed to the remote, and no other prompt has been sent since: the button is then "Done". */
   uploaded?: boolean
   /** Set once "Done" is clicked: the task is archived when the project's Done condition (`mode`) is met for the pushed commit. */
   finish?: { startedAt: number; mode?: DoneWhen; sha?: string; shaSeenAt?: number; note?: string; pendingRuns?: { name: string; url?: string }[] }

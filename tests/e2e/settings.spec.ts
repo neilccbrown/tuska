@@ -140,7 +140,10 @@ test('Upload is only enabled while there is uncommitted or unpushed work', async
   await ask(page, 'just commit it') // committed but not pushed
   await expect(upload).toBeEnabled()
   await ask(page, 'push it') // everything is now on the remote
-  await expect(upload).toBeDisabled()
+  await expect(upload).toBeHidden()
+  // A push made in chat, not with Contribute, still offers Done (which waits for CI) rather than Contribute or Archive.
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Archive', exact: true })).toHaveCount(0)
 })
 
 // ---- Done: archive once CI has passed ----

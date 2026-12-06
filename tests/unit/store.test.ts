@@ -460,6 +460,15 @@ describe('status polling schedule', () => {
     expect(statsRequests.length).toBeLessThan(2 + 8 + 2)
   })
 
+  it('a push by the agent, however it was asked for, turns the button into Done', async () => {
+    const { S } = await start()
+    const task = ready('push-task')
+    S.projects.value[0].tasks.push(task)
+    expect(task.uploaded).toBeUndefined()
+    agentCb!({ taskId: 'push-task', event: { type: 'remote_updated' } })
+    expect(task.uploaded).toBe(true)
+  })
+
   it('ignores a push event for a task it does not know', async () => {
     await start()
     agentCb!({ taskId: 'no-such-task', event: { type: 'remote_updated' } })

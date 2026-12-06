@@ -169,6 +169,9 @@ function scheduleStats(projectId: string) {
 
 /** The agent just pushed: CI is probably about to start, so check now and keep checking briefly. */
 function noteRemoteUpdated(task: Task) {
+  // Whatever pushed it (the Contribute button, or a chat about fixing CI), the task now has a pushed commit to wait on,
+  // so the button is "Done" rather than "Archive" (which would not wait for CI). The next prompt clears this again.
+  if (!task.archived) task.uploaded = true
   const project = projects.value.find((p) => p.tasks.some((t) => t.id === task.id))
   if (!project) return
   burstUntil.set(project.id, Date.now() + DEFAULT_POLL.burstDurationMs)
