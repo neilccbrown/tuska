@@ -257,7 +257,7 @@ test('the new-project wizard offers three ways of being Done, CI passing by defa
 })
 
 test('Done on a project that waits for a pull request archives once one exists', async ({ page }) => {
-  await addProject(page, FIXTURE_URL, undefined, '', 'A pull request has been created')
+  await addProject(page, FIXTURE_URL, undefined, '', 'A pull request has been created', /^Commit and push to origin main/)
   const asked: { prUrl: string; shas: string[] }[] = []
   let pr: { url: string; number: number } | null = null
   await page.route('**/api/commits-prs', async (route) => {
@@ -283,7 +283,7 @@ test('Done on a project that waits for a pull request archives once one exists',
 })
 
 test('a pull request is looked for in the upstream repository when the project has one', async ({ page }) => {
-  await addProject(page, FIXTURE_URL, 'https://github.com/up/stream.git', '', 'A pull request has been created')
+  await addProject(page, FIXTURE_URL, 'https://github.com/up/stream.git', '', 'A pull request has been created', /^Commit and push to origin main/)
   const asked: string[] = []
   await page.route('**/api/commits-prs', async (route) => {
     const body = route.request().postDataJSON()
