@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { safeRename, safeWrite } from './safeRm'
 
 /** Returns the saved state text, or null if none. A corrupt file is moved aside, not deleted. */
 export function loadState(file: string): string | null {
@@ -13,7 +14,7 @@ export function loadState(file: string): string | null {
     JSON.parse(text)
     return text
   } catch {
-    fs.renameSync(file, `${file}.corrupt-${Date.now()}`)
+    safeRename(file, `${file}.corrupt-${Date.now()}`)
     return null
   }
 }
@@ -26,7 +27,7 @@ export function loadState(file: string): string | null {
 export function saveState(file: string, text: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 })
+  safeWrite(tmp, text, { encoding: 'utf8', mode: 0o600 })
   fs.chmodSync(tmp, 0o600) // the mode above only applies to a newly created file, and a leftover .tmp may be looser
-  fs.renameSync(tmp, file)
+  safeRename(tmp, file)
 }

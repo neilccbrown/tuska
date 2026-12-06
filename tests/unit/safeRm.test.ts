@@ -28,3 +28,21 @@ describe('safeRm', () => {
     fs.rmSync(outside, { recursive: true }); safeRm(d)
   })
 })
+
+describe('audit log and guarded writes', () => {
+  it('records deletions and refusals, and refuses writes outside the allowed folders', async () => {
+    const { setAuditLog, safeWrite, safeRename } = await import('../../electron/safeRm')
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saferm-'))
+    setAuditLog(path.join(d, 'audit.log'))
+    const f = path.join(d, 'f'); fs.writeFileSync(f, 'x')
+    safeRm(f)
+    expect(() => safeRm(os.homedir())).toThrow()
+    expect(() => safeWrite(path.join(os.homedir(), '.saferm-nope'), 'x')).toThrow(/Refusing/)
+    expect(() => safeRename(path.join(d, 'a'), path.join(os.homedir(), '.saferm-nope'))).toThrow(/Refusing/)
+    const log = fs.readFileSync(path.join(d, 'audit.log'), 'utf8')
+    expect(log).toMatch(/ok delete .*\/f\n/)
+    expect(log).toMatch(/refused delete /)
+    expect(log).toMatch(/refused write /)
+    safeRm(d)
+  })
+})

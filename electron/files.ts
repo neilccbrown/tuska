@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { classifyFile, git, grepLiteral, MAX_FILE_BYTES, type ContentSearchResult, type FileRead } from './planet'
+import { safeWrite } from './safeRm'
 
 /**
  * Reading and editing files in a task's own checkout (its "satellite"). The shared planet is never written to; edits
@@ -59,7 +60,7 @@ export function writeCheckoutFile(cwd: string, file: unknown, text: unknown, bas
     const now = classifyFile(fs.readFileSync(real))
     if (now.kind !== 'text' || now.version !== baseVersion) return { ok: false, conflict: true }
   }
-  fs.writeFileSync(real, text, 'utf8') // in place, so the file keeps its permissions
+  safeWrite(real, text, 'utf8') // in place, so the file keeps its permissions
   const saved = classifyFile(Buffer.from(text, 'utf8'))
   return { ok: true, version: saved.kind === 'text' ? saved.version : '' }
 }

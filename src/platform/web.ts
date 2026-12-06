@@ -158,9 +158,9 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ refreshed: boolean }>('POST', '/api/refresh-planet', JSON.stringify({ gitUrl, minutes }))).refreshed
   },
-  async removeCheckout(cwd) {
+  async removeCheckout(cwd, force) {
     await needBackend()
-    await api('POST', '/api/remove-checkout', JSON.stringify({ cwd }))
+    await api('POST', '/api/remove-checkout', JSON.stringify({ cwd, force }))
   },
   async getRepoStats(req) {
     await needBackend()

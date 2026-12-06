@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathWith, resolveBinary } from './bin'
 import { buildEnv } from './env'
-import { git } from './planet'
+import { git, gitDestructive } from './planet'
+import { safeAppend } from './safeRm'
 import { allocatePort } from './ports'
 import type { RepoWorkflow } from './workflow'
 
@@ -221,7 +222,7 @@ function hide(cwd: string, entries: string[]) {
   const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
   const lines = new Set(existing.split('\n'))
   const add = entries.map((e) => `/${e}`).filter((e) => !lines.has(e))
-  if (add.length) fs.appendFileSync(file, `${existing && !existing.endsWith('\n') ? '\n' : ''}# added by tuska: created by the dependency install\n${add.join('\n')}\n`)
+  if (add.length) safeAppend(file, `${existing && !existing.endsWith('\n') ? '\n' : ''}# added by tuska: created by the dependency install\n${add.join('\n')}\n`)
 }
 
 /** Puts back tracked files an install modified, and hides new files it created. Returns what it did. */
@@ -238,7 +239,7 @@ export async function tidyAfterInstall(cwd: string): Promise<{ restored: string[
     else if (code[1] === 'M' || code[1] === 'D') restored.push(file)
   }
   // The checkout is brand new and nothing else has touched it, so these changes can only have come from the install.
-  if (restored.length) await git(cwd, ['checkout', '--', ...restored])
+  if (restored.length) await gitDestructive(cwd, ['checkout', '--', ...restored])
   hide(cwd, hidden)
   return { restored, hidden }
 }

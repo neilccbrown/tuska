@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { safeRm } from './safeRm'
+import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
 import { isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
 import type { ApprovalBroker } from './approvals'
@@ -81,6 +82,7 @@ export function discardPlanet(root: string, gitUrl: string): boolean {
   if (fs.existsSync(checkouts) && fs.readdirSync(checkouts).length) return false
   const planet = planetPath(root, gitUrl)
   if (!isInsidePlanets(root, planet)) return false
+  if (dependentsOfPlanet(root, planet).length) return false // a checkout somewhere still borrows from it
   safeRm(planet)
   return true
 }
@@ -137,10 +139,11 @@ export interface RepoState {
 }
 
 export const git = (cwd: string, args: string[]): Promise<string> =>
-  new Promise((resolve, reject) =>
+  new Promise((resolve, reject) => {
+    try { assertGitSafe(args) } catch (e) { return reject(e) }
     execFile('git', args, { cwd, timeout: 20000, env: { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
-      err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
-  )
+      err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout))
+  })
 
 /**
  * A fingerprint of the checkout's remote-tracking branches. A push updates these (however it was done: `git push`,
@@ -247,9 +250,42 @@ export function refreshProjectPlanet(root: string, gitUrl: string, minutes: unkn
   return refreshPlanetIfStale(root, gitUrl, minutes * 60_000)
 }
 
-/** Deletes a task's working copy. The shared planet it borrows from is left alone. */
-export function removeCheckout(checkoutsRoot: string, cwd: unknown): void {
-  safeRm(validateCheckout(checkoutsRoot, cwd))
+/**
+ * Deletes a task's working copy. The shared planet it borrows from is left alone. Refuses if the copy holds work that
+ * exists nowhere else (uncommitted changes, unpushed commits, stashes) or if that cannot be determined, unless `force`
+ * (the user was warned and chose to delete anyway, or the copy is a brand-new clone that was cancelled).
+ */
+export async function removeCheckout(checkoutsRoot: string, cwd: unknown, force = false): Promise<void> {
+  const dir = validateCheckout(checkoutsRoot, cwd)
+  if (!force && fs.existsSync(path.join(dir, '.git'))) {
+    let state: RepoState
+    try {
+      state = await getRepoState(dir, undefined, checkoutsRoot)
+    } catch (e: any) {
+      throw new Error(`Not deleting ${dir}: could not check it for unsaved work (${e?.message ?? e})`)
+    }
+    if (state.uncommitted || state.unpushed || state.stashes) {
+      throw new Error(`Not deleting ${dir}: it has work that exists nowhere else (${state.uncommitted} uncommitted, ${state.unpushed} unpushed, ${state.stashes} stashed)`)
+    }
+  }
+  safeRm(dir)
+}
+
+/** Checkouts (of any repository) that borrow history from `planet`, found by reading their alternates files. */
+function dependentsOfPlanet(root: string, planet: string): string[] {
+  const found: string[] = []
+  const wanted = path.join(path.resolve(planet), 'objects')
+  for (const repo of fs.existsSync(root) ? fs.readdirSync(root) : []) {
+    const repoDir = path.join(root, repo)
+    if (isInsidePlanets(root, repoDir) || !fs.statSync(repoDir).isDirectory()) continue
+    for (const task of fs.readdirSync(repoDir)) {
+      try {
+        const alt = fs.readFileSync(path.join(repoDir, task, '.git', 'objects', 'info', 'alternates'), 'utf8')
+        if (alt.split('\n').some((l) => path.resolve(l.trim()) === wanted)) found.push(path.join(repoDir, task))
+      } catch { /* not a satellite, or no alternates */ }
+    }
+  }
+  return found
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

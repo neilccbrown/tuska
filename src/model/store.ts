@@ -286,7 +286,7 @@ function runClone(task: Task, gitUrl: string) {
     (path) => {
       if (!cancelledClones.delete(task.id)) return beginSetup(task, path)
       // Cancelled too late to stop it: the copy is not wanted.
-      platform.removeCheckout(path).catch((e) => console.error('Could not delete the cancelled clone', e))
+      platform.removeCheckout(path, true).catch((e) => console.error('Could not delete the cancelled clone', e))
     },
     (e) => {
       if (cancelledClones.delete(task.id)) return
@@ -396,7 +396,7 @@ export async function requestArchive(task: Task) {
 export async function confirmArchive(deleteCopy = false) {
   const task = archiveRequestTask.value
   archiveRequest.value = null
-  if (task) await archive(task, deleteCopy)
+  if (task) await archive(task, deleteCopy, true) // the user saw the warning
 }
 
 export function cancelArchive() {
@@ -428,16 +428,16 @@ function recloneRemoved(task: Task, gitUrl: string) {
 }
 
 /** Deletes the working copy without holding up the UI. A failure keeps the copy: nothing is lost. */
-function removeCopyInBackground(task: Task, path: string) {
+function removeCopyInBackground(task: Task, path: string, force: boolean) {
   const done = platform
-    .removeCheckout(path)
+    .removeCheckout(path, force)
     .then(() => { task.checkout = { state: 'removed' } })
     .catch((e) => console.error('Could not delete the working copy; keeping it', e))
     .finally(() => { pendingRemovals.delete(task.id) })
   pendingRemovals.set(task.id, done)
 }
 
-async function archive(task: Task, deleteCopy: boolean) {
+async function archive(task: Task, deleteCopy: boolean, force = false) {
   stopDevServer(task)
   const copy = deleteCopy && task.checkout?.state === 'ready' ? task.checkout.path : undefined
   // Archive straight away; the (slow) working-copy delete carries on behind the scenes.
@@ -448,7 +448,7 @@ async function archive(task: Task, deleteCopy: boolean) {
   } else {
     task.archived = true
   }
-  if (copy) removeCopyInBackground(task, copy)
+  if (copy) removeCopyInBackground(task, copy, force)
 }
 
 type ApprovalItem = Extract<Task['messages'][number], { kind: 'approval' }>

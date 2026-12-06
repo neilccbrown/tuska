@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { buildEnv } from './env'
+import { safeWrite } from './safeRm'
 
 /**
  * "Dogfood" mode: Tuska running from its own checkout, able to update and restart itself. `npm run dogfood` starts it
@@ -70,5 +71,5 @@ export async function selfStatus(repoDir: string): Promise<DogfoodStatus> {
  */
 export function requestRestart(restartFile: string | undefined, install = false) {
   if (!restartFile) throw new Error('Not running under a supervisor: start it with `npm run dogfood` to enable restarts.')
-  fs.writeFileSync(restartFile, install ? INSTALL_MARKER : String(Date.now()))
+  safeWrite(restartFile, install ? INSTALL_MARKER : String(Date.now()))
 }

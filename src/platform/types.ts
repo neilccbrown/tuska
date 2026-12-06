@@ -231,8 +231,8 @@ export interface Platform {
   getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
   /** Updates the project's shared history from its remote unless that happened within the last `minutes`. Resolves true if it did. */
   refreshPlanet(gitUrl: string, minutes: number): Promise<boolean>
-  /** Deletes a task's working copy from disk. */
-  removeCheckout(cwd: string): Promise<void>
+  /** Deletes a task's working copy from disk. Refuses if it holds unsaved work, unless `force`. */
+  removeCheckout(cwd: string, force?: boolean): Promise<void>
   /** Shows a task's working copy in the system file manager (Finder, Explorer, ...). */
   openFolder(cwd: string): Promise<void>
   /** Opens a terminal in a task's working copy: with the configured command (`{path}` is the folder), else the system's standard terminal. */

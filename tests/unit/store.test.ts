@@ -11,6 +11,7 @@ let statsReply: () => Promise<any>
 let checks = 0
 let removed: string[] = []
 let removeFails = false
+let removeForce: (boolean | undefined)[] = []
 let sent: any[] = []
 let devStarts: any[] = []
 let devStops: string[] = []
@@ -41,7 +42,7 @@ async function loadStore() {
       electronAPI: {
         refreshPlanet: async (url: string, minutes: number) => { planetRefreshes.push([url, minutes]); return planetRefreshReply },
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
-        removeCheckout: async (cwd: string) => { removed.push(cwd); if (removeFails) throw new Error('busy') },
+        removeCheckout: async (cwd: string, force?: boolean) => { removed.push(cwd); removeForce.push(force); if (removeFails) throw new Error('busy') },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
         cloneRepo: (id: string) => cloneImpl(id),
         cancelClone: async () => {},
@@ -66,7 +67,7 @@ async function loadStore() {
   setupCalls = []
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
-  removed = []; removeFails = false
+  removed = []; removeForce = []; removeFails = false
   devStarts = []; devStops = []; devStartFails = undefined; savedState = null
   checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
@@ -149,6 +150,7 @@ describe('archiving', () => {
   it('deletes the working copy of a clean task automatically', async () => {
     await S.requestArchive(task('clean'))
     expect(removed).toEqual(['/c/clean'])
+    expect(removeForce).toEqual([false]) // never forced: the backend double-checks for unsaved work
     expect(task('clean').checkout).toEqual({ state: 'removed' })
   })
   it('keeps the working copy after a warning unless the user opts to delete it', async () => {
@@ -162,6 +164,7 @@ describe('archiving', () => {
     await S.requestArchive(task('dirty'))
     await S.confirmArchive(true)
     expect(removed).toEqual(['/c/dirty'])
+    expect(removeForce).toEqual([true]) // the user saw the warning and chose to delete
     expect(task('dirty').checkout?.state).toBe('removed')
   })
   it('still archives, keeping the working copy, if deletion fails', async () => {

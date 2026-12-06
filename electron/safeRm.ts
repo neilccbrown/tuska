@@ -37,9 +37,58 @@ function isSafe(target: string): boolean {
   return false
 }
 
+let auditFile: string | undefined
+
+/** Where to record every guarded delete, write and refusal (one line each). Unset means no log, which keeps tests quiet. */
+export function setAuditLog(file: string): void {
+  auditFile = path.resolve(file)
+  roots.add(path.dirname(auditFile))
+}
+
+function audit(action: string, target: string, outcome: 'ok' | 'refused'): void {
+  if (!auditFile) return
+  try {
+    fs.mkdirSync(path.dirname(auditFile), { recursive: true })
+    if (fs.existsSync(auditFile) && fs.statSync(auditFile).size > 1024 * 1024) fs.renameSync(auditFile, `${auditFile}.1`)
+    fs.appendFileSync(auditFile, `${new Date().toISOString()} ${outcome} ${action} ${target}\n`)
+  } catch { /* the log must never break the operation it describes */ }
+}
+
+function guard(action: string, target: unknown): string {
+  if (typeof target !== 'string' || !target || !path.isAbsolute(target)) {
+    audit(action, String(target), 'refused')
+    throw new Error(`Refusing to ${action} a non-absolute path: ${String(target)}`)
+  }
+  if (!isSafe(target)) {
+    audit(action, target, 'refused')
+    throw new Error(`Refusing to ${action} outside Tuska's own folders: ${target}`)
+  }
+  return target
+}
+
 /** Deletes `target` (recursively, ignoring a missing one) after checking it is inside an allowed folder. Throws otherwise. */
 export function safeRm(target: string, opts: { recursive?: boolean; force?: boolean } = { recursive: true, force: true }): void {
-  if (typeof target !== 'string' || !target || !path.isAbsolute(target)) throw new Error(`Refusing to delete a non-absolute path: ${String(target)}`)
-  if (!isSafe(target)) throw new Error(`Refusing to delete outside Tuska's own folders: ${target}`)
+  guard('delete', target)
   fs.rmSync(target, opts)
+  audit('delete', target, 'ok')
+}
+
+/** Writes a file (replacing it) after the same check. Checkout files are inside the data folder, so they pass. */
+export function safeWrite(target: string, data: string | Uint8Array, opts?: fs.WriteFileOptions): void {
+  guard('write', target)
+  fs.writeFileSync(target, data, opts)
+}
+
+/** Appends to a file after the same check. */
+export function safeAppend(target: string, data: string): void {
+  guard('write', target)
+  fs.appendFileSync(target, data)
+}
+
+/** Renames after checking both ends: a rename overwrites its destination, so it can destroy a file like a delete does. */
+export function safeRename(from: string, to: string): void {
+  guard('rename', from)
+  guard('rename', to)
+  fs.renameSync(from, to)
+  audit('rename', `${from} -> ${to}`, 'ok')
 }

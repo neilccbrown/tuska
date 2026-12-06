@@ -1,7 +1,8 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
-import { safeRm } from './safeRm'
+import { safeRm, safeRename } from './safeRm'
+import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
 import { buildEnv } from './env'
 
@@ -45,6 +46,16 @@ const ENV = { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' }
 
 /** Runs git and returns stdout; rejects with git's message. */
 export function git(cwd: string, args: string[], timeout = 30000): Promise<string> {
+  try { assertGitSafe(args) } catch (e) { return Promise.reject(e) }
+  return gitUnchecked(cwd, args, timeout)
+}
+
+/** Like `git`, for the one or two places that must run a destructive command, having already established it is wanted. */
+export function gitDestructive(cwd: string, args: string[], timeout = 30000): Promise<string> {
+  return gitUnchecked(cwd, args, timeout)
+}
+
+function gitUnchecked(cwd: string, args: string[], timeout: number): Promise<string> {
   return new Promise((resolve, reject) =>
     execFile('git', args, { cwd, timeout, env: ENV, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
@@ -54,6 +65,7 @@ export function git(cwd: string, args: string[], timeout = 30000): Promise<strin
 /** Runs a long git command (clone/fetch), reporting each progress line git prints. Rejects with git's fatal message. */
 function gitStreaming(args: string[], cwd: string | undefined, onProgress: (line: string) => void, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    try { assertGitSafe(args) } catch (e) { return reject(e) }
     if (signal?.aborted) return reject(new Error('Cancelled'))
     const child = spawn('git', ['-c', 'protocol.ext.allow=never', ...args], { cwd, env: ENV, stdio: ['ignore', 'ignore', 'pipe'] })
     signal?.addEventListener('abort', () => { child.kill(); reject(new Error('Cancelled')) }, { once: true })
@@ -165,7 +177,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
   return withLock(dir, async () => {
     if (fs.existsSync(dir) && !(await planetHealthy(dir))) {
       // Never delete something that may hold the only copy of history; move it aside and rebuild.
-      fs.renameSync(dir, `${dir}.corrupt-${Date.now()}`)
+      safeRename(dir, `${dir}.corrupt-${Date.now()}`)
     }
     if (!fs.existsSync(dir)) {
       onProgress(`Setting up shared history for ${repoNameFromUrl(gitUrl)} (one time per project)`)

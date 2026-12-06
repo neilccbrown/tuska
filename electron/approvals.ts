@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
-import { safeRm } from './safeRm'
+import { safeRm, safeWrite } from './safeRm'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
@@ -101,7 +101,7 @@ export class ApprovalBroker {
     // tool the agent runs could look for it, it is gone.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuska-mcp-')) // created 0700
     const file = path.join(dir, 'mcp.json')
-    fs.writeFileSync(file, JSON.stringify({
+    safeWrite(file, JSON.stringify({
       mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp`, headers: { Authorization: `Bearer ${token}` } } },
     }), { mode: 0o600 })
     const discardConfig = () => safeRm(dir)

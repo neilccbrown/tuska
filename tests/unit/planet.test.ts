@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { cloneRepo, detachFromPlanet, discardPlanet, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
+import { cloneRepo, detachFromPlanet, discardPlanet, removeCheckout, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
 import { ensurePlanet, refreshPlanetIfStale, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
@@ -397,5 +397,46 @@ describe('+/- counts against the planet', () => {
     fs.writeFileSync(path.join(origin, 'work.txt'), '1\n2\n3\n'); git(origin, 'add -A'); git(origin, 'commit -qm squashed')
     git(sat, 'fetch -q origin') // the planet has not been refreshed
     expect(await getRepoState(sat, undefined, root)).toMatchObject({ added: 0, removed: 0 })
+  })
+})
+
+describe('removing a checkout safely', () => {
+  it('deletes a clean checkout without force', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    await removeCheckout(root, sat)
+    expect(fs.existsSync(sat)).toBe(false)
+  })
+
+  it('refuses uncommitted work, unpushed commits and stashes, but obeys force', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    fs.writeFileSync(path.join(sat, 'new.txt'), 'x')
+    await expect(removeCheckout(root, sat)).rejects.toThrow(/exists nowhere else/)
+    git(sat, 'add -A'); git(sat, '-c user.name=t -c user.email=t@t commit -qm work')
+    await expect(removeCheckout(root, sat)).rejects.toThrow(/1 unpushed/)
+    expect(fs.existsSync(sat)).toBe(true)
+    await removeCheckout(root, sat, true)
+    expect(fs.existsSync(sat)).toBe(false)
+  })
+
+  it('refuses a checkout with a stash, and one whose state cannot be read', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    fs.writeFileSync(path.join(sat, 'README.md'), 'changed')
+    git(sat, '-c user.name=t -c user.email=t@t stash')
+    await expect(removeCheckout(root, sat)).rejects.toThrow(/1 stashed/)
+    await removeCheckout(root, sat, true)
+
+    const broken = await cloneRepo(root, 't2', url)
+    fs.rmSync(path.join(broken, '.git', 'HEAD')) // git can no longer read it, so we cannot know it is safe
+    await expect(removeCheckout(root, broken)).rejects.toThrow(/could not check|exists nowhere else/)
+    expect(fs.existsSync(broken)).toBe(true)
+  })
+
+  it('refuses to discard a planet that a checkout still borrows from, even one made under another repo name', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const renamed = path.join(root, 'other-name', 't1')
+    fs.mkdirSync(path.dirname(renamed), { recursive: true })
+    fs.renameSync(sat, renamed)
+    expect(discardPlanet(root, url)).toBe(false)
+    expect(fs.existsSync(planetPath(root, url))).toBe(true)
   })
 })

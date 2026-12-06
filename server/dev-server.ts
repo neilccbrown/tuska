@@ -49,6 +49,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
+import { setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
@@ -67,6 +68,7 @@ const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
 const DATA_DIR = process.env.TUSKA_DATA ?? path.join(os.homedir(), '.tuska-dev')
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
+setAuditLog(path.join(DATA_DIR, 'audit.log'))
 /** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
 const DOGFOOD = process.env.TUSKA_DOGFOOD === '1'
 const SELF_DIR = process.env.TUSKA_DOGFOOD_REPO ?? fileURLToPath(new URL('..', import.meta.url))
@@ -237,8 +239,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return json(res, 200, { refreshed: await refreshProjectPlanet(CHECKOUTS, String(gitUrl), minutes) })
   }
   if (req.method === 'POST' && url.pathname === '/api/remove-checkout') {
-    const { cwd } = JSON.parse(await readBody(req))
-    removeCheckout(CHECKOUTS, cwd)
+    const { cwd, force } = JSON.parse(await readBody(req))
+    await removeCheckout(CHECKOUTS, cwd, force === true)
     return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
