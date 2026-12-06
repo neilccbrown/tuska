@@ -19,7 +19,7 @@ Note: you need to already have the "claude" command installed and on your path, 
 > agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
 > you do not trust.
 
-<img src="docs/images/screenshot.png" alt="Screenshot of Tuska" width="100%">
+<img src="docs/images/screenshot-processed.png" alt="Screenshot of Tuska" width="100%">
 
 ## Limited features
 
