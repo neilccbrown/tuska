@@ -114,15 +114,28 @@ tasks exist**: they borrow history from it. (If you do, the app rebuilds it befo
 This tool runs AI agents and project scripts **on your computer, with your permissions**. In particular:
 
 - **Agents can run commands.** With the default `auto` permission mode, Claude's classifier decides whether routine
-  commands run without asking you. In testing it let through commands like `gh issue view` and `pkill` unprompted. Set
-  `TUSKA_PERMISSION_MODE=acceptEdits` if you want to approve anything beyond edits yourself.
+  commands run without asking you. In testing it let through commands like `gh issue view` and `pkill` unprompted, and
+  this may change. Set `TUSKA_PERMISSION_MODE=acceptEdits` if you want to approve anything beyond edits yourself.
+  `TUSKA_SANDBOX=1` additionally runs the agent's shell commands in an OS sandbox (see
+  [Configuration](#configuration-optional-for-power-users)); `git` and `gh` stay outside it so pushes work.
 - **New tasks install dependencies automatically**, which can run package install scripts, unless your npm
-  configuration disables them. Only add repositories you trust.
-- **The browser dev backend has no login.** It binds to `127.0.0.1` only and rejects requests with an unexpected
-  `Host` or `Origin` header or without the app's custom header, but it can clone repositories and run agents. Do not
-  expose it to a network.
+  configuration disables them (or you set `TUSKA_IGNORE_INSTALL_SCRIPTS=1`). Only add repositories you trust. Programs
+  the app starts get an allow-listed environment, so tokens in your shell are not passed on unless you list them in
+  `TUSKA_ENV_PASSTHROUGH`.
+- **A repository's own Claude settings are ignored by default.** Its hooks and `.mcp.json` servers would otherwise run
+  as soon as an agent starts (`TUSKA_TRUST_PROJECT_CONFIG=1` changes that).
+- **Safeguards on the app's own file and git operations.** Deletes, writes and renames are refused outside the app's
+  own folders, destructive git commands are refused unless a caller explicitly opts in, removing a checkout with
+  unsaved work (uncommitted, unpushed or stashed) is refused unless forced, and a shared-history planet is not
+  discarded while a checkout still borrows from it. Guarded actions and refusals are recorded in `audit.log` in the
+  app's data folder. These guard what Tuska itself does, not commands an agent runs.
+- **The browser dev backend has no login, but only matters if you are developing Tuska.** `npm run dev` starts a small
+  HTTP backend so the interface can run in a browser. The packaged Electron app does not use it and is not affected.
+  It binds to `127.0.0.1` only and rejects requests with an unexpected `Host` or `Origin` header or without the app's
+  custom header, but it can clone repositories and run agents, so do not expose it to a network.
 - **Network use.** Conversations go through your `claude` CLI, to Anthropic, as they would in a terminal. Project status
-  calls GitHub (through `gh`, or anonymously). This project adds no telemetry.
+  calls GitHub (through `gh`, or anonymously). GitLab support exists in the code but is switched off. This project adds
+  no telemetry.
 - **Usage figures are estimates.** Claude reports 5-hour and 7-day usage for your whole account, in whole percent; the
   per-task figures are estimated from token cost.
 
