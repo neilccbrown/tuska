@@ -13,6 +13,8 @@ export interface SendRequest {
   allowRules?: string[]
   /** This task's own dev-server port (web apps only); see setup.ts. */
   devPort?: number
+  /** True when the task already has its title and description, so the agent is not asked for them again. */
+  named?: boolean
   /** The user's own extra instructions, appended to the system prompt after ours. */
   extraInstructions?: string
   /** A model name or alias the harness understands; its own default when absent. */

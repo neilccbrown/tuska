@@ -15,6 +15,8 @@ export interface SendPromptRequest {
   allowRules?: string[]
   /** The task's own dev-server port; the agent is given it and its dev servers are moved onto it. */
   devPort?: number
+  /** The task already has its title and description, so the agent is not asked for them again. */
+  named?: boolean
   /** The user's own extra system-prompt instructions (central setting or the project's override). */
   extraInstructions?: string
   /** Model alias for `--model`; omitted for Claude's default. */

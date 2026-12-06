@@ -320,7 +320,7 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
   }
   if (req.harness !== undefined && req.harness !== null && !isHarnessId(req.harness)) throw new Error('Invalid coding agent')
   const harness = isHarnessId(req.harness) ? req.harness : undefined
-  return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, extraInstructions, model, effort, ...(req.readOnly === true ? { readOnly: true } : {}) } }
+  return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, ...(req.named === true ? { named: true } : {}), extraInstructions, model, effort, ...(req.readOnly === true ? { readOnly: true } : {}) } }
 }
 
 /**

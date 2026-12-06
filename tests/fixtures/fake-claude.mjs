@@ -29,7 +29,7 @@
  *                  and whether a tool was running; "progress-fail" in the log makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
  *   "unfinished" - reports state incomplete
- * Like the real instruction, title/description are given on the first reply of a session only.
+ * Like the real instruction, title/description are given only when the system prompt asks for them (the task has no title yet).
  */
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -187,7 +187,9 @@ process.stdin.on('end', async () => {
     : ''
   const readOnlyReport = flag('--tools') ? `\n\nRead-only: tools=${flag('--tools')} mode=${flag('--permission-mode')} approval=${flag('--permission-prompt-tool') ? 'yes' : 'no'}` : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
-  const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
+  // Like the real agent, it gives a title and description only when the system prompt asks for them (the task has none yet).
+  const asked = !/already has a title/.test(flag('--append-system-prompt') ?? '')
+  const meta = { state, ...(!asked ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
     message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },

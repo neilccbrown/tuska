@@ -808,6 +808,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   if (!task.description || task.manualEdit) {
     task.manualEdit = undefined
     task.title = provisionalTitle(text)
+    task.titleProvisional = true
     task.description = text.length > 400 ? text.slice(0, 400).trimEnd() + '…' : text
   }
   task.reportedState = undefined
@@ -821,7 +822,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, extraInstructions: instructionsFor(project) || undefined, model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
+    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }

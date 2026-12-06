@@ -236,6 +236,31 @@ describe('task completion and description from the agent', () => {
     expect(task.status).toBe('awaiting-input')
     expect(task.title).toBe('Original')
   })
+  it('names the task from the first reply only; later titles and descriptions are ignored', () => {
+    const task = makeTask()
+    apply(task, reply(meta({ state: 'resolved', title: 'First name', description: 'First description.' })))
+    apply(task, result)
+    apply(task, reply(meta({ state: 'resolved', title: 'Second name', description: 'Second description.' })))
+    apply(task, result)
+    expect(task).toMatchObject({ title: 'First name', description: 'First description.' })
+  })
+  it('replaces the title taken from the first prompt with the agent’s, once', () => {
+    const task = makeTask()
+    task.title = 'from the prompt'
+    task.titleProvisional = true
+    apply(task, reply(meta({ state: 'resolved', title: 'Agent name', description: 'Agent description.' })))
+    expect(task).toMatchObject({ title: 'Agent name', description: 'Agent description.', titleProvisional: undefined })
+    apply(task, reply(meta({ state: 'resolved', title: 'Drifted' })))
+    expect(task.title).toBe('Agent name')
+  })
+  it('keeps waiting for a title if the first reply had none', () => {
+    const task = makeTask()
+    apply(task, reply(meta({ state: 'incomplete' })))
+    apply(task, result)
+    expect(task.title).toBeUndefined()
+    apply(task, reply(meta({ state: 'resolved', title: 'Late name', description: 'Late description.' })))
+    expect(task).toMatchObject({ title: 'Late name', description: 'Late description.' })
+  })
   it('keeps a reply that is only a meta block from producing an empty message', () => {
     const task = makeTask()
     apply(task, reply(meta({ state: 'resolved' })))

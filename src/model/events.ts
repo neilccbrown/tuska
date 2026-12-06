@@ -144,8 +144,12 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       if (estimate) task.effortEstimate = estimate
       const { text, meta } = extractTaskMeta(withoutEstimate)
       if (meta?.state) task.reportedState = meta.state
-      if (meta?.title) task.title = meta.title
-      if (meta?.description) task.description = meta.description
+      // The first reply names the task; later titles are ignored, so a name only changes if the user renames it.
+      if (meta?.title && (!task.title || task.titleProvisional)) {
+        task.title = meta.title
+        task.titleProvisional = undefined
+        if (meta.description) task.description = meta.description
+      }
       const { body, verification } = splitVerification(text)
       if (body) task.messages.push({ kind: 'assistant', text: body })
       if (verification) task.messages.push({ kind: 'verification', text: verification })

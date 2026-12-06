@@ -76,8 +76,9 @@ To add another: implement `AgentBackend`, translate its output into the events a
 `AgentRunner.backend` a case for it.
 
 The app appends a system prompt (`electron/prompts.ts`) asking each reply to end with a `## Verification` section and a
-small `<task-meta>` JSON line (state `resolved` / `needs-input` / `incomplete`, and on the first reply a short title and
-description). The parser strips those out of the visible text and uses them for the status icon, the task title and the
+small `<task-meta>` JSON line (state `resolved` / `needs-input` / `incomplete`). Until a task has a title, the prompt also
+asks for a short title and description; once it has one the request is left out, and the app ignores any later title, so a
+task is named by its first reply and only the user renames it after that. The parser strips those out of the visible text and uses them for the status icon, the task title and the
 description.
 
 ### Permissions

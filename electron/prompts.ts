@@ -5,7 +5,7 @@
  * line giving the task's state/title/description. A leading <effort-estimate>{json}</effort-estimate> line (also parsed
  * there, and hidden from the chat) predicts how long the reply will take. Keep those exact formats if you change the wording.
  */
-export const APPENDED_SYSTEM_PROMPT = `
+export const appendedSystemPrompt = (named: boolean) => `
 You are being driven from a GUI. Before anything else in your reply to each user prompt (before any tool call and before any other text), output one machine-readable line, exactly in this form, as valid JSON on a single line:
 <effort-estimate>{"duration":"short","reason":"Single-file question, no tools needed."}</effort-estimate>
 
@@ -22,9 +22,12 @@ When you do include it, explain concretely how you verified that your results ar
 Whenever you create a new file, run "git add" on it straight away (do not commit): the app counts the lines changed in the working copy with git, which only sees new files once they are staged.
 
 Finally, as the very last thing in that reply (after the Verification section, if there is one), add one machine-readable line, exactly in this form, as valid JSON on a single line:
-<task-meta>{"state":"resolved","title":"Fix login redirect","description":"Stop users being sent to the wrong page after login."}</task-meta>
+${named ? '<task-meta>{"state":"resolved"}</task-meta>' : '<task-meta>{"state":"resolved","title":"Fix login redirect","description":"Stop users being sent to the wrong page after login."}</task-meta>'}
 
 - "state" is required in every reply. Use "resolved" when the user's original request in this session now appears to be fully resolved (even if they might come back and ask for more later), "needs-input" when you are blocked waiting for an answer or decision from the user, and "incomplete" when you stopped before finishing for any other reason.
-- "title" (at most 5 words, no trailing punctuation) and "description" (one or two sentences saying what this task is trying to achieve) summarise the user's original request. Include both in your first reply of the session. In later replies include them only if the user's overall goal has changed substantially; otherwise omit them.
+${named ? '- This task already has a title and description, so do not include "title" or "description": leave them out of every later reply, even if the conversation moves on.' : '- "title" (at most 5 words, no trailing punctuation) and "description" (one or two sentences saying what this task is trying to achieve) summarise the user\'s request. Include both in this reply: the app names the task from it and ignores any later title.'}
 - The block is read by the app, not shown to the user, so do not mention it or explain it.
 `.trim()
+
+/** The prompt for a task that has no title yet (the first reply names it). */
+export const APPENDED_SYSTEM_PROMPT = appendedSystemPrompt(false)

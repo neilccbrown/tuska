@@ -122,6 +122,8 @@ export interface Task {
   background?: string[]
   /** Short label shown in the task list; from the agent, or provisionally from the first prompt. */
   title?: string
+  /** True while `title` and `description` are only taken from the first prompt; the agent's first reply replaces them, once. */
+  titleProvisional?: boolean
   /** Name the user chose via Rename; permanently overrides `title`. Blank/unset means the AI title shows. */
   customTitle?: string
   /** What the task is trying to achieve; shown at the top of the task's pane. */
