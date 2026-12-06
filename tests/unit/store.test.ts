@@ -106,7 +106,7 @@ describe('archiving', () => {
     S.selectedId.value = 'dirty'
     await S.requestArchive(task('dirty'))
     expect(task('dirty').archived).toBeFalsy()
-    expect(S.archiveRequest.value).toEqual({ taskId: 'dirty', state: repoState })
+    expect(S.archiveRequest.value).toEqual({ taskId: 'dirty', state: repoState, via: 'archive' })
     S.confirmArchive()
     expect(task('dirty').archived).toBe(true)
     expect(S.selectedId.value).toBeUndefined() // the archived task is deselected
@@ -1014,5 +1014,81 @@ describe('auto-fetching the shared history', () => {
     focusHandler!()
     await new Promise((r) => setTimeout(r, 5))
     expect(planetRefreshes).toEqual([['u', 10]])
+  })
+})
+
+describe('usage statistics', () => {
+  // Last in the file: sending a prompt starts a run that these tests never finish, which would make a later usage-meter
+  // calibration test see an overlapping run.
+  let S: Awaited<ReturnType<typeof loadStore>>
+  const used = { messages: [{ kind: 'user' as const, text: 'hi' }] }
+  const task = (id: string) => S.projects.value[0].tasks.find((t) => t.id === id)!
+  let T: typeof import('../../src/model/telemetry')
+  const prompts = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'user' as const, text: `prompt ${i}` }))
+  beforeEach(async () => {
+    S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('clean', used), ready('dirty', used), ready('busy', { status: 'running' }), ready('blank', { messages: [] })] }]
+    T = await import('../../src/model/telemetry'); T.resetTelemetry()
+  })
+
+  it('counts a task archived by the archive action, with its prompts and age in minutes, and no words', async () => {
+    S.projects.value[0].tasks.push(ready('aged', { messages: prompts(3), createdAt: Date.now() - 10 * 60_000 }))
+    await S.requestArchive(task('aged'))
+    const c = T.currentCounters()
+    expect(c.archived).toEqual({ done: 0, archive: 1 })
+    expect(c.messagesPerTask).toEqual([3])
+    expect(c.taskMinutes).toHaveLength(1)
+    expect(c.taskMinutes[0]).toBeGreaterThanOrEqual(10)
+    expect(c.taskMinutes[0]).toBeLessThan(11)
+    expect(JSON.stringify(c)).not.toContain('prompt 0')
+  })
+  it('counts a task made before creation times were recorded, without a duration', async () => {
+    await S.requestArchive(task('clean'))
+    expect(T.currentCounters()).toMatchObject({ archived: { done: 0, archive: 1 }, messagesPerTask: [1], taskMinutes: [] })
+  })
+  it('counts a task finished by Done as done', async () => {
+    await S.requestArchive(task('clean'), 'done')
+    expect(T.currentCounters().archived).toEqual({ done: 1, archive: 0 })
+  })
+  it('remembers how it was archived across the unsaved-work question', async () => {
+    repoState = { uncommitted: 1, unpushed: 0, stashes: 0 }
+    await S.requestArchive(task('dirty'), 'done')
+    expect(S.archiveRequest.value?.via).toBe('done')
+    expect(T.currentCounters().archived).toEqual({ done: 0, archive: 0 }) // not archived yet
+    S.confirmArchive()
+    expect(T.currentCounters().archived).toEqual({ done: 1, archive: 0 })
+  })
+  it('counts nothing when the question is cancelled, a blank session is dropped, or the task is busy', async () => {
+    repoState = { uncommitted: 1, unpushed: 0, stashes: 0 }
+    await S.requestArchive(task('dirty'))
+    S.cancelArchive()
+    repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }
+    await S.requestArchive(task('blank'))
+    await S.requestArchive(task('busy'))
+    expect(T.currentCounters()).toMatchObject({ archived: { done: 0, archive: 0 }, messagesPerTask: [], taskMinutes: [] })
+  })
+  it('counts tasks created, projects added and removed, contributes and runs', async () => {
+    S.addProject('https://example.com/a/new.git')
+    S.addTask('p')
+    S.uploadTask(S.projects.value[0], task('clean'))
+    S.removeProject(S.projects.value.find((p) => p.gitUrl === 'https://example.com/a/new.git')!.id)
+    expect(T.currentCounters()).toMatchObject({ tasksCreated: 1, contribute: 1, features: { project_added: 1, project_removed: 1 } })
+  })
+  it('counts Engage conversations once and each message', async () => {
+    const p = S.projects.value[0]
+    S.sendEngage(p, task('clean'), 'first')
+    expect(T.currentCounters().engage).toEqual({ sessions: 1, messages: 1 })
+    task('clean').engage!.status = 'idle'
+    S.sendEngage(p, task('clean'), 'second')
+    expect(T.currentCounters().engage).toEqual({ sessions: 1, messages: 2 })
+  })
+  it('does not count an Engage message that was never sent (empty, or the task is busy)', async () => {
+    S.sendEngage(S.projects.value[0], task('clean'), '   ')
+    expect(T.currentCounters().engage).toEqual({ sessions: 0, messages: 0 })
+  })
+  it('counts a task made now with a creation time, so its age can be measured later', async () => {
+    S.addTask('p')
+    const made = S.projects.value[0].tasks.at(-1)!
+    expect(made.createdAt).toBeGreaterThan(Date.now() - 5000)
   })
 })

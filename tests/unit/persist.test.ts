@@ -15,6 +15,12 @@ describe('persistence', () => {
     expect(out.projects[0].tasks[0]).toMatchObject({ id: 'a', archived: true, sessionId: 's', sessionStarted: true, draft: 'unsent' })
   })
 
+  it('keeps when a task was created (for the usage statistics), and copes with older saves that have none', () => {
+    const out = deserialize(serialize([project([makeTask({ id: 'a', createdAt: 1_700_000_000_000 }), makeTask({ id: 'b' })])], undefined))
+    expect(out.projects[0].tasks[0].createdAt).toBe(1_700_000_000_000)
+    expect(out.projects[0].tasks[1].createdAt).toBeUndefined()
+  })
+
   it('keeps a project’s dev command (even "don’t start one") and a task’s pending question, but not a running dev server', () => {
     const p = { ...project([makeTask({ id: 'a', awaitingDevCommand: true, devServer: { status: 'running', log: ['x'] } })]), devCommand: 'npm run dev' }
     const out = deserialize(serialize([p, { ...project([]), id: 'q', devCommand: '' }], undefined))

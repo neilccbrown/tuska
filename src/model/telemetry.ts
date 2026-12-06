@@ -167,7 +167,9 @@ export async function sendNow(deps: Pick<TelemetryDeps, 'projectCount' | 'send' 
   try {
     const now = (deps.now ?? Date.now)()
     const { report, covered } = buildReport(deps.projectCount(), now)
-    if (!(await deps.send(report).catch(() => false))) return false
+    let accepted = false
+    try { accepted = await deps.send(report) } catch { /* the host could not be reached: keep the counts */ }
+    if (!accepted) return false
     forget(report, covered, now)
     lastSent = now
     try { localStorage.setItem(SENT_KEY, String(now)) } catch { /* it would be sent again sooner than a day, at worst */ }
