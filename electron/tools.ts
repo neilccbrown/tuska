@@ -26,6 +26,13 @@ export function openFolder(dir: string, platform: NodeJS.Platform = process.plat
   return launch('xdg-open', [dir], {})
 }
 
+/** Opens a file in the system's default program for its type. The caller must have checked the path. */
+export function openFile(file: string, platform: NodeJS.Platform = process.platform): Promise<void> {
+  if (platform === 'darwin') return launch('open', [file], {})
+  if (platform === 'win32') return launch('explorer.exe', [file], {})
+  return launch('xdg-open', [file], {})
+}
+
 /** Opens a terminal in `dir`: the configured command if there is one (run in a shell, in `dir`), else the system's standard terminal. */
 export async function openTerminal(dir: string, command?: string, platform: NodeJS.Platform = process.platform): Promise<void> {
   const custom = command?.trim()

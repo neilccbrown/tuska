@@ -230,6 +230,39 @@ test('files are highlighted by their extension, and binary or huge files are not
   await expect(page.getByText('too large to show (5120 KB)')).toBeVisible()
 })
 
+test('a binary file in a checkout can be opened in the system viewer, after a warning', async ({ page, request }) => {
+  await addProject(page)
+  await clickNewTask(page)
+  await checkoutPath(request)
+  const opened: any[] = []
+  await page.route('**/api/open-file', (route) => { opened.push(route.request().postDataJSON()); return route.fulfill({ status: 204 }) })
+  await page.route('**/api/checkout-file', (route) => route.fulfill({ json: { kind: 'binary' } }))
+  await taskRow(page, 'Task 1').click({ button: 'right' })
+  await page.getByRole('menu').getByText('Files…').click()
+  await tree(page).getByRole('treeitem', { name: 'README.md' }).click({ timeout: 30000 })
+  const button = page.getByTestId('open-external')
+  await expect(button).toBeVisible()
+
+  // Declining the warning opens nothing.
+  const messages: string[] = []
+  page.once('dialog', (d) => { messages.push(d.message()); void d.dismiss() })
+  await button.click()
+  await expect.poll(() => messages.length).toBe(1)
+  expect(messages[0]).toContain('Only open files you trust')
+  expect(opened).toHaveLength(0)
+
+  // Accepting asks the host to open that file of the checkout.
+  page.once('dialog', (d) => void d.accept())
+  await button.click()
+  await expect.poll(() => opened.length).toBe(1)
+  expect(opened[0].path).toBe('README.md')
+})
+
+test('the host refuses to open a file outside the checkouts', async ({ request }) => {
+  const res = await request.post('/api/open-file', { headers: { 'x-tuska': '1' }, data: JSON.stringify({ cwd: '/etc', path: 'hosts' }) })
+  expect(res.ok()).toBe(false)
+})
+
 test('saving over a file that changed on disk offers to overwrite or reload; unsaved edits are guarded', async ({ page, request }) => {
   await addProject(page)
   await clickNewTask(page)

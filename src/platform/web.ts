@@ -198,6 +198,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api('POST', '/api/default-branch-ci', JSON.stringify(req))) ?? undefined
   },
+  async openCheckoutFile(req) {
+    await needBackend()
+    await api('POST', '/api/open-file', JSON.stringify(req))
+  },
   async openFolder(cwd) {
     await needBackend()
     await api('POST', '/api/open-folder', JSON.stringify({ cwd }))

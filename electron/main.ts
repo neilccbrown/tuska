@@ -5,7 +5,7 @@ import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
-import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
+import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
@@ -15,7 +15,7 @@ import { loadState, saveState } from './state'
 import { checkForUpdate } from './updates'
 import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
-import { openFolder, openTerminal } from './tools'
+import { openFile, openFolder, openTerminal } from './tools'
 import { allowDeleteRoot, setAuditLog } from './safeRm'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
@@ -178,6 +178,7 @@ handle('agent:interrupt', (_e, taskId: string) => {
   return runner.interrupt(String(taskId))
 })
 
+handle('checkout:open-file', (_e, req: { cwd?: unknown; path?: unknown }) => openFile(resolveInCheckout(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path)))
 handle('checkout:open-folder', (_e, cwd: string) => openFolder(validateCheckout(checkoutsRoot(), cwd)))
 handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerminal(validateCheckout(checkoutsRoot(), cwd), typeof command === 'string' ? command : undefined))
 

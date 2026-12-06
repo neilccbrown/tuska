@@ -92,6 +92,8 @@ export const de: Messages = {
   'files.readOnly': 'Schreibgeschützt. „Bearbeiten“ startet eine neue Aufgabe mit eigener Arbeitskopie.',
   'files.opening': 'Wird geöffnet…',
   'files.binary': 'Dies ist eine Binärdatei und kann nicht angezeigt werden.',
+  'files.openExternal': 'Im Systemprogramm öffnen',
+  'files.openExternalWarn': 'Beim Öffnen wird das mit der Datei verknüpfte Programm gestartet. Öffne nur Dateien, denen du vertraust.\n\n{path} öffnen?',
   'files.large': 'Diese Datei ist zu groß zum Anzeigen ({kb} KB).',
   'files.conflict': 'Diese Datei hat sich geändert, seit Sie sie geöffnet haben (vielleicht vom Agenten).',
   'files.overwrite': 'Überschreiben',

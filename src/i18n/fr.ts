@@ -92,6 +92,8 @@ export const fr: Messages = {
   'files.readOnly': 'Lecture seule. « Modifier » démarre une nouvelle tâche avec sa propre copie de travail.',
   'files.opening': 'Ouverture…',
   'files.binary': 'Ce fichier est binaire et ne peut pas être affiché.',
+  'files.openExternal': 'Ouvrir avec le programme système',
+  'files.openExternalWarn': "L'ouverture lance le programme associé à ce type de fichier. N'ouvrez que des fichiers de confiance.\n\nOuvrir {path} ?",
   'files.large': 'Ce fichier est trop volumineux pour être affiché ({kb} Ko).',
   'files.conflict': 'Ce fichier a changé sur le disque depuis son ouverture (l’agent l’a peut-être modifié).',
   'files.overwrite': 'Écraser',

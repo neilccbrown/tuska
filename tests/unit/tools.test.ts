@@ -17,7 +17,7 @@ vi.mock('node:child_process', () => ({
   },
 }))
 
-const { expandTerminalCommand, openFolder, openTerminal, quotePath } = await import('../../electron/tools')
+const { expandTerminalCommand, openFile, openFolder, openTerminal, quotePath } = await import('../../electron/tools')
 
 beforeEach(() => { calls = []; missing = new Set(); unref = 0 })
 
@@ -54,6 +54,24 @@ describe('openFolder', () => {
   it('rejects when the launcher cannot be started', async () => {
     missing.add('xdg-open')
     await expect(openFolder('/work/t1', 'linux')).rejects.toThrow(/ENOENT/)
+  })
+})
+
+describe('openFile', () => {
+  it.each([
+    ['darwin', 'open'],
+    ['win32', 'explorer.exe'],
+    ['linux', 'xdg-open'],
+  ] as const)('hands the file to the default program on %s', async (platform, cmd) => {
+    await openFile('/work/t1/logo.png', platform)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ cmd, args: ['/work/t1/logo.png'] })
+    expect(calls[0].opts).toMatchObject({ detached: true, stdio: 'ignore' })
+    expect(unref).toBe(1)
+  })
+  it('rejects when the launcher cannot be started', async () => {
+    missing.add('xdg-open')
+    await expect(openFile('/work/t1/logo.png', 'linux')).rejects.toThrow(/ENOENT/)
   })
 })
 

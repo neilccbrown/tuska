@@ -104,6 +104,11 @@ async function reveal(path: string) {
 
 // ---- The open file
 const openPath = ref('')
+/** Hands the open file to the system's default program, after a warning (the file may be untrusted). */
+async function openExternal() {
+  if (!cwd.value || !window.confirm(t('files.openExternalWarn', { path: openPath.value }))) return
+  try { await platform.openCheckoutFile({ cwd: cwd.value, path: openPath.value }) } catch (e) { fileError.value = e instanceof Error ? e.message : String(e) }
+}
 const openLine = ref<number>()
 /** The editor scroll position to restore the first time the remembered file is shown. */
 const restoreScroll = ref<number | undefined>(props.initialState?.scroll)
@@ -315,7 +320,10 @@ const heading = computed(() => (props.task ? t('files.taskTitle') : t('files.tit
         <p v-if="saveError" class="banner error" role="alert">{{ saveError }}</p>
         <p v-if="fileLoading" class="empty pad" role="status">{{ t('files.opening') }}</p>
         <p v-else-if="fileError" class="error pad" role="alert">{{ fileError }}</p>
-        <p v-else-if="file?.kind === 'binary'" class="empty pad">{{ t('files.binary') }}</p>
+        <div v-else-if="file?.kind === 'binary'" class="empty pad">
+          <p>{{ t('files.binary') }}</p>
+          <button v-if="cwd" class="act" type="button" data-testid="open-external" @click="openExternal">{{ t('files.openExternal') }}</button>
+        </div>
         <p v-else-if="file?.kind === 'large'" class="empty pad">{{ t('files.large', { kb: Math.round(file.size / 1024) }) }}</p>
         <CodeEditor
           v-else-if="file?.kind === 'text'"

@@ -93,6 +93,8 @@ export const en = {
   'files.readOnly': 'Read-only. Edit starts a new task with its own working copy.',
   'files.opening': 'Opening…',
   'files.binary': 'This is a binary file and cannot be shown.',
+  'files.openExternal': 'Open in system viewer',
+  'files.openExternalWarn': 'Opening a file runs the program your system associates with it. Only open files you trust.\n\nOpen {path}?',
   'files.large': 'This file is too large to show ({kb} KB).',
   'files.conflict': 'This file changed on disk since you opened it (the agent may have edited it).',
   'files.overwrite': 'Overwrite',

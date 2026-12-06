@@ -25,6 +25,7 @@ interface ElectronAPI {
   getCommitsCi(req: { ciUrl?: string; shas: string[] }): Promise<Record<string, CommitCi>>
   getCommitsPrs(req: { prUrl?: string; shas: string[] }): Promise<Record<string, CommitPr | null>>
   getDefaultBranchCi(req: { ciUrl?: string; shas: string[] }): Promise<DefaultBranchCi | undefined>
+  openCheckoutFile(req: { cwd: string; path: string }): Promise<void>
   openFolder(cwd: string): Promise<void>
   openTerminal(cwd: string, command?: string): Promise<void>
   listIssues(req: IssueQuery): Promise<IssueList>
@@ -79,6 +80,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     getCommitsCi: (req) => api.getCommitsCi(req),
     getCommitsPrs: (req) => api.getCommitsPrs(req),
     getDefaultBranchCi: (req) => api.getDefaultBranchCi(req),
+    openCheckoutFile: (req) => api.openCheckoutFile(req),
     openFolder: (cwd) => api.openFolder(cwd),
     openTerminal: (cwd, command) => api.openTerminal(cwd, command),
     listIssues: (req) => api.listIssues(req),

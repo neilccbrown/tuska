@@ -54,7 +54,7 @@ import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approva
 import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
-import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
+import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
@@ -64,7 +64,7 @@ import { isHarnessId } from '../electron/agentEvents'
 import { DevServerRunner, validateDevStart, validateRunStart } from '../electron/devserver'
 import { requestRestart, selfStatus, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
-import { openFolder, openTerminal } from '../electron/tools'
+import { openFile, openFolder, openTerminal } from '../electron/tools'
 import { loadState, saveState } from '../electron/state'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
@@ -185,6 +185,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/checkout-file-write') {
     const { cwd, path: file, text, baseVersion, force } = JSON.parse(await readBody(req))
     return json(res, 200, writeCheckoutFile(validateCheckout(CHECKOUTS, cwd), file, text, baseVersion, !!force))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/open-file') {
+    const { cwd, path: file } = JSON.parse(await readBody(req))
+    await openFile(resolveInCheckout(validateCheckout(CHECKOUTS, cwd), file))
+    return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/open-folder') {
     const { cwd } = JSON.parse(await readBody(req))
