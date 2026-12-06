@@ -71,6 +71,9 @@ function repairTask(t: Task, orphanedApprovals: string[]): Task {
     // The clone process died with the app; the partial checkout is not usable.
     task.checkout = { state: 'error', error: 'The clone was interrupted when the app closed.' }
     task.status = 'error'
+  } else if (task.status === 'background') {
+    task.status = 'awaiting-input' // the process went with the app; nothing will wake the agent now
+    task.background = undefined
   } else if (task.status === 'running') {
     for (const m of task.messages) if (m.kind === 'tool' && m.status === 'running') m.status = 'error'
     task.messages.push({ kind: 'error', text: 'Interrupted: the app was closed while the agent was working. You can send another prompt to continue.', interrupted: true })

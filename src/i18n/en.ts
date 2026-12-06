@@ -326,6 +326,7 @@ export const en = {
   'chat.hint.start': 'Edit the prompt below and press Enter to start.',
   'chat.working': 'Working…',
   'chat.waiting': 'Waiting for you…',
+  'chat.background': 'Waiting on background work…',
   'chat.resend': 'Resend last prompt',
   'chat.ci.title': 'Open the failed CI run in a new window',
   'chat.ph.none': 'Describe what you want done',

@@ -1,7 +1,8 @@
 import type { HarnessId } from '../../electron/agentEvents'
 import type { TaskTypeId } from './taskTypes'
 
-export type TaskStatus = 'idle' | 'running' | 'awaiting-input' | 'error' | 'done'
+/** `background`: the agent ended its turn but its process is alive with background work (a command, sub-agent, monitor or wakeup) that will make it write more when it finishes. */
+export type TaskStatus = 'idle' | 'running' | 'background' | 'awaiting-input' | 'error' | 'done'
 
 export interface TokenUsage {
   input: number
@@ -117,6 +118,8 @@ export interface Task {
   id: string
   name: string
   status: TaskStatus
+  /** Ids of the tool calls this run started that keep working in the background (see `startsBackgroundWork`). */
+  background?: string[]
   /** Short label shown in the task list; from the agent, or provisionally from the first prompt. */
   title?: string
   /** Name the user chose via Rename; permanently overrides `title`. Blank/unset means the AI title shows. */

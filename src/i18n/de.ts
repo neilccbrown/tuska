@@ -325,6 +325,7 @@ export const de: Messages = {
   'chat.hint.start': 'Bearbeiten Sie die Eingabe unten und drücken Sie Enter zum Starten.',
   'chat.working': 'Arbeitet…',
   'chat.waiting': 'Wartet auf Sie…',
+  'chat.background': 'Wartet auf Hintergrundarbeit…',
   'chat.resend': 'Letzte Eingabe erneut senden',
   'chat.ci.title': 'Den fehlgeschlagenen CI-Lauf in einem neuen Fenster öffnen',
   'chat.ph.none': 'Beschreiben Sie, was erledigt werden soll',

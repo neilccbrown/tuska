@@ -360,3 +360,31 @@ describe('other coding agents', () => {
     expect(task.messages.at(-1)).toMatchObject({ kind: 'summary', costUsd: 0, totalCostUsd: 0 })
   })
 })
+
+describe('background work', () => {
+  const result = { type: 'result', is_error: false, duration_ms: 1, num_turns: 1, total_cost_usd: 0, permission_denials: [] }
+  const say = (text: string) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+
+  it('waits on a background command, resumes when the agent speaks again, then settles', () => {
+    const task = makeTask()
+    ;[toolUse('1', 'Bash', { command: 'npm test', run_in_background: true }), toolResult('1', 'started'), say('Running in the background.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('background')
+    apply(task, say('The specs passed.'))
+    expect(task.status).toBe('running')
+    apply(task, result)
+    expect(task.status).toBe('awaiting-input')
+  })
+
+  it('ignores foreground commands', () => {
+    const task = makeTask()
+    ;[toolUse('1', 'Bash', { command: 'ls' }), toolResult('1', 'x'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('awaiting-input')
+  })
+
+  it('settles when the process exits while waiting, honouring a resolved state', () => {
+    const task = makeTask()
+    ;[toolUse('1', 'Bash', { command: 'x', run_in_background: true }), say('<task-meta>{"state":"resolved"}</task-meta>'), result, { type: 'process_exit', code: 0, stderr: '' }].forEach((e) => apply(task, e))
+    expect(task.status).toBe('done')
+    expect(task.background).toBeUndefined()
+  })
+})

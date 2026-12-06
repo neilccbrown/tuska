@@ -288,7 +288,7 @@ const diff = computed(() => {
         </div>
         <TranscriptItem v-else :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
       </template>
-      <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">{{ t('chat.working') }}<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else>{{ t('chat.waiting') }}</template>
+      <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">{{ t('chat.working') }}<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else-if="task.status === 'background'">{{ t('chat.background') }}</template><template v-else>{{ t('chat.waiting') }}</template>
         <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-if="showProgress" type="button" class="secondary progress-btn" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
       </div>

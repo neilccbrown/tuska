@@ -325,6 +325,7 @@ export const fr: Messages = {
   'chat.hint.start': 'Modifiez l’invite ci-dessous et appuyez sur Entrée pour commencer.',
   'chat.working': 'Travail en cours…',
   'chat.waiting': 'En attente de votre réponse…',
+  'chat.background': 'En attente de tâches en arrière-plan…',
   'chat.resend': 'Renvoyer la dernière invite',
   'chat.ci.title': 'Ouvrir l’exécution CI en échec dans une nouvelle fenêtre',
   'chat.ph.none': 'Décrivez ce que vous voulez faire',

@@ -56,6 +56,15 @@ export function extractEffortEstimate(text: string): { text: string; estimate?: 
   return { text: stripped.trim(), estimate }
 }
 
+/**
+ * True for a tool call that carries on after it returns, and whose completion makes the harness wake the agent to write
+ * more: a background command or sub-agent, a monitor, a scheduled wakeup or a cron job.
+ */
+export function startsBackgroundWork(name: string, input: Record<string, unknown> | undefined): boolean {
+  if (name === 'Bash' || name === 'Agent' || name === 'Task') return input?.run_in_background === true
+  return ['Monitor', 'ScheduleWakeup', 'CronCreate'].includes(name)
+}
+
 /** A short label from a prompt, used until the agent supplies a real title. */
 export function provisionalTitle(prompt: string, max = 40): string {
   const line = prompt.trim().split('\n')[0].replace(/\s+/g, ' ')
@@ -99,6 +108,13 @@ export function fail(task: Task, text: string) {
   task.status = 'error'
 }
 
+/** A new burst of agent output after the turn ended means the background work finished and woke the agent. */
+function resumeFromBackground(task: Task) {
+  if (task.status !== 'background') return
+  task.status = 'running'
+  task.background = undefined // the ones still going will be noticed again if the agent starts them anew
+}
+
 /**
  * Applies one harness-neutral agent event (see electron/agentEvents.ts) to a task: typed transcript items and status
  * changes. Pure apart from mutating `task`. Each backend translates its own wire format into these events first.
@@ -123,6 +139,7 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
     }
     case 'text': {
       if (!ev.text.trim()) break
+      resumeFromBackground(task)
       const { text: withoutEstimate, estimate } = extractEffortEstimate(ev.text)
       if (estimate) task.effortEstimate = estimate
       const { text, meta } = extractTaskMeta(withoutEstimate)
@@ -135,9 +152,12 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       break
     }
     case 'thinking':
+      if (ev.text.trim()) resumeFromBackground(task)
       if (ev.text.trim()) task.messages.push({ kind: 'thinking', text: ev.text })
       break
     case 'tool_start':
+      resumeFromBackground(task)
+      if (startsBackgroundWork(ev.name, ev.input) && !ev.parentId) (task.background ??= []).push(ev.id)
       task.messages.push({ kind: 'tool', id: ev.id, name: ev.name, input: ev.input ?? {}, status: 'running', parentId: ev.parentId })
       break
     case 'tool_end': {
@@ -158,6 +178,8 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       else {
         // The agent's turn is over. If it says the original request is resolved the task is done (the user
         // can still come back with more); otherwise it's waiting for us.
+        // Unless background work is pending: the process stays alive and will write more once that finishes.
+        if (task.background?.length) { task.status = 'background'; break } // keep reportedState for when it settles
         task.status = task.reportedState === 'resolved' ? 'done' : 'awaiting-input'
       }
       task.reportedState = undefined
@@ -168,6 +190,12 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       task.status = 'awaiting-input' // paused until the user decides
       break
     case 'process_exit':
+      // The process is gone, so whatever it was waiting for can no longer wake it.
+      task.background = undefined
+      if (task.status === 'background') {
+        task.status = task.reportedState === 'resolved' ? 'done' : 'awaiting-input'
+        task.reportedState = undefined
+      }
       // Anything still waiting for an answer can never be answered now.
       for (const m of task.messages) if (m.kind === 'approval' && m.state === 'pending') m.state = 'cancelled'
       for (const m of task.messages) if (m.kind === 'note' && m.pending) { m.pending = false; m.text = 'The run ended before this was answered.' }
