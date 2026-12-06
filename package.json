@@ -1,6 +1,6 @@
 {
   "name": "tuska",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Run several Claude Code agent tasks side by side across your projects, each in its own checkout, from one desktop or browser window.",
   "keywords": [
     "claude",
