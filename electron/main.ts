@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
@@ -49,6 +49,27 @@ function handle(channel: string, listener: (e: IpcMainInvokeEvent, ...args: any[
   })
 }
 
+// The renderer tells us how many agents are mid-turn, so quitting (which kills them) can ask first.
+let busyAgents = 0
+let quitApproved = false
+
+/** True if it is fine to quit now: nothing is running, or the user chose to quit anyway. */
+function confirmQuit(parent?: BrowserWindow): boolean {
+  if (quitApproved || busyAgents <= 0) return true
+  const n = busyAgents
+  const opts = {
+    type: 'warning' as const,
+    buttons: ['Cancel', 'Quit anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `${n === 1 ? 'An agent is' : `${n} agents are`} still working.`,
+    detail: `Quitting will stop ${n === 1 ? 'it' : 'them'}. You can resume ${n === 1 ? 'its' : 'their'} session afterwards, but the current turn will be lost.`,
+  }
+  const choice = parent && !parent.isDestroyed() ? dialog.showMessageBoxSync(parent, opts) : dialog.showMessageBoxSync(opts)
+  quitApproved = choice === 1
+  return quitApproved
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -80,6 +101,11 @@ function createWindow() {
     }
   })
   if (process.env.TUSKA_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' })
+
+  // Closing the last window quits the app on Windows and Linux (on macOS the agents carry on without a window).
+  win.on('close', (e) => {
+    if (process.platform !== 'darwin' && !confirmQuit(win)) e.preventDefault()
+  })
 
   if (devServerUrl) win.loadURL(devServerUrl)
   else win.loadFile(appIndexPath)
@@ -184,10 +210,15 @@ handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerm
 
 handle('issues:list', (_e, req: unknown) => listIssues(req))
 
+handle('app:busy-agents', (_e, n: unknown) => { busyAgents = Number.isFinite(n) ? Math.max(0, Math.floor(n as number)) : 0 })
+
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
-app.on('before-quit', () => { runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop() })
+app.on('before-quit', (e) => {
+  if (!confirmQuit(BrowserWindow.getAllWindows()[0])) { e.preventDefault(); return }
+  runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop()
+})
 
 app.whenReady().then(async () => {
   await broker.start()

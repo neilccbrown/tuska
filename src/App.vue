@@ -206,6 +206,19 @@ watch(taskStatuses, (now, before) => {
   if (lines.length) announcement.value = lines.join('. ')
 })
 
+// Quitting kills running agents, so ask first. Electron's main process does the asking (we just tell it the count);
+// in a browser, closing or reloading the tab only drops the page (the agents live in the backend) but is still worth a prompt.
+const busyCount = computed(() => busyAgentCount())
+watch(busyCount, (n) => { void platform.reportBusyAgents?.(n) }, { immediate: true })
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  // A dogfood restart was already confirmed, and the page reloads itself afterwards.
+  if (platform.reportBusyAgents || !busyCount.value || ['working', 'restarting'].includes(dogfoodState.value.phase)) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+window.addEventListener('beforeunload', onBeforeUnload)
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+
 function onDogfood() {
   const busy = busyAgentCount()
   if (busy && !window.confirm(`${busy === 1 ? 'An agent is' : `${busy} agents are`} still working, and restarting will stop ${busy === 1 ? 'it' : 'them'}. You can resume ${busy === 1 ? 'its' : 'their'} session afterwards, but the current turn will be lost. Update and restart anyway?`)) return

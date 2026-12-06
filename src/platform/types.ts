@@ -210,6 +210,8 @@ export interface Platform {
   dogfoodUpdate?(): Promise<DogfoodResult>
   /** Dogfood mode only: time of the checked-out commit and commits behind upstream. */
   dogfoodStatus?(): Promise<DogfoodStatus>
+  /** Electron only: tells the app how many agents are mid-turn, so it can ask before quitting. */
+  reportBusyAgents?(n: number): Promise<void>
   /** Clones a repository into a fresh per-task checkout; resolves to its path. */
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
   /** Stops a clone in progress (its half-made folder is deleted and cloneRepo rejects). Does nothing if none is running. */

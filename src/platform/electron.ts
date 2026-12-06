@@ -42,6 +42,7 @@ interface ElectronAPI {
   sendPrompt(req: SendPromptRequest): Promise<void>
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
+  reportBusyAgents(n: number): Promise<void>
   onCloneProgress(cb: (msg: { taskId: string; line: string }) => void): () => void
   onAgentEvent(cb: (msg: { taskId: string; event: AgentEvent }) => void): () => void
 }
@@ -97,6 +98,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     sendPrompt: (req) => api.sendPrompt(req),
     loadState: () => api.loadState(),
     saveState: (json) => api.saveState(json),
+    reportBusyAgents: (n) => api.reportBusyAgents(n),
     onCloneProgress: (cb) => api.onCloneProgress((m) => cb(m.taskId, m.line)),
     onAgentEvent: (cb) => api.onAgentEvent((m) => cb(m.taskId, m.event)),
   }
