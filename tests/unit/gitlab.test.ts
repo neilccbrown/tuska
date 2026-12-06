@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../electron/agent', () => ({ resolveBinary: () => undefined }))
 
 import { detectForge, features, forgetHosts, parseRemote, REMEMBER_MS } from '../../electron/detect'
-import { getCommitCi, getCommitsCi, getDefaultBranchCi, forgetShared, getRepoStats as getGitLabStats, glGet, pipelineAsRun } from '../../electron/gitlab'
+import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, forgetShared, getRepoStats as getGitLabStats, glGet, pipelineAsRun } from '../../electron/gitlab'
 import { getCommitCi as forgeCommitCi, getRepoStats } from '../../electron/forge'
 import { gitlabTracker, listIssues, mapGitLabIssues } from '../../electron/issues'
 import { classifyCommitRuns, classifyRuns } from '../../electron/github'
@@ -369,5 +369,22 @@ describe('forge dispatch', () => {
   it('says there is no CI for hosts it cannot query, and still validates the commit', async () => {
     expect(await forgeCommitCi('file:///tmp/x', FULL)).toEqual({ state: 'none', runs: 0 })
     await expect(forgeCommitCi('file:///tmp/x', 'nope')).rejects.toThrow('Invalid commit')
+  })
+})
+
+describe('a failure is told apart from "not found" by its status, not its message', () => {
+  // Without `glab` every error ends "(not using your GitLab login: the `glab` command was not found)".
+  const SHA = 'c'.repeat(40)
+  it('a 500 for a commit’s merge requests is an error, but a 404 is just "none"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(500, { message: 'Internal Server Error' })))
+    await expect(getCommitsPrs('https://gitlab.com/g/p', [SHA])).rejects.toThrow('Internal Server Error')
+    forgetShared()
+    vi.stubGlobal('fetch', vi.fn(async () => reply(404, { message: '404 Commit Not Found' })))
+    expect(await getCommitsPrs('https://gitlab.com/g/p', [SHA])).toEqual({ [SHA]: null })
+  })
+
+  it('a 500 while looking up a commit is an error rather than "no pipelines"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(500, { message: 'Internal Server Error' })))
+    await expect(getCommitCi('https://gitlab.com/g/p', 'd'.repeat(40))).rejects.toThrow('Internal Server Error')
   })
 })

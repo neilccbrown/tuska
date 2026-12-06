@@ -116,7 +116,8 @@ async function ghFetch(apiPath: string, query: Record<string, string>): Promise<
   })
   const body: any = await res.json().catch(() => ({}))
   // Without a login the limit is tiny, so say why the login was not used rather than just reporting the limit.
-  if (!res.ok) throw new Error(`${body.message ?? `GitHub returned ${res.status}`} (not using your GitHub login: ${why})`)
+  // The status travels with the error: the message ends with `why`, which may itself say "not found" (of the `gh` command).
+  if (!res.ok) throw Object.assign(new Error(`${body.message ?? `GitHub returned ${res.status}`} (not using your GitHub login: ${why})`), { status: res.status })
   return { body, gh: false, why }
 }
 
@@ -349,7 +350,7 @@ export async function getCommitsPrs(prUrl: string | undefined, shas: unknown): P
     if (!repo) { out[sha] = null; continue }
     // A commit GitHub doesn't know (not pushed there yet) answers 404/422: no pull request, not a failure.
     const list = await ghGet(`repos/${repo.owner}/${repo.repo}/commits/${sha}/pulls`, { per_page: '10' }).catch((e) => {
-      if (/404|422|not found|no commit found/i.test(String(e?.message))) return []
+      if (e?.status === 404 || e?.status === 422) return []
       throw e
     })
     out[sha] = firstPr(list, 'html_url', 'number') ?? null
