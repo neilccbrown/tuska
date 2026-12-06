@@ -14,6 +14,7 @@ import { progressContext } from './progress'
 import { canResend, isBusy } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
+import { noteArchived, noteContribute, noteEngage, noteFeature, noteRun, noteTaskCreated, noteWebApp, startTelemetry } from './telemetry'
 import type { DoneWhen, Project, Task } from './types'
 
 export const projects = ref<Project[]>([])
@@ -62,6 +63,7 @@ export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: st
   if (doneWhen && doneWhen !== 'ci') project.doneWhen = doneWhen
   if (gitTarget?.trim()) project.gitTarget = gitTarget.trim()
   projects.value.push(project)
+  noteFeature('project_added')
   void refreshStats(project.id)
 }
 
@@ -99,6 +101,7 @@ export function removeProject(projectId: string) {
   if (project.tasks.some((t) => t.id === selectedId.value)) selectedId.value = undefined
   projects.value = projects.value.filter((p) => p.id !== projectId)
   delete projectStats.value[projectId]
+  noteFeature('project_removed')
 }
 
 // ---- Dev servers ----
@@ -148,6 +151,7 @@ export function runCommand(task: Task) {
   if (!project.runCommand) { task.awaitingRunCommand = true; return }
   if (runLive(task)) return
   task.awaitingRunCommand = undefined
+  noteRun()
   task.run = { status: 'running', log: [] }
   platform.startRunCommand({ taskId: task.id, cwd: task.checkout.path, command: project.runCommand }).catch((e) => {
     task.run = { status: 'failed', log: [String(e?.message ?? e)] }
@@ -243,6 +247,7 @@ export async function refreshRepoState(task: Task) {
 
 /** After the user saves a file in the task's file view: updates the +/- counts, and the description if nothing else has happened. */
 export function noteManualEdit(task: Task, path: string) {
+  noteFeature('file_edited')
   void refreshRepoState(task)
   if (task.description && !task.manualEdit) return
   const name = path.split('/').pop() || path
@@ -320,7 +325,9 @@ export function addTask(projectId: string) {
     messages: [],
     draft: '',
     harness: harnessFor(project) === 'claude' ? undefined : harnessFor(project), // absent means Claude Code
+    createdAt: Date.now(),
   })
+  noteTaskCreated()
   const task = project.tasks[project.tasks.length - 1] // reactive proxy
   selectedId.value = task.id
 
@@ -363,6 +370,7 @@ function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string
     ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, runCommands: r.runCommands?.length ? r.runCommands : undefined, restored: r.restored.length ? r.restored : undefined }
     : { error: failure }
   if (r?.devPort) task.devPort = r.devPort
+  if (r?.webApp) noteWebApp()
   task.checkout = { state: 'ready', path }
   task.status = 'idle'
   void refreshRepoState(task)
@@ -392,6 +400,7 @@ export const issuePrompt = (prefix: string, issue: Pick<Issue, 'key' | 'title' |
 
 /** The user picked a ticket in the issue browser: put it in the prompt box (to review and send) and open the chat. */
 export function pickIssue(task: Task, issue: Issue) {
+  noteFeature('issue_picked')
   task.draft = issuePrompt(taskTypeById('fix-issue').promptPrefix, issue)
   task.pickingIssue = undefined
 }
@@ -410,14 +419,18 @@ export interface ArchiveRequest {
   taskId: string
   state?: RepoState
   error?: string
+  /** How the task is being archived, for the usage statistics: the Done button, or the archive action. */
+  via?: ArchiveVia
 }
+
+type ArchiveVia = 'done' | 'archive'
 export const archiveRequest = ref<ArchiveRequest | null>(null)
 export const archiveRequestTask = computed(() => (archiveRequest.value ? findTask(archiveRequest.value.taskId) : undefined))
 
 let archiveCheckInFlight = false
 
 /** Archives a task, first checking its checkout for work that exists nowhere else. */
-export async function requestArchive(task: Task) {
+export async function requestArchive(task: Task, via: ArchiveVia = 'archive') {
   const cloningNow = task.checkout?.state === 'cloning'
   if (archiveCheckInFlight || task.archived || (isBusy(task) && !cloningNow)) return
   if (cloningNow) {
@@ -426,17 +439,17 @@ export async function requestArchive(task: Task) {
     platform.cancelClone(task.id).catch(() => {})
     task.checkout = { state: 'removed' } // a re-cloning archived task goes back to having no copy
     task.status = 'idle'
-    return archive(task, false)
+    return archive(task, false, false, via)
   }
-  if (task.checkout?.state !== 'ready') return archive(task, false) // nothing on disk to lose
+  if (task.checkout?.state !== 'ready') return archive(task, false, false, via) // nothing on disk to lose
   archiveCheckInFlight = true
   try {
     const state = await platform.getRepoState(task.checkout.path)
-    if (state.uncommitted || state.unpushed || state.stashes) archiveRequest.value = { taskId: task.id, state }
-    else await archive(task, true) // nothing unsaved, so the working copy goes too
+    if (state.uncommitted || state.unpushed || state.stashes) archiveRequest.value = { taskId: task.id, state, via }
+    else await archive(task, true, false, via) // nothing unsaved, so the working copy goes too
   } catch (e: any) {
     // If we can't tell, ask rather than silently assuming it's safe.
-    archiveRequest.value = { taskId: task.id, error: String(e?.message ?? e) }
+    archiveRequest.value = { taskId: task.id, error: String(e?.message ?? e), via }
   } finally {
     archiveCheckInFlight = false
   }
@@ -445,8 +458,9 @@ export async function requestArchive(task: Task) {
 /** Archives after the warning; `deleteCopy` is the user's choice about the working copy. */
 export async function confirmArchive(deleteCopy = false) {
   const task = archiveRequestTask.value
+  const via = archiveRequest.value?.via
   archiveRequest.value = null
-  if (task) await archive(task, deleteCopy, true) // the user saw the warning
+  if (task) await archive(task, deleteCopy, true, via) // the user saw the warning
 }
 
 export function cancelArchive() {
@@ -457,6 +471,7 @@ export function cancelArchive() {
 const pendingRemovals = new Map<string, Promise<void>>()
 
 export function unarchive(task: Task) {
+  noteFeature('task_unarchived')
   task.archived = false
   // Archiving may have deleted the working copy; bring it back so the task can be used again.
   const project = projectOf(task)
@@ -487,7 +502,7 @@ function removeCopyInBackground(task: Task, path: string, force: boolean) {
   pendingRemovals.set(task.id, done)
 }
 
-async function archive(task: Task, deleteCopy: boolean, force = false) {
+async function archive(task: Task, deleteCopy: boolean, force = false, via: ArchiveVia = 'archive') {
   stopDevServer(task)
   stopRunCommand(task)
   const copy = deleteCopy && task.checkout?.state === 'ready' ? task.checkout.path : undefined
@@ -498,6 +513,8 @@ async function archive(task: Task, deleteCopy: boolean, force = false) {
     for (const p of projects.value) p.tasks = p.tasks.filter((t) => t.id !== task.id)
   } else {
     task.archived = true
+    // Only counts, no names: how it ended, how many prompts the user sent, and how long the task lived.
+    noteArchived(via, task.messages.filter((m) => m.kind === 'user').length, task.createdAt === undefined ? undefined : (Date.now() - task.createdAt) / 60_000)
   }
   if (copy) removeCopyInBackground(task, copy, force)
 }
@@ -566,6 +583,7 @@ function sendNextQueued(task: Task) {
 /** The Upload button: sends the (configurable) upload prompt, leaving whatever is in the prompt box alone. */
 export function uploadTask(project: Project, task: Task) {
   if (isBusy(task) || task.checkout?.state !== 'ready') return
+  noteContribute()
   dispatchPrompt(task, uploadPromptFor(project), true)
 }
 
@@ -610,6 +628,7 @@ export function sendEngage(project: Project, task: Task, text?: string) {
   const prompt = (text ?? e.draft).trim()
   if (!prompt || isBusy(e) || task.checkout?.state !== 'ready') return
   if (text === undefined) e.draft = ''
+  noteEngage(!e.messages.length)
   e.checkout = task.checkout // the checkout may have been re-made since
   if (!e.messages.length) e.name = ENGAGE_STARTERS.find((s) => starterPrompt(s) === prompt)?.label ?? provisionalTitle(prompt) // its name when offered for resuming (the agent's own title for the chat is no use for that)
   e.messages.push({ kind: 'user', text: prompt })
@@ -738,7 +757,7 @@ async function finishNow(task: Task) {
   task.finish = undefined
   task.uploaded = undefined
   finishNextCheck.delete(task.id)
-  await requestArchive(task)
+  await requestArchive(task, 'done')
 }
 
 /**
@@ -1046,6 +1065,7 @@ export async function init() {
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
   startStatsPolling()
   startPlanetRefresh()
+  startTelemetry({ projectCount: () => projects.value.length, send: (r) => platform.sendTelemetry?.(r) ?? Promise.resolve(false), inUse: windowInUse })
   setInterval(() => { for (const p of projects.value) { void advanceFinishes(p); void recoverFromCiFailures(p) } }, 1000)
   for (const p of projects.value) for (const t of p.tasks) if (!t.archived) void refreshRepoState(t)
 }

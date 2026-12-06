@@ -226,6 +226,10 @@ export const webPlatform: Platform = {
     await needBackend()
     await api('POST', '/api/send', JSON.stringify(req))
   },
+  async sendTelemetry(report) {
+    if (!(await backend)) return false // the browser build has no host to send from, and its page may not contact other sites
+    return (await api<{ sent: boolean }>('POST', '/api/telemetry', JSON.stringify(report))).sent
+  },
   async loadState() {
     if (!(await backend)) return localStorage.getItem(STATE_KEY)
     const res = await fetch('/api/state', { headers: HEADERS })

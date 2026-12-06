@@ -181,6 +181,8 @@ export interface Task {
   run?: RunCommandState
   /** True while the user is being asked how to run this project (they pressed Run and the project has no run command yet). */
   awaitingRunCommand?: boolean
+  /** When the task was created (ms since epoch); absent for tasks made before this was recorded. Only used for the usage statistics. */
+  createdAt?: number
   /** Absent for mock tasks that have no checkout. */
   checkout?: Checkout
   /** Claude session id (a UUID) for this task's conversation. */

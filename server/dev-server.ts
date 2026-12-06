@@ -66,6 +66,7 @@ import { requestRestart, selfStatus, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { openFolder, openTerminal } from '../electron/tools'
 import { loadState, saveState } from '../electron/state'
+import { sendTelemetry } from '../electron/telemetry'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
 const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
@@ -138,6 +139,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'PUT' && url.pathname === '/api/state') {
     saveState(STATE_FILE, await readBody(req))
     return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/telemetry') {
+    // The dev server (and so dogfood) is for developing Tuska: it never uses the built-in endpoint.
+    return json(res, 200, { sent: await sendTelemetry(JSON.parse(await readBody(req)), '0.1.0', { useDefault: false }) })
   }
   if (req.method === 'GET' && url.pathname === '/api/dogfood/status') {
     if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })

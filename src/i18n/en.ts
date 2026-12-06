@@ -405,6 +405,21 @@ export const en = {
   'project.target.placeholder': 'Origin\'s default branch',
   'project.target.help': 'The +N / -X change counts are measured against this branch, and "has been merged" waits for the work to reach it. Leave blank for origin\'s default branch.',
   'project.target.error': 'Enter a branch such as origin/main, or leave blank',
+  'settings.tab.telemetry': 'Telemetry',
+  'settings.telemetry.title': 'Anonymous usage statistics',
+  'settings.telemetry.intro': 'Tuska counts a few things about how it is used and, at most once a day, sends the totals to the project, so it can see roughly how many people use it and which features matter. This is on by default, and you can opt out below.',
+  'settings.telemetry.sent': 'What is sent',
+  'settings.telemetry.sent.counts': 'How many projects you have; how many tasks you created and archived, and whether each was finished with Done or archived directly; how many times you used Contribute, Run and Engage, and how many messages you sent in Engage; how often you added or removed a project, restored an archived task, picked a ticket or edited a file.',
+  'settings.telemetry.sent.perTask': 'For each archived task, two plain numbers: how many prompts you sent it and how many minutes it lasted. Nothing says which task they belong to.',
+  'settings.telemetry.sent.sessions': 'How many times the app was launched, and how many minutes it was in active use.',
+  'settings.telemetry.sent.app': 'The app version, your operating system family (macOS, Windows or Linux) and processor type, your language and light or dark mode, and your country, which the server works out from the connection and keeps without the address.',
+  'settings.telemetry.never': 'What is never sent',
+  'settings.telemetry.never.text': 'No name, email address, IP address, user or installation ID, project or task names, repository addresses, file names or paths, prompts, messages, code, or exact times. Reports cannot be linked to each other or to you.',
+  'settings.telemetry.local': 'Counting always happens on this computer. If you opt out, the counts stay here and nothing is sent.',
+  'settings.telemetry.on': 'Sharing is on.',
+  'settings.telemetry.off': 'Sharing is off: counts are kept on this computer only.',
+  'settings.telemetry.optOut': 'Opt out of sharing',
+  'settings.telemetry.optIn': 'Opt back in',
 } as const
 
 export type MessageKey = keyof typeof en

@@ -12,6 +12,7 @@ import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
+import { sendTelemetry } from './telemetry'
 import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFolder, openTerminal } from './tools'
@@ -178,6 +179,8 @@ handle('checkout:open-folder', (_e, cwd: string) => openFolder(validateCheckout(
 handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerminal(validateCheckout(checkoutsRoot(), cwd), typeof command === 'string' ? command : undefined))
 
 handle('issues:list', (_e, req: unknown) => listIssues(req))
+
+handle('telemetry:send', (_e, report: unknown) => sendTelemetry(report, app.getVersion(), { useDefault: app.isPackaged }))
 
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))

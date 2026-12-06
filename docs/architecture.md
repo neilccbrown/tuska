@@ -159,6 +159,28 @@ moves across consecutive clean runs (no overlap, same window, runs close togethe
 seen enough. Claude's `total_cost_usd` is cumulative for a session, so per-run costs come from
 `model_usage_since_last_result`.
 
+## Anonymous usage statistics
+
+The app counts a few things locally ([`src/model/telemetry.ts`](../src/model/telemetry.ts): tasks created and archived, by Done
+or by the archive action, prompts per archived task, task length in minutes, Contribute / Run / Engage use, sessions and
+active minutes, a few feature counters). Counting always happens. Unless the user has opted out (Settings > Telemetry, on by
+default), the counts are sent to a Cloudflare Worker ([`stats-worker/`](../stats-worker/README.md)) on launch and then at most
+once a day, and what was sent is forgotten once the Worker accepts it.
+
+- **No stable id.** Reports cannot be linked to each other or to a person, which is what keeps them anonymous rather than
+  merely pseudonymous. The only id is a random one per report, kept by the Worker for a week so a retried send is not
+  counted twice. So there is no unique-user count, only reports per day.
+- **One schema, enforced twice.** [`electron/telemetrySchema.ts`](../electron/telemetrySchema.ts) lists every field (numbers,
+  a fixed set of feature names, no free text). The host refuses to send, and the Worker refuses to store, anything that
+  does not pass `validateReport`. A new field means changing that file, the Settings text and the Worker's table together.
+- **Sent from the host, not the page.** The page's CSP only allows its own origin, so the interface hands the report to the
+  host (`Platform.sendTelemetry`), which adds the app version, OS family and architecture (never the OS version) and posts it.
+  Country comes from Cloudflare at the edge; the Worker never reads or stores the address.
+- **Where to.** `DEFAULT_TELEMETRY_URL` in `electron/telemetry.ts` (empty until the Worker is deployed, in which case nothing
+  is sent), or `TUSKA_TELEMETRY_URL`. Plain http is refused except to localhost. The built-in address is used only by the
+  packaged app: the dev server (so also `npm run dogfood`) and Electron run from source send nothing unless
+  `TUSKA_TELEMETRY_URL` is set deliberately.
+
 ## GitHub and GitLab status
 
 [`electron/forge.ts`](../electron/forge.ts) finds the host a remote belongs to ([`detect.ts`](../electron/detect.ts):
