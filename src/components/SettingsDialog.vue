@@ -4,11 +4,11 @@ import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
-import { gitTargetChanged, setDevCommand } from '../model/store'
+import { gitTargetChanged, setDevCommand, setRunCommand } from '../model/store'
 import type { HarnessId } from '../../electron/agentEvents'
 import type { Project } from '../model/types'
 
-const props = defineProps<{ open: boolean; project?: Project }>()
+const props = defineProps<{ open: boolean; project?: Project; /** The tab to open on; the first when absent. */ section?: string }>()
 const emit = defineEmits<{ close: []; shortcuts: [] }>()
 const dialog = ref<HTMLDialogElement>()
 
@@ -69,6 +69,9 @@ function setOverrideText(key: PromptKey, text: string) {
   if (props.project) props.project.prompts = { ...props.project.prompts, [key]: text }
 }
 
+function setRunCommandText(text: string) {
+  if (props.project) setRunCommand(props.project, text)
+}
 function setDevCommandText(text: string) {
   const p = props.project
   if (!p) return
@@ -105,7 +108,7 @@ function setAutoFetchProject(e: Event) {
 
 const section = ref('interface')
 // Each dialog starts on its first tab.
-watch(() => [props.open, props.project?.id], () => { section.value = sections.value[0].id })
+watch(() => [props.open, props.project?.id], () => { section.value = sections.value.some((s) => s.id === props.section) ? props.section! : sections.value[0].id })
 
 watch(() => props.open, (open) => {
   if (open) dialog.value?.showModal()
@@ -185,6 +188,16 @@ watch(() => props.open, (open) => {
               <input
                 :aria-label="t('settings.tools.devServer')" type="text" spellcheck="false" placeholder="npm run dev"
                 :value="project.devCommand ?? ''" @change="setDevCommandText(($event.target as HTMLInputElement).value)"
+              >
+            </label>
+          </fieldset>
+          <fieldset v-if="section === 'tools' && project">
+            <legend>{{ t('settings.tools.runCommand') }}</legend>
+            <label class="stack">
+              <span class="hint">{{ t('settings.tools.runCommand.hint') }}</span>
+              <input
+                :aria-label="t('settings.tools.runCommand')" data-testid="run-command-setting" type="text" spellcheck="false" placeholder="./gradlew run"
+                :value="project.runCommand ?? ''" @change="setRunCommandText(($event.target as HTMLInputElement).value)"
               >
             </label>
           </fieldset>

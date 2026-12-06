@@ -42,7 +42,7 @@ const needBackend = async () => {
 type Listener<A extends unknown[]> = (...a: A) => void
 const agentListeners = new Set<Listener<[string, AgentEvent]>>()
 const progressListeners = new Set<Listener<[string, string]>>()
-const syncListeners = new Set<Listener<[string[], string[]]>>()
+const syncListeners = new Set<Listener<[string[], string[], string[]]>>()
 let events: EventSource | undefined
 let retry = 0
 
@@ -59,7 +59,7 @@ function connectEvents() {
     const msg = JSON.parse(m.data)
     if (msg.kind === 'agent') agentListeners.forEach((l) => l(msg.taskId, msg.event))
     else if (msg.kind === 'progress') progressListeners.forEach((l) => l(msg.taskId, msg.line))
-    else if (msg.kind === 'hello') syncListeners.forEach((l) => l(msg.running, msg.devServers ?? []))
+    else if (msg.kind === 'hello') syncListeners.forEach((l) => l(msg.running, msg.devServers ?? [], msg.runs ?? []))
   }
   es.onerror = () => {
     if (es.readyState !== EventSource.CLOSED) return // still retrying by itself
@@ -106,6 +106,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ parent?: string }>('POST', '/api/fork-parent', JSON.stringify({ gitUrl }))).parent
   },
+  async checkAgent(harness) {
+    await needBackend()
+    return api('POST', '/api/agent-check', JSON.stringify({ harness }))
+  },
   async probeRepo(gitUrl) {
     await needBackend()
     return api('POST', '/api/probe', JSON.stringify({ gitUrl }))
@@ -121,6 +125,14 @@ export const webPlatform: Platform = {
   async stopDevServer(taskId) {
     await needBackend()
     await api('POST', '/api/devserver/stop', JSON.stringify({ taskId }))
+  },
+  async startRunCommand(req) {
+    await needBackend()
+    await api('POST', '/api/runcommand/start', JSON.stringify(req))
+  },
+  async stopRunCommand(taskId) {
+    await needBackend()
+    await api('POST', '/api/runcommand/stop', JSON.stringify({ taskId }))
   },
   async listProjectFiles(gitUrl) {
     await needBackend()

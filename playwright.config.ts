@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { BROKEN_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FAKE_CODEX, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
+import { BROKEN_REPO, CLI_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FAKE_CODEX, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
 
 // Build a clean fixture repo and data dir once, in the main process (workers re-load this file).
 if (!process.env.PW_TEST_WORKER_INDEX) {
@@ -38,6 +38,12 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
   const inOrigin = (cmd: string, cwd = DOGFOOD_ORIGIN) => execSync(cmd, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
   inOrigin('git init -q'); fs.writeFileSync(`${DOGFOOD_ORIGIN}/README.md`, 'v1\n'); inOrigin('git add -A'); inOrigin('git commit -qm v1')
   execSync(`git clone -q "${DOGFOOD_ORIGIN}" "${DOGFOOD_REPO}"`, { stdio: 'pipe' })
+  // A non-web program: no framework, so no dev server; `npm start` is the guess for how to run it.
+  fs.mkdirSync(CLI_REPO, { recursive: true })
+  fs.writeFileSync(`${CLI_REPO}/package.json`, JSON.stringify({ name: 'cli-app', version: '1.0.0', private: true, scripts: { start: 'node app.mjs' } }, null, 2))
+  fs.writeFileSync(`${CLI_REPO}/app.mjs`, "console.log('hello from cli-app')\n")
+  const inCli = (cmd: string) => execSync(cmd, { cwd: CLI_REPO, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+  inCli('git init -q'); inCli('git add -A'); inCli('git commit -qm init')
   nodeProject(WEB_REPO, 'webapp')
   nodeProject(WEB2_REPO, 'webapp-two')
   nodeProject(BROKEN_REPO, 'broken-install', {}, true)

@@ -9,7 +9,7 @@ import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeChecko
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
-import { DevServerRunner, validateDevStart } from './devserver'
+import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
 import { killSetups, setupCheckout } from './setup'
 import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
@@ -34,6 +34,7 @@ const portGuardPath = path.join(__dirname, 'port-guard.cjs').replace(/app\.asar(
 const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath })
 
 const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath })
+const runCommands = new DevServerRunner(emitAgentEvent, { kind: 'run' })
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL
 const appIndexPath = path.resolve(__dirname, '../dist/index.html')
@@ -137,6 +138,11 @@ handle('devserver:start', (_e, req: Record<string, unknown>) => {
   devServers.start(v.taskId, v)
 })
 handle('devserver:stop', (_e, taskId: string) => devServers.stop(String(taskId)))
+handle('runcommand:start', (_e, req: Record<string, unknown>) => {
+  const v = validateRunStart(checkoutsRoot(), req)
+  runCommands.start(v.taskId, v)
+})
+handle('runcommand:stop', (_e, taskId: string) => runCommands.stop(String(taskId)))
 
 handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?: boolean; message?: string; answers?: unknown }) => {
   const d: Decision = decision?.allow ? { allow: true, remember: !!decision.remember, answers: cleanAnswers(decision.answers) } : { allow: false, message: typeof decision?.message === 'string' ? decision.message : undefined }
@@ -176,7 +182,7 @@ handle('issues:list', (_e, req: unknown) => listIssues(req))
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
-app.on('before-quit', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop() })
+app.on('before-quit', () => { runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop() })
 
 app.whenReady().then(async () => {
   await broker.start()

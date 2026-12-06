@@ -13,6 +13,8 @@ interface ElectronAPI {
   discardPlanet(gitUrl: string): Promise<boolean>
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   stopDevServer(taskId: string): Promise<void>
+  startRunCommand(req: { taskId: string; cwd: string; command: string }): Promise<void>
+  stopRunCommand(taskId: string): Promise<void>
   getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
   refreshPlanet(gitUrl: string, minutes: number): Promise<boolean>
   removeCheckout(cwd: string, force?: boolean): Promise<void>
@@ -63,6 +65,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),
     startDevServer: (req) => api.startDevServer(req),
     stopDevServer: (taskId) => api.stopDevServer(taskId),
+    startRunCommand: (req) => api.startRunCommand(req),
+    stopRunCommand: (taskId) => api.stopRunCommand(taskId),
     getRepoState: (cwd, targetBranch) => api.getRepoState(cwd, targetBranch),
     refreshPlanet: (gitUrl, minutes) => api.refreshPlanet(gitUrl, minutes),
     removeCheckout: (cwd, force) => api.removeCheckout(cwd, force),

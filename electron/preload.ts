@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   discardPlanet: (gitUrl: string) => ipcRenderer.invoke('repo:discard-planet', gitUrl),
   startDevServer: (req: unknown) => ipcRenderer.invoke('devserver:start', req),
   stopDevServer: (taskId: string) => ipcRenderer.invoke('devserver:stop', taskId),
+  startRunCommand: (req: unknown) => ipcRenderer.invoke('runcommand:start', req),
+  stopRunCommand: (taskId: string) => ipcRenderer.invoke('runcommand:stop', taskId),
   respondApproval: (id: string, decision: unknown) => ipcRenderer.invoke('agent:approve', id, decision),
   getRepoState: (cwd: string, targetBranch?: string) => ipcRenderer.invoke('repo:state', cwd, targetBranch),
   refreshPlanet: (gitUrl: string, minutes: number) => ipcRenderer.invoke('repo:refresh-planet', gitUrl, minutes),

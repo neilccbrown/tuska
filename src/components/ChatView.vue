@@ -20,7 +20,7 @@ import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -61,6 +61,24 @@ const devCommand = ref('')
 watch([() => props.task.id, () => props.task.awaitingDevCommand], () => { devCommand.value = suggestions.value[0] ?? '' }, { immediate: true })
 const showDevLog = ref(false)
 watch(() => props.task.id, () => { showDevLog.value = false })
+
+// The Run button (for projects that are not only a web app): asks once how to run the project, then runs it on demand.
+const runSuggestions = computed(() => props.task.setup?.runCommands ?? [])
+const runCommandText = ref('')
+watch([() => props.task.id, () => props.task.awaitingRunCommand], () => { runCommandText.value = props.project.runCommand ?? runSuggestions.value[0] ?? '' }, { immediate: true })
+const showRunLog = ref(false)
+watch(() => props.task.id, () => { showRunLog.value = false })
+// Output is shown as it arrives, from the moment Run is pressed.
+watch(() => props.task.run?.status, (s) => { if (s === 'running') showRunLog.value = true })
+const showRun = computed(() => !!props.project.runCommand || !props.task.devPort)
+const runLive = computed(() => props.task.run?.status === 'running')
+const runLabel = computed(() => {
+  const r = props.task.run
+  if (!r) return ''
+  if (r.status === 'running') return t('chat.run.running')
+  if (r.status === 'failed') return r.code != null && r.code >= 0 ? t('chat.run.failedExit', { code: r.code }) : t('chat.run.failed')
+  return t('chat.run.finished')
+})
 const devLive = computed(() => props.task.devServer?.status === 'starting' || props.task.devServer?.status === 'running')
 const devLabel = computed(() => {
   const s = props.task.devServer
@@ -236,6 +254,13 @@ const diff = computed(() => {
             <button v-else-if="!task.awaitingDevCommand && !task.archived" type="button" class="dev-btn" @click="emit('startDev')">{{ t('chat.dev.start') }}</button>
             <button v-if="task.devServer?.log.length" type="button" class="dev-btn" data-testid="dev-log-toggle" :aria-expanded="showDevLog" @click="showDevLog = !showDevLog">{{ showDevLog ? t('chat.dev.hideLog') : t('chat.dev.showLog') }}</button>
           </template>
+          <template v-if="showRun && !task.archived">
+            · {{ t('chat.run') }}
+            <span v-if="task.run" class="dev-status" :class="task.run.status" data-testid="run-status">{{ runLabel }}</span>
+            <button v-if="runLive" type="button" class="dev-btn" data-testid="run-stop" @click="emit('stopRun')">{{ t('chat.run.stop') }}</button>
+            <button v-else type="button" class="dev-btn" data-testid="run-button" :title="project.runCommand ? t('chat.run.title', { command: project.runCommand }) : t('chat.run.askTitle')" @click="emit('run')">{{ task.run ? t('chat.run.again') : t('chat.run.start') }}</button>
+            <button v-if="task.run?.log.length" type="button" class="dev-btn" data-testid="run-log-toggle" :aria-expanded="showRunLog" @click="showRunLog = !showRunLog">{{ showRunLog ? t('chat.dev.hideLog') : t('chat.dev.showLog') }}</button>
+          </template>
         </template>
         <template v-else-if="task.checkout?.state === 'cloning'">{{ t('chat.co.cloning', { n: task.checkout.percent }) }}</template>
         <template v-else-if="task.checkout?.state === 'setup'">{{ t('chat.co.setup') }}</template>
@@ -262,6 +287,21 @@ const diff = computed(() => {
         </div>
         <span class="dim">{{ t('chat.devAsk.note') }}</span>
       </form>
+      <form v-if="task.awaitingRunCommand && task.checkout?.state === 'ready'" class="dev-ask" data-testid="run-ask" @submit.prevent="runCommandText.trim() && emit('setRunCommand', runCommandText)">
+        <label>
+          {{ t('chat.runAsk', { project: project.name }) }}
+          <input v-model="runCommandText" type="text" spellcheck="false" autocomplete="off" :aria-label="t('chat.runAsk.aria')" placeholder="./gradlew run" />
+        </label>
+        <div v-if="runSuggestions.length > 1" class="chips">
+          <button v-for="c in runSuggestions" :key="c" type="button" class="chip" @click="runCommandText = c">{{ c }}</button>
+        </div>
+        <div class="dev-ask-buttons">
+          <button type="submit" :disabled="!runCommandText.trim()">{{ t('chat.runAsk.start') }}</button>
+          <button type="button" class="secondary" @click="emit('setRunCommand', '')">{{ t('chat.runAsk.cancel') }}</button>
+        </div>
+        <span class="dim">{{ t('chat.runAsk.note') }}</span>
+      </form>
+      <pre v-if="showRunLog && task.run?.log.length" class="dev-log-pre" data-testid="run-log">{{ task.run.log.join('\n') }}</pre>
       <pre v-if="showDevLog && task.devServer?.log.length" class="dev-log-pre" data-testid="dev-log">{{ task.devServer.log.join('\n') }}</pre>
     </header>
 

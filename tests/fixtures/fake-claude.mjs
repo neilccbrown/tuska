@@ -39,6 +39,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
 const args = process.argv.slice(2)
+// The app's startup check (electron/backends/claude.ts): installed, and signed in. Answer at once rather than waiting for a prompt.
+if (args[0] === '--version') { console.log('0.0.0 (fake)'); process.exit(0) }
+if (args[0] === 'auth' && args[1] === 'status') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0) }
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const resumed = args.includes('--resume')
 const sessionId = flag('--resume') ?? flag('--session-id') ?? 'no-session'

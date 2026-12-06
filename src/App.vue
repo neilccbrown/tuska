@@ -20,13 +20,13 @@ import { LOCALES, locale, t, type MessageKey } from './i18n'
 import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
-import { HARNESS_IDS } from './model/harness'
+import { HARNESS_IDS, harnessLabel } from './model/harness'
 import { defaultHarness, harnessFor, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
+  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, updateProject,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -60,6 +60,9 @@ function confirmRemove() {
 const projectDialog = ref<'new' | string | null>(null)
 /** Which settings dialog is open: the global one, or a project's overrides (by id). */
 const settingsFor = ref<'global' | string | null>(null)
+/** The tab the settings dialog opens on (the first when undefined). */
+const settingsSection = ref<string>()
+const openSettings = (section?: string) => { settingsSection.value = section; settingsFor.value = 'global' }
 const settingsProject = computed(() => projects.value.find((p) => p.id === settingsFor.value))
 /**
  * What fills the right-hand pane instead of a task: a project's shared files (read-only), or one task's own files
@@ -115,12 +118,14 @@ watch(selectedId, (id) => { if (filesTarget.value && filesTarget.value.taskId !=
 
 // What is wrong with each coding agent in use (not installed, or not signed in), found before a prompt fails.
 const agentProblems = ref<Partial<Record<HarnessId, 'missing' | 'signed-out'>>>({})
+/** Agents whose check came back fine (so "not checked yet" and "fine" can be told apart). */
+const agentsOk = ref<Partial<Record<HarnessId, true>>>({})
 const agentsInUse = computed(() => new Set<HarnessId>(['claude', defaultHarness.value, ...projects.value.map(harnessFor)]))
 // Claude Code is always checked; another agent once a project uses it (a failed check itself is ignored).
 watch(agentsInUse, (now, before) => {
   for (const h of now) {
     if (before?.has(h)) continue
-    platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem } }).catch(() => { /* ignore */ })
+    platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem }; agentsOk.value = { ...agentsOk.value, [h]: r.ok ? true : undefined } }).catch(() => { /* ignore */ })
   }
 }, { immediate: true })
 const helpOpen = ref(false)
@@ -155,7 +160,7 @@ function runShortcut(id: ShortcutId) {
     case 'nextTask': pickAdjacentTask(1); break
     case 'files': toggleFiles(); break
     case 'engage': if (task?.type && task.checkout?.state === 'ready') task.engageOpen = !task.engageOpen; break
-    case 'settings': settingsFor.value = 'global'; break
+    case 'settings': openSettings(); break
     case 'interrupt': if (task && isBusy(task)) interruptTask(task); break
     case 'allow': clickIn('[data-allow]'); break
     case 'deny': clickIn('[data-deny]'); break
@@ -222,9 +227,9 @@ function onListKey(e: KeyboardEvent) {
   items[next]?.focus()
 }
 
-function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string) {
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string) {
   if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen)
-  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget)
+  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget, runCommand)
   projectDialog.value = null
 }
 </script>
@@ -236,13 +241,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <UsageMeter />
       <div class="side-list" @keydown="onListKey">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template></p>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
-        <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="settingsFor = 'global'">
+        <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="openSettings()">
           <CogIcon />
         </button>
         <span v-if="dogfoodEnabled && dogfoodStatus" class="dogfood-status" :title="`Last updated ${new Date(dogfoodStatus.updatedAt).toLocaleString()}`">Updated {{ formatUpdated(dogfoodStatus.updatedAt) }}<template v-if="dogfoodStatus.behind"> ({{ dogfoodStatus.behind }} behind)</template></span>
@@ -299,6 +304,9 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @start-dev="startDevServer(selected.task)"
           @stop-dev="stopDevServer(selected.task)"
           @set-dev-command="setDevCommand(selected.project, $event)"
+          @run="runCommand(selected.task)"
+          @stop-run="stopRunCommand(selected.task)"
+          @set-run-command="setRunCommand(selected.project, $event)"
           @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
       </template>
@@ -308,6 +316,18 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <p class="empty">{{ t('app.noProjects') }}</p>
         <button class="add-project start" @click="projectDialog = 'new'">{{ t('app.addProject') }}</button>
         <p class="empty hint">{{ t('app.projectExplain') }}</p>
+        <p v-if="agentProblems[defaultHarness] || agentsOk[defaultHarness]" class="agent-status" :class="{ bad: agentProblems[defaultHarness] }" data-testid="agent-status">
+          <template v-if="agentProblems[defaultHarness]">
+            <span class="warn" aria-hidden="true">&#9650;</span>
+            <span>{{ agentProblems[defaultHarness] === 'missing' ? t('app.agent.none') : t(`agent.signed-out.${defaultHarness}` as MessageKey) }}</span>
+            <a v-if="agentProblems[defaultHarness] === 'missing'" :href="HARNESSES[defaultHarness].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a>
+          </template>
+          <template v-else>
+            <span class="ok" aria-hidden="true">&#10003;</span>
+            <span>{{ t('app.agent.ok', { agent: harnessLabel(defaultHarness) }) }}</span>
+          </template>
+          <button class="cog" data-testid="agent-settings" :aria-label="t('app.agent.settings')" :title="t('app.agent.settings')" @click="openSettings('ai')"><CogIcon /></button>
+        </p>
         <div class="first-run-prefs">
           <select v-model="locale" :aria-label="t('settings.language.aria')">
             <option v-for="l in LOCALES" :key="l.code" :value="l.code">{{ l.name }}</option>
@@ -353,7 +373,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     @confirm="confirmArchive($event)"
     @cancel="cancelArchive"
   />
-  <SettingsDialog :open="settingsFor !== null" :project="settingsProject" @close="settingsFor = null" @shortcuts="settingsFor = null; helpOpen = true" />
+  <SettingsDialog :open="settingsFor !== null" :project="settingsProject" :section="settingsSection" @close="settingsFor = null" @shortcuts="settingsFor = null; helpOpen = true" />
   <ShortcutHelp :open="helpOpen" @close="helpOpen = false" />
   <RemoveProjectDialog :open="!!removeRequestProject" :project-name="removeRequestProject?.name ?? ''" @confirm="confirmRemove" @cancel="removeRequest = null" />
   <ProjectDialog
@@ -412,6 +432,9 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .blank .empty { color: var(--fg); }
 .brand-name { margin: 8px 0 20px; font-size: 2.2rem; font-weight: 600; }
 .brand-icon { display: block; }
+.agent-status { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; color: var(--fg); }
+.agent-status .warn { color: #d33; }
+.agent-status .ok { color: #2a9d4a; }
 .first-run-prefs { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; color: var(--fg); }
 .first-run-prefs select { font: inherit; }
 .first-run-theme { display: flex; gap: 12px; }

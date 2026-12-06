@@ -56,8 +56,8 @@ export const probeProject = (gitUrl: string) => platform.probeRepo(gitUrl)
 export const findForkParent = (gitUrl: string) => platform.findForkParent(gitUrl).catch(() => undefined)
 export const discardProbe = (gitUrl: string) => platform.discardPlanet(gitUrl).catch(() => false)
 
-export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen, gitTarget?: string) {
-  const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, tasks: [] }
+export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen, gitTarget?: string, runCommand?: string) {
+  const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, runCommand: runCommand?.trim() || undefined, tasks: [] }
   if (contributeCommand?.trim()) project.prompts = { upload: contributeCommand.trim() }
   if (doneWhen && doneWhen !== 'ci') project.doneWhen = doneWhen
   if (gitTarget?.trim()) project.gitTarget = gitTarget.trim()
@@ -135,6 +135,38 @@ export function startDevServer(task: Task) {
 export function stopDevServer(task: Task) {
   if (!devServerLive(task)) return
   platform.stopDevServer(task.id).catch(() => { /* already gone */ })
+}
+
+// ---- Run commands ----
+
+const runLive = (task: Task) => task.run?.status === 'running'
+
+/** The Run button: runs the project's run command in the task's checkout, or, if it has none yet, asks for one. */
+export function runCommand(task: Task) {
+  const project = projectOf(task)
+  if (!project || task.checkout?.state !== 'ready' || task.archived) return
+  if (!project.runCommand) { task.awaitingRunCommand = true; return }
+  if (runLive(task)) return
+  task.awaitingRunCommand = undefined
+  task.run = { status: 'running', log: [] }
+  platform.startRunCommand({ taskId: task.id, cwd: task.checkout.path, command: project.runCommand }).catch((e) => {
+    task.run = { status: 'failed', log: [String(e?.message ?? e)] }
+  })
+}
+
+export function stopRunCommand(task: Task) {
+  if (!runLive(task)) return
+  platform.stopRunCommand(task.id).catch(() => { /* already gone */ })
+}
+
+/** Remembers how to run a project (for every task in it) and, if a task was asking, runs it there. Blank forgets the command. */
+export function setRunCommand(project: Project, command: string) {
+  project.runCommand = command.trim() || undefined
+  for (const t of project.tasks) {
+    if (!t.awaitingRunCommand) continue
+    t.awaitingRunCommand = undefined
+    if (project.runCommand) runCommand(t)
+  }
 }
 
 // ---- Project status (open issues, CI queue) ----
@@ -328,7 +360,7 @@ function beginSetup(task: Task, path: string) {
 
 function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string) {
   task.setup = r
-    ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, restored: r.restored.length ? r.restored : undefined }
+    ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, runCommands: r.runCommands?.length ? r.runCommands : undefined, restored: r.restored.length ? r.restored : undefined }
     : { error: failure }
   if (r?.devPort) task.devPort = r.devPort
   task.checkout = { state: 'ready', path }
@@ -457,6 +489,7 @@ function removeCopyInBackground(task: Task, path: string, force: boolean) {
 
 async function archive(task: Task, deleteCopy: boolean, force = false) {
   stopDevServer(task)
+  stopRunCommand(task)
   const copy = deleteCopy && task.checkout?.state === 'ready' ? task.checkout.path : undefined
   // Archive straight away; the (slow) working-copy delete carries on behind the scenes.
   if (selectedId.value === task.id) selectedId.value = undefined
@@ -878,6 +911,10 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     task.devServer = { status: ev.status, code: ev.code, log: Array.isArray(ev.log) ? ev.log : [] }
     return
   }
+  if (ev.type === 'run_command') {
+    task.run = { status: ev.status, code: ev.code, log: Array.isArray(ev.log) ? ev.log : [] }
+    return
+  }
   if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task, (ev as { superseded?: boolean }).superseded === true)
   if (ev.type === 'session') noteInit(ev)
   applyAgentEvent(task, ev)
@@ -953,9 +990,22 @@ function applyDevServers(running: string[]) {
 /** The host's latest list. It can arrive before the saved state has loaded, so it is applied again once it has. */
 let reportedDevServers: string[] | undefined
 
-export function syncAgents(running: string[], runningDevServers: string[] = []) {
+/** Like dev servers, a run command can outlive a page reload: believe the host about which are still going. */
+function applyRuns(running: string[]) {
+  for (const p of projects.value) {
+    for (const task of p.tasks) {
+      if (running.includes(task.id)) { if (!runLive(task)) task.run = { status: 'running', log: task.run?.log ?? [] } }
+      else if (runLive(task)) task.run = { status: 'stopped', log: task.run?.log ?? [] }
+    }
+  }
+}
+let reportedRuns: string[] | undefined
+
+export function syncAgents(running: string[], runningDevServers: string[] = [], runningRuns: string[] = []) {
   reportedDevServers = runningDevServers
+  reportedRuns = runningRuns
   applyDevServers(runningDevServers)
+  applyRuns(runningRuns)
   for (const p of projects.value) {
     for (const task of p.tasks.flatMap((t) => (t.engage ? [t, t.engage] : [t]))) {
       // Only a prompt in flight counts: a task that is still cloning or setting up is 'running' too, but has no agent yet.
@@ -990,6 +1040,7 @@ export async function init() {
   selectedId.value = saved.selectedId
   usage.value = saved.usage
   if (reportedDevServers) applyDevServers(reportedDevServers)
+  if (reportedRuns) applyRuns(reportedRuns)
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
   watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })

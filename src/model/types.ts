@@ -94,6 +94,8 @@ export interface TaskSetup {
   framework?: string
   /** Commands that probably start its dev server (e.g. "npm run dev"), best guess first. */
   devCommands?: string[]
+  /** Commands that probably run the project (e.g. "./gradlew run"), best guess first. */
+  runCommands?: string[]
   /** Tracked files an install had modified, which were put back. */
   restored?: string[]
 }
@@ -103,6 +105,19 @@ export interface DevServer {
   /** starting: the command is running but nothing answers on the port yet. */
   status: 'starting' | 'running' | 'stopped' | 'failed'
   /** The end of its output, for diagnosing a failure. */
+  log: string[]
+  /** Exit code, when it has ended. */
+  code?: number | null
+}
+
+/**
+ * A task's run command, as last reported by the host. Unlike a dev server it is expected to end: it is run, finishes
+ * (or fails), and is run again. Not persisted.
+ */
+export interface RunCommandState {
+  /** running: the command is going; its output so far is in `log`. stopped: it finished (exit 0) or was stopped. */
+  status: 'running' | 'stopped' | 'failed'
+  /** The end of its output. */
   log: string[]
   /** Exit code, when it has ended. */
   code?: number | null
@@ -162,6 +177,10 @@ export interface Task {
   devServer?: DevServer
   /** True while the user still has to say how to start this project's dev server (asked once per project). */
   awaitingDevCommand?: boolean
+  /** The project's run command, as last run in this task. */
+  run?: RunCommandState
+  /** True while the user is being asked how to run this project (they pressed Run and the project has no run command yet). */
+  awaitingRunCommand?: boolean
   /** Absent for mock tasks that have no checkout. */
   checkout?: Checkout
   /** Claude session id (a UUID) for this task's conversation. */
@@ -211,6 +230,11 @@ export interface Project {
    * task's own port. Undefined until the user has been asked; '' means they chose not to start one automatically.
    */
   devCommand?: string
+  /**
+   * The command that runs this project when it is not (only) a web app, e.g. "./gradlew run". Run from the task's Run
+   * button in its checkout; it is expected to end, and is run again as needed. Undefined until the user sets one.
+   */
+  runCommand?: string
   /** When a task is Done and archived: CI passed on the pushed commit (the default), the work is in the target branch, or a pull request exists for it. */
   doneWhen?: DoneWhen
   /** Prompt texts that override the central ones in Settings, for this project only. */

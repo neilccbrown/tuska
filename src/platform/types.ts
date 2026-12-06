@@ -35,6 +35,8 @@ export interface SetupResult {
   devPort?: number
   /** Commands that probably start the dev server (e.g. "npm run dev"), best guess first. */
   devCommands?: string[]
+  /** Commands that probably run the project (e.g. "./gradlew run"), best guess first. */
+  runCommands?: string[]
   portError?: string
   restored: string[]
   hidden: string[]
@@ -44,6 +46,7 @@ export interface SetupResult {
 export interface ProjectDetection {
   webApp?: { framework: string; scripts: string[] }
   devCommands: string[]
+  runCommands?: string[]
   /** How the repository is worked on, read from its history. Absent from older backends. */
   workflow?: RepoWorkflow
 }
@@ -213,7 +216,7 @@ export interface Platform {
    * Called when the connection to the agents is (re)established, with the ids of the tasks whose agent is really running.
    * Only the browser needs this: its event stream can drop (for example when the dev server restarts) and events are lost.
    */
-  onAgentsSync?(cb: (runningTaskIds: string[], runningDevServerTaskIds: string[]) => void): () => void
+  onAgentsSync?(cb: (runningTaskIds: string[], runningDevServerTaskIds: string[], runningRunTaskIds: string[]) => void): () => void
   /** Streams git's progress lines while a clone runs. Returns an unsubscribe. */
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
   /** Installs dependencies and assigns a dev-server port. `takenPorts` are the ports of all existing tasks. Progress arrives through onCloneProgress. */
@@ -231,6 +234,10 @@ export interface Platform {
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   /** Stops the task's dev server. */
   stopDevServer(taskId: string): Promise<void>
+  /** Runs the project's run command in the checkout. Its output and end arrive as `run_command` agent events. */
+  startRunCommand(req: { taskId: string; cwd: string; command: string }): Promise<void>
+  /** Stops the task's run command. */
+  stopRunCommand(taskId: string): Promise<void>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
   getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
   /** Updates the project's shared history from its remote unless that happened within the last `minutes`. Resolves true if it did. */

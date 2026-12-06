@@ -16,7 +16,7 @@ const props = defineProps<{
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
-const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string]; cancel: [] }>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string]; cancel: [] }>()
 
 const PUSH_DEFAULT = 'Commit and push to origin main, rebasing if necessary'
 const PR_DEFAULT = 'Commit to an appropriately-named new branch on origin and open a PR to upstream'
@@ -28,6 +28,7 @@ const step = ref<1 | 2>(1)
 const origin = ref('')
 const upstream = ref('')
 const devCommand = ref('')
+const runCommand = ref('')
 const cloning = ref(false)
 const cloneError = ref('')
 const detection = ref<ProjectDetection>()
@@ -87,6 +88,7 @@ watch(() => props.open, async (open) => {
     forkLookup++
     upstream.value = props.editing?.upstreamUrl ?? ''
     devCommand.value = props.editing?.devCommand ?? ''
+    runCommand.value = ''
     doneWhen.value = props.editing?.doneWhen ?? 'ci'
     gitTarget.value = ''
     reasons.value = []
@@ -140,6 +142,7 @@ async function clone() {
       probedUrl = o.value
       planetCreated = r.planetCreated
       devCommand.value = detection.value.devCommands[0] ?? ''
+      runCommand.value = detection.value.runCommands?.[0] ?? ''
     } catch (e: any) {
       cloneError.value = String(e?.message ?? e)
       return
@@ -167,9 +170,9 @@ function cancel() {
 
 function submit() {
   if (props.editing) {
-    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, '')
+    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, '', '')
   } else if (step.value === 1) void clone()
-  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim())
+  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
 }
 </script>
 
@@ -197,12 +200,22 @@ function submit() {
 
       <template v-if="editing || step === 2">
         <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">{{ t('project.detected.web', { framework: detection.webApp.framework }) }}</p>
+        <p v-else-if="!editing && detection?.runCommands?.length" class="detected" data-testid="detected">{{ t('project.detected.run') }}</p>
         <p v-else-if="!editing" class="detected" data-testid="detected">{{ t('project.detected.none') }}</p>
         <p v-if="!editing && reasons.length" class="detected" data-testid="suggested">{{ t('project.reasons', { reasons: reasons.join('; ') }) }}</p>
         <label v-if="!editing && detection?.webApp">
           {{ t('project.devCommand') }} <span class="opt">{{ t('common.optional') }}</span>
           <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
           <span class="help">{{ t('project.devCommand.help') }}</span>
+        </label>
+
+        <label v-if="!editing && detection?.runCommands?.length">
+          {{ t('project.runCommand') }} <span class="opt">{{ t('common.optional') }}</span>
+          <input v-model="runCommand" type="text" spellcheck="false" autocomplete="off" placeholder="./gradlew run" data-testid="run-command-input" />
+          <span v-if="detection.runCommands.length > 1" class="chips">
+            <button v-for="c in detection.runCommands" :key="c" type="button" class="chip" @click="runCommand = c">{{ c }}</button>
+          </span>
+          <span class="help">{{ t('project.runCommand.help') }}</span>
         </label>
 
         <fieldset>

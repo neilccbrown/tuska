@@ -87,12 +87,15 @@ export interface ProcessExitEvent { type: 'process_exit'; code: number | null; s
 /** Emitted by the host rather than the agent: the task's dev server changed state. */
 export interface DevServerEvent { type: 'dev_server'; status: 'running' | 'stopped' | 'failed'; code?: number | null; log?: string[] }
 
+/** Emitted by the host: the task's run command (`./gradlew run`) produced output or ended. `stopped` is a clean end, `failed` an error. */
+export interface RunCommandEvent { type: 'run_command'; status: 'running' | 'stopped' | 'failed'; code?: number | null; log?: string[] }
+
 /** Emitted by the host: a run changed what the remote has. `superseded` if a newer prompt had already started by the time that was noticed. */
 export interface RemoteUpdatedEvent { type: 'remote_updated'; superseded?: boolean }
 
 export type AgentEvent =
   | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | ResultEvent
-  | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RemoteUpdatedEvent
+  | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
 
 /** What a backend can do, so the interface can hide what a harness lacks instead of assuming Claude. */
 export interface BackendCapabilities {

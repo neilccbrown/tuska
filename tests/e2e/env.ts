@@ -28,6 +28,9 @@ export const WEB_REPO = path.join(FIXTURES, 'webapp')
 export const WEB_URL = `file://${WEB_REPO}`
 export const WEB2_REPO = path.join(FIXTURES, 'webapp-two')
 export const WEB2_URL = `file://${WEB2_REPO}`
+/** A plain command-line program (no web framework): `npm start` runs it, prints a line and exits. */
+export const CLI_REPO = path.join(FIXTURES, 'cli-app')
+export const CLI_URL = `file://${CLI_REPO}`
 /** A web app whose package.json and lockfile disagree, so `npm ci` fails. */
 export const BROKEN_REPO = path.join(FIXTURES, 'broken-install')
 export const BROKEN_URL = `file://${BROKEN_REPO}`

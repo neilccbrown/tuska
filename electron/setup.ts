@@ -128,6 +128,28 @@ export function suggestDevCommands(manager: PackageManager, scripts: string[]): 
   return rankDevScripts(scripts).map((s) => `${manager} run ${s}`)
 }
 
+/**
+ * The commands a user would probably type to run a project that is not a web app (a Gradle application, a Cargo binary,
+ * a Go program, ...), best guess first. Unlike a dev server, such a command runs, finishes, and is run again.
+ */
+export function suggestRunCommands(files: RepoFiles, manager: PackageManager = 'npm'): string[] {
+  const out: string[] = []
+  const has = files.has
+  if (has('gradlew')) out.push('./gradlew run')
+  if (has('build.gradle') || has('build.gradle.kts') || has('settings.gradle') || has('settings.gradle.kts')) out.push('gradle run')
+  if (has('pom.xml')) out.push('mvn compile exec:java')
+  if (has('Cargo.toml')) out.push('cargo run')
+  if (has('go.mod')) out.push('go run .')
+  if (has('Package.swift')) out.push('swift run')
+  if (has('mix.exs')) out.push('mix run')
+  if (has('Makefile') || has('makefile') || has('GNUmakefile')) out.push('make run')
+  if (has('main.py')) out.push('python3 main.py')
+  else if (has('__main__.py')) out.push('python3 __main__.py')
+  const scripts = files.packageJson()?.scripts
+  if (scripts && typeof scripts === 'object' && 'start' in scripts && !detectWebApp(files)) out.push(`${manager} start`)
+  return out
+}
+
 export interface SetupResult {
   /** Present when there was something to install. */
   install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean }
@@ -138,6 +160,8 @@ export interface SetupResult {
   devPort?: number
   /** Commands that probably start the project's dev server (e.g. "npm run dev"), best guess first; only for web apps. */
   devCommands?: string[]
+  /** Commands that probably run the project (e.g. "./gradlew run"), best guess first. */
+  runCommands?: string[]
   /** Why no port could be assigned. */
   portError?: string
   /** Tracked files an install had modified, which were put back. */
@@ -147,12 +171,12 @@ export interface SetupResult {
 }
 
 /** What a fresh clone looks like, without installing anything: is it a web project, and how is its dev server probably started? */
-export interface ProjectDetection { webApp?: WebApp; devCommands: string[]; workflow?: RepoWorkflow }
+export interface ProjectDetection { webApp?: WebApp; devCommands: string[]; runCommands: string[]; workflow?: RepoWorkflow }
 
 export function detectProject(files: RepoFiles): ProjectDetection {
   const webApp = detectWebApp(files)
   const manager = planInstall(files)?.manager ?? 'npm'
-  return { webApp, devCommands: webApp ? suggestDevCommands(manager, webApp.scripts) : [] }
+  return { webApp, devCommands: webApp ? suggestDevCommands(manager, webApp.scripts) : [], runCommands: suggestRunCommands(files, manager) }
 }
 
 const LOG_LINES = 200
@@ -261,6 +285,7 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
 
   const plan = planInstall(cwd, opts.env)
   result.webApp = detectWebApp(cwd)
+  result.runCommands = suggestRunCommands(folderFiles(cwd), plan?.manager ?? 'npm')
 
   if (plan) {
     onProgress(`Installing dependencies: ${plan.label}`)

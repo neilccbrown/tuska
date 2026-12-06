@@ -32,6 +32,9 @@
  *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
  *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
  *   POST /api/devserver/stop { taskId } -> 204
+ *   POST /api/agent-check { harness? } -> { ok: true } | { ok: false, problem: 'missing' | 'signed-out' } (is that coding agent's CLI installed and signed in?)
+ *   POST /api/runcommand/start { taskId, cwd, command } -> 204 (runs the project's run command in the checkout; output and the end arrive as `run_command` agent events)
+ *   POST /api/runcommand/stop { taskId } -> 204
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
  *   POST /api/summarize { command, description?, output?, failed? } -> { summary } (asks a small tool-less Claude run what the command was for; only called when the user opens a call)
  *   POST /api/send    { taskId, cwd, sessionId, resume, prompt } -> 204
@@ -57,7 +60,8 @@ import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
 import { askProgress, validateProgress } from '../electron/progress'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
-import { DevServerRunner, validateDevStart } from '../electron/devserver'
+import { isHarnessId } from '../electron/agentEvents'
+import { DevServerRunner, validateDevStart, validateRunStart } from '../electron/devserver'
 import { requestRestart, selfStatus, updateSelf } from '../electron/dogfood'
 import { killSetups, setupCheckout } from '../electron/setup'
 import { openFolder, openTerminal } from '../electron/tools'
@@ -86,6 +90,7 @@ function broadcast(msg: object) {
 const emitAgentEvent = (taskId: string, event: unknown) => broadcast({ kind: 'agent', taskId, event })
 const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
 const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
+const runCommands = new DevServerRunner(emitAgentEvent, { kind: 'run' })
 const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
 await broker.start()
 
@@ -117,7 +122,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     res.write(': connected\n\n')
     // Tells the page which agents are really running, so it can tell if it missed events while disconnected.
-    res.write(`data: ${JSON.stringify({ kind: 'hello', running: runner.runningIds(), devServers: devServers.runningIds() })}\n\n`)
+    res.write(`data: ${JSON.stringify({ kind: 'hello', running: runner.runningIds(), devServers: devServers.runningIds(), runs: runCommands.runningIds() })}\n\n`)
     sseClients.add(res)
     const ping = setInterval(() => res.write(': ping\n\n'), 20000)
     req.on('close', () => { clearInterval(ping); sseClients.delete(res) })
@@ -225,6 +230,20 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     devServers.stop(String(taskId))
     return void res.writeHead(204).end()
   }
+  if (req.method === 'POST' && url.pathname === '/api/agent-check') {
+    const { harness } = JSON.parse(await readBody(req))
+    return json(res, 200, await runner.backend(isHarnessId(harness) ? harness : 'claude').check())
+  }
+  if (req.method === 'POST' && url.pathname === '/api/runcommand/start') {
+    const v = validateRunStart(CHECKOUTS, JSON.parse(await readBody(req)))
+    runCommands.start(v.taskId, v)
+    return void res.writeHead(204).end()
+  }
+  if (req.method === 'POST' && url.pathname === '/api/runcommand/stop') {
+    const { taskId } = JSON.parse(await readBody(req))
+    runCommands.stop(String(taskId))
+    return void res.writeHead(204).end()
+  }
   if (req.method === 'POST' && url.pathname === '/api/approve') {
     const { id, allow, remember, message, answers } = JSON.parse(await readBody(req))
     const d: Decision = allow ? { allow: true, remember: !!remember, answers: cleanAnswers(answers) } : { allow: false, message: typeof message === 'string' ? message : undefined }
@@ -285,5 +304,5 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => { if (!res.headersSent) json(res, 400, { error: String(e?.message ?? e) }) })
 })
 server.listen(PORT, '127.0.0.1', () => console.log(`[dev-server] http://127.0.0.1:${PORT}  data: ${DATA_DIR}`))
-process.on('SIGINT', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop(); process.exit(0) })
-process.on('SIGTERM', () => { runner.killAll(); devServers.killAll(); killSetups(); broker.stop(); process.exit(0) })
+process.on('SIGINT', () => { runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop(); process.exit(0) })
+process.on('SIGTERM', () => { runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop(); process.exit(0) })
