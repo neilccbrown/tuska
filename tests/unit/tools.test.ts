@@ -131,7 +131,7 @@ describe('runInTerminal', () => {
     const script = calls[0].args[2]
     expect(script.endsWith('.command')).toBe(true)
     expect(fs.statSync(script).mode & 0o777).toBe(0o700)
-    expect(fs.readFileSync(script, 'utf8')).toBe(`#!/bin/sh\nrm -rf -- '${path.dirname(script)}'\n'/a b/it'\\''s/claude' auth login\n`)
+    expect(fs.readFileSync(script, 'utf8')).toBe(`#!/bin/sh\nrm -- '${script}' && rmdir -- '${path.dirname(script)}'\n'/a b/it'\\''s/claude' auth login\n`)
     fs.rmSync(path.dirname(script), { recursive: true })
   })
   it('on Windows opens a console that stays open, with the program path quoted', async () => {

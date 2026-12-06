@@ -2,6 +2,7 @@ import { spawn, type SpawnOptions } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { safeWrite } from './safeRm'
 
 /** Quotes a path for the platform's shell so it survives spaces and metacharacters. */
 export function quotePath(p: string, platform: NodeJS.Platform = process.platform): string {
@@ -62,7 +63,7 @@ export async function runInTerminal(bin: string, args: string[], env: NodeJS.Pro
     // Terminal takes no command line, but runs a .command file it is asked to open. The script removes itself.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuska-terminal-'))
     const script = path.join(dir, 'run.command')
-    fs.writeFileSync(script, `#!/bin/sh\nrm -rf -- ${quotePath(dir, platform)}\n${quotePath(bin, platform)} ${args.join(' ')}\n`, { mode: 0o700 })
+    safeWrite(script, `#!/bin/sh\nrm -- ${quotePath(script, platform)} && rmdir -- ${quotePath(dir, platform)}\n${quotePath(bin, platform)} ${args.join(' ')}\n`, { mode: 0o700 })
     return launch('open', ['-a', 'Terminal', script], {})
   }
   // `call` keeps cmd from stripping the quotes around a path with spaces; /k leaves the window open afterwards.
