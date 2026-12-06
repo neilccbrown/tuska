@@ -13,7 +13,16 @@ describe('Claude /usage output', () => {
     const out = quotaFromUsageOutput(`{"type":"system"}\n${JSON.stringify(report)}\n{"type":"result"}`)
     expect(out).toEqual([{ type: 'quota',
       fiveHour: { utilization: 0.46, resetsAt: Date.parse('2026-12-06T22:30:00.446333+00:00') / 1000 },
-      sevenDay: { utilization: 0.06, resetsAt: Date.parse('2026-12-13T17:00:00+00:00') / 1000 } }])
+      sevenDay: { utilization: 0.06, resetsAt: Date.parse('2026-12-13T17:00:00+00:00') / 1000 },
+      modelWeeks: [] }])
+  })
+  it('reads one-model weekly limits, skipping any without a model name or a usable figure', () => {
+    const at = '2026-12-09T03:59:59+00:00'
+    const scoped = (display_name: unknown, percent: unknown) => ({ kind: 'weekly_scoped', percent, resets_at: at, scope: { model: { display_name }, surface: null } })
+    const limits = [...report.usage_report.rate_limits.limits, scoped('Fable', 78), scoped(undefined, 5), scoped('Opus', null), { kind: 'weekly_scoped', percent: 1, resets_at: at, scope: null }]
+    const [ev] = quotaFromUsageOutput(JSON.stringify({ usage_report: { rate_limits: { limits } } }))
+    expect(ev).toMatchObject({ modelWeeks: [{ model: 'Fable', utilization: 0.78, resetsAt: Date.parse(at) / 1000 }] })
+    expect((ev as { modelWeeks: unknown[] }).modelWeeks).toHaveLength(1)
   })
   it('gives nothing for output without a report (signed out, API key, errors)', () => {
     expect(quotaFromUsageOutput('')).toEqual([])

@@ -924,6 +924,22 @@ function beginRun(taskId: string) {
   activeRuns.set(taskId, { overlapped })
 }
 
+let refreshingModelWeeks = false
+/**
+ * A run's own events say nothing about one-model weekly limits, so ask again after one, if the account has any. Only
+ * those are taken from the answer: the run has already reported the other windows, more finely.
+ */
+function refreshModelWeeks() {
+  if (!usage.value.modelWeeks || !platform.probeUsage || refreshingModelWeeks) return
+  refreshingModelWeeks = true
+  platform.probeUsage('claude').then((events) => {
+    for (const ev of events) {
+      const reading = ev.type === 'quota' ? readingFromEvent(ev, Date.now()) : undefined
+      if (reading?.modelWeeks) recordReading(usage.value, { modelWeeks: reading.modelWeeks })
+    }
+  }).catch(() => { /* keep the last reading */ }).finally(() => { refreshingModelWeeks = false })
+}
+
 function handleAgentEvent(taskId: string, ev: AgentEvent) {
   const type = ev?.type
   if (ev?.type === 'quota') {
@@ -957,6 +973,7 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
     const run = activeRuns.get(taskId)
     if (last?.kind === 'summary' && (task.harness ?? 'claude') === 'claude' && last.costUsd > 0) usage.value.spendUsd = (usage.value.spendUsd ?? 0) + last.costUsd
     if (last?.kind === 'summary' && run) finishRun(usage.value, { costUsd: last.costUsd, lastReading: run.lastReading, overlapped: run.overlapped })
+    if ((task.harness ?? 'claude') === 'claude') refreshModelWeeks()
   }
   if (type === 'process_exit' || type === 'result') activeRuns.delete(taskId)
   if (task.id.startsWith('engage-')) task.lastAt = Date.now() // the latest message, for telling earlier engagements apart

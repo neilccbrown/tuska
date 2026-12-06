@@ -71,6 +71,9 @@ const overage = computed(() => !!claudeAllowance.value?.overage)
 const creditsTitle = computed(() =>
   t('usage.creditsTitle') + (overage.value ? `\n${t('usage.overage')}` : ''))
 
+// Claude's one-model weekly limits, drawn like the other harnesses' rows.
+const modelRows = computed(() => rowsFor({ at: 0, windows: (usage.value.modelWeeks ?? []).map((m) => ({ label: m.model, utilization: m.utilization, resetsAt: m.resetsAt, minutes: SEVEN_DAYS_S / 60 })) }, 'model'))
+
 interface Row { key: string; label: string; pct: number; elapsed?: number; level: string; title: string; reset?: string }
 interface Block { id: HarnessKey; name: string; rows: Row[]; credits?: string; plan?: string }
 
@@ -146,6 +149,14 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
         <span v-if="weekRate !== undefined" class="rate" :title="weekPaceTitle" :class="{ fast: weekFast, 'very-fast': weekVeryFast }">· {{ Math.round(weekRate) }}%/d</span>
       </template>
       <span v-else class="dim" :title="weekTitle">{{ t('usage.weekWindowReset') }}</span>
+    </div>
+    <div v-for="r in modelRows" :key="r.key" class="line model">
+      <span class="label" :class="{ wide: r.label.length > 3 }" :title="r.title">{{ r.label }}</span>
+      <span class="bars" :class="r.level" :title="r.title" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="r.pct" :aria-label="r.label">
+        <span class="track use"><span class="fill" :style="{ width: r.pct + '%' }" /></span>
+        <span v-if="r.elapsed !== undefined" class="track time"><span class="fill" :style="{ width: r.elapsed + '%' }" /></span>
+      </span>
+      <span class="pct" :title="r.title">{{ r.pct }}{{ r.elapsed !== undefined ? '/' + r.elapsed : '' }}%</span>
     </div>
     </div>
   </div>

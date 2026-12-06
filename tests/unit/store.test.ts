@@ -32,6 +32,8 @@ let planetRefreshes: [string, number][] = []
 let planetRefreshReply = false
 let originChanges: [string, string][] = []
 let originReply: any = { ok: true, updated: 0 }
+let usageProbes: (string | undefined)[] = []
+let usageReply: any[] = [{ type: 'quota', fiveHour: { utilization: 0.4, resetsAt: 4_000_000_000 } }]
 const doc = { visibilityState: 'visible' as 'visible' | 'hidden', focused: true, hasFocus() { return this.focused }, addEventListener: (_: string, cb: () => void) => { visibilityHandlers.push(cb) } }
 
 /** Loads the store once (modules are cached) and returns it with its state reset. */
@@ -50,7 +52,7 @@ async function loadStore() {
         cloneRepo: (id: string) => cloneImpl(id),
         cancelClone: async () => {},
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
-        probeUsage: async () => [{ type: 'quota', fiveHour: { utilization: 0.4, resetsAt: 4_000_000_000 } }],
+        probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
         sendPrompt: async (r: any) => { sent.push(r) },
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
         stopDevServer: async (id: string) => { devStops.push(id) },
@@ -575,6 +577,24 @@ describe('usage meter and calibration', () => {
     S.sendPrompt(t)
     send(id, rate(u)); send(id, result(cost)); send(id, { type: 'process_exit', code: 0, stderr: '' })
   }
+
+  it('asks again for one-model limits after a Claude run, only if the account has some, and takes nothing else', async () => {
+    const S = await setup()
+    usageProbes = []
+    run(S, 't1', 1, 0.2)
+    expect(usageProbes).toEqual([])
+
+    const limit = { model: 'Fable', utilization: 0.5, resetsAt: RESET }
+    S.usage.value.modelWeeks = [{ ...limit, at: 1 }]
+    const before = usageReply
+    usageReply = [{ type: 'quota', fiveHour: { utilization: 0.99, resetsAt: RESET }, modelWeeks: [{ ...limit, utilization: 0.6 }] }]
+    run(S, 't1', 1, 0.3)
+    await new Promise((r) => setTimeout(r, 0))
+    usageReply = before
+    expect(usageProbes).toEqual(['claude'])
+    expect(S.usage.value.modelWeeks?.[0].utilization).toBe(0.6)
+    expect(S.usage.value.fiveHour?.utilization).toBe(0.3)
+  })
 
   it('shows the latest 5-hour and 7-day readings', async () => {
     const S = await setup()

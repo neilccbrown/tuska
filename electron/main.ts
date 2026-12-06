@@ -127,7 +127,7 @@ handle('agent:check', (_e, harness?: unknown) => runner.backend(isHarnessId(harn
 
 handle('agent:sign-in', () => signInClaude())
 
-handle('agent:usage', () => runner.probeUsage())
+handle('agent:usage', (_e, harness?: unknown) => runner.probeUsage(isHarnessId(harness) ? harness : undefined))
 
 handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {

@@ -54,7 +54,13 @@ export interface ToolEndEvent {
 
 /** The account's utilisation of its usage allowance windows (fractions are whatever the harness reports; see usage.ts). */
 export interface QuotaWindow { utilization: number; resetsAt: number }
-export interface QuotaEvent { type: 'quota'; fiveHour?: QuotaWindow; sevenDay?: QuotaWindow }
+export interface QuotaEvent {
+  type: 'quota'
+  fiveHour?: QuotaWindow
+  sevenDay?: QuotaWindow
+  /** Weekly limits that apply to one model only. Present (perhaps empty) when the source lists them all; absent when it says nothing about them. */
+  modelWeeks?: (QuotaWindow & { model: string })[]
+}
 
 /**
  * What a non-Claude harness (or a Claude credit plan) reports about the account's allowance: any number of windows

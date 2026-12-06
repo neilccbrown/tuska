@@ -20,9 +20,13 @@ export interface UsageWindow {
   at: number
 }
 
+export type ModelWindow = UsageWindow & { model: string }
+
 export interface UsageState {
   fiveHour?: UsageWindow
   sevenDay?: UsageWindow
+  /** Weekly limits for one model only (e.g. Fable), for accounts that have them. */
+  modelWeeks?: ModelWindow[]
   /** The 5-hour reading at the end of the previous run: the baseline for measuring the next run. */
   lastRunEnd?: UsageWindow
   /** Recent 5-hour readings (oldest first, at most an hour and a bit old), used to measure the recent pace. */
@@ -82,17 +86,20 @@ export const MIN_COST_USD = 0.25
 /** Only compare two runs this close together; across a long gap other usage is likely to have moved the meter too. */
 export const MAX_PAIR_GAP_MS = 15 * 60_000
 
-type Reading = { fiveHour?: UsageWindow; sevenDay?: UsageWindow }
+type Reading = { fiveHour?: UsageWindow; sevenDay?: UsageWindow; modelWeeks?: ModelWindow[] }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** Extracts readings from a `quota` event; undefined if it carries none. */
-export function readingFromEvent(ev: { fiveHour?: { utilization: number; resetsAt: number }; sevenDay?: { utilization: number; resetsAt: number } } | null | undefined, now: number): Reading | undefined {
+export function readingFromEvent(ev: { fiveHour?: { utilization: number; resetsAt: number }; sevenDay?: { utilization: number; resetsAt: number }; modelWeeks?: { model: string; utilization: number; resetsAt: number }[] } | null | undefined, now: number): Reading | undefined {
   const read = (x: { utilization: number; resetsAt: number } | undefined): UsageWindow | undefined =>
     num(x?.utilization) && num(x?.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt, at: now } : undefined
   const fiveHour = read(ev?.fiveHour)
   const sevenDay = read(ev?.sevenDay)
-  return fiveHour || sevenDay ? { fiveHour, sevenDay } : undefined
+  const modelWeeks = Array.isArray(ev?.modelWeeks)
+    ? ev.modelWeeks.flatMap((m) => { const w = read(m); return w && typeof m.model === 'string' ? [{ model: m.model, ...w }] : [] })
+    : undefined
+  return fiveHour || sevenDay || modelWeeks ? { fiveHour, sevenDay, modelWeeks } : undefined
 }
 
 /** How far back the recent pace looks. */
@@ -105,6 +112,7 @@ export const SEVEN_DAYS_S = 7 * 86400
 const HISTORY_MS = RATE_WINDOW_MS + 15 * 60_000
 
 export function recordReading(state: UsageState, r: Reading) {
+  if (r.modelWeeks) state.modelWeeks = r.modelWeeks.length ? r.modelWeeks : undefined
   if (r.fiveHour) {
     state.fiveHour = r.fiveHour
     const at = r.fiveHour.at

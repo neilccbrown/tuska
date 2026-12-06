@@ -93,6 +93,7 @@ function repairUsage(u: UsageState | undefined): UsageState {
   if (ok(u.fiveHour)) out.fiveHour = u.fiveHour
   if (ok(u.sevenDay)) out.sevenDay = u.sevenDay
   if (ok(u.lastRunEnd)) out.lastRunEnd = u.lastRunEnd
+  if (Array.isArray(u.modelWeeks)) { const m = u.modelWeeks.filter((w) => ok(w) && typeof w.model === 'string'); if (m.length) out.modelWeeks = m }
   if (Array.isArray(u.history)) { const h = u.history.filter(ok); if (h.length) out.history = h }
   if (Array.isArray(u.weekHistory)) { const h = u.weekHistory.filter(ok); if (h.length) out.weekHistory = h }
   const c = u.calibration

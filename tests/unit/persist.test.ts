@@ -128,3 +128,11 @@ describe('persisted setup', () => {
   })
 })
 
+
+describe('saved one-model limits', () => {
+  it('survive a reload, without the malformed ones', () => {
+    const good = { model: 'Fable', utilization: 0.78, resetsAt: 9, at: 1 }
+    const saved = JSON.stringify({ version: 1, projects: [], usage: { modelWeeks: [good, { utilization: 1, resetsAt: 9, at: 1 }, null], calibration: { costUsd: 0, points: 0 } } })
+    expect(deserialize(saved).usage.modelWeeks).toEqual([good])
+  })
+})

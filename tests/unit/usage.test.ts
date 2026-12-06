@@ -155,3 +155,16 @@ describe('paceLevel', () => {
     expect(paceLevel(100)).toBe('very-fast')
   })
 })
+
+describe('one-model weekly limits', () => {
+  const fable = { model: 'Fable', utilization: 0.78, resetsAt: 4_000_000_000 }
+  it('are kept until a reading lists them again, and cleared by an empty list', () => {
+    const s: Parameters<typeof recordReading>[0] = { calibration: { costUsd: 0, points: 0 } }
+    recordReading(s, readingFromEvent({ modelWeeks: [fable] }, 5)!)
+    expect(s.modelWeeks).toEqual([{ ...fable, at: 5 }])
+    recordReading(s, readingFromEvent({ fiveHour: { utilization: 0.1, resetsAt: 9 } }, 6)!) // a run's event says nothing about them
+    expect(s.modelWeeks).toHaveLength(1)
+    recordReading(s, readingFromEvent({ modelWeeks: [] }, 7)!)
+    expect(s.modelWeeks).toBeUndefined()
+  })
+})

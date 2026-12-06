@@ -381,9 +381,9 @@ export class AgentRunner {
     return this.backends[harness] ??= this.opts.backends?.[harness] ?? (harness === 'copilot' ? new CopilotBackend() : harness === 'codex' ? new CodexBackend() : new ClaudeBackend())
   }
 
-  /** What every installed harness says about the account's usage right now, read without spending tokens. Never throws. */
-  async probeUsage(): Promise<AgentEvent[]> {
-    const all = await Promise.all((['claude', 'codex', 'copilot'] as const).map((h) => this.backend(h).probeUsage?.().catch(() => []) ?? []))
+  /** What every installed harness (or just `only`) says about the account's usage right now, read without spending tokens. Never throws. */
+  async probeUsage(only?: HarnessId): Promise<AgentEvent[]> {
+    const all = await Promise.all((only ? [only] : (['claude', 'codex', 'copilot'] as const)).map((h) => this.backend(h).probeUsage?.().catch(() => []) ?? []))
     return all.flat()
   }
 

@@ -207,8 +207,8 @@ export interface Platform {
   checkAgent?(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
   /** Opens a terminal that takes the user through signing in to Claude Code. Absent where the app cannot. */
   signInClaude?(): Promise<void>
-  /** Electron only: the account's usage as each installed harness reports it, read without sending a prompt. */
-  probeUsage?(): Promise<AgentEvent[]>
+  /** Electron only: the account's usage as each installed harness (or just `harness`) reports it, read without sending a prompt. */
+  probeUsage?(harness?: HarnessId): Promise<AgentEvent[]>
   /** Electron only: a newer release than this one, if any. Asks GitHub at most once a day. */
   checkForUpdate?(): Promise<{ version: string; url: string } | null>
   /** Dogfood mode only: git pull the app's own repo, reinstall dependencies if needed, and restart. Rejects (without restarting) if the pull fails. */
