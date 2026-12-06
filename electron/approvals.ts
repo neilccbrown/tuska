@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import { safeRm } from './safeRm'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
@@ -103,7 +104,7 @@ export class ApprovalBroker {
     fs.writeFileSync(file, JSON.stringify({
       mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp`, headers: { Authorization: `Bearer ${token}` } } },
     }), { mode: 0o600 })
-    const discardConfig = () => fs.rmSync(dir, { recursive: true, force: true })
+    const discardConfig = () => safeRm(dir)
     this.runs.set(token, { taskId, rules: new Set(rules), discardConfig })
     return {
       args: ['--mcp-config', file, '--permission-prompt-tool', APPROVAL_TOOL],

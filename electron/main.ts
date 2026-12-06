@@ -15,9 +15,11 @@ import { loadState, saveState } from './state'
 import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFolder, openTerminal } from './tools'
+import { allowDeleteRoot } from './safeRm'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
 //   macOS: ~/Library/Application Support/tuska/checkouts
+allowDeleteRoot(app.getPath('userData'))
 const stateFile = () => path.join(app.getPath('userData'), 'state.json')
 const checkoutsRoot = () => path.join(app.getPath('userData'), 'checkouts')
 

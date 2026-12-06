@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import { safeRm } from './safeRm'
 import path from 'node:path'
 import { isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
 import type { ApprovalBroker } from './approvals'
@@ -51,7 +52,7 @@ export async function cloneRepo(
     await createSatellite(planet, dest, gitUrl, onProgress, ctl.signal)
     return dest
   } catch (e) {
-    fs.rmSync(dest, { recursive: true, force: true })
+    safeRm(dest)
     throw e
   } finally {
     if (cloning.get(taskId) === ctl) cloning.delete(taskId)
@@ -80,7 +81,7 @@ export function discardPlanet(root: string, gitUrl: string): boolean {
   if (fs.existsSync(checkouts) && fs.readdirSync(checkouts).length) return false
   const planet = planetPath(root, gitUrl)
   if (!isInsidePlanets(root, planet)) return false
-  fs.rmSync(planet, { recursive: true, force: true })
+  safeRm(planet)
   return true
 }
 
@@ -248,7 +249,7 @@ export function refreshProjectPlanet(root: string, gitUrl: string, minutes: unkn
 
 /** Deletes a task's working copy. The shared planet it borrows from is left alone. */
 export function removeCheckout(checkoutsRoot: string, cwd: unknown): void {
-  fs.rmSync(validateCheckout(checkoutsRoot, cwd), { recursive: true, force: true })
+  safeRm(validateCheckout(checkoutsRoot, cwd))
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

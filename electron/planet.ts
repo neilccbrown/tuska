@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { safeRm } from './safeRm'
 import path from 'node:path'
 import { buildEnv } from './env'
 
@@ -175,7 +176,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
         await followRemoteHead(dir)
         refreshedAt.set(dir, Date.now())
       } catch (e) {
-        fs.rmSync(dir, { recursive: true, force: true })
+        safeRm(dir)
         throw e
       }
       return dir
@@ -331,7 +332,7 @@ export async function detachFromPlanet(cwd: string): Promise<boolean> {
   const alt = path.join(cwd, '.git', 'objects', 'info', 'alternates')
   if (!fs.existsSync(alt)) return false
   await git(cwd, ['repack', '-a', '-d', '-q'], 15 * 60_000)
-  fs.rmSync(alt)
+  safeRm(alt, { force: false })
   await git(cwd, ['fsck', '--connectivity-only'], 15 * 60_000) // refuse to report success if anything is missing
   return true
 }
