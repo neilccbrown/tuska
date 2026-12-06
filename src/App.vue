@@ -15,12 +15,12 @@ import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import UsageMeter from './components/UsageMeter.vue'
 import { HARNESSES, type HarnessId } from '../electron/agentEvents'
-import { t, type MessageKey } from './i18n'
+import { LOCALES, locale, t, type MessageKey } from './i18n'
 import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { HARNESS_IDS } from './model/harness'
-import { defaultHarness, harnessFor } from './model/settings'
+import { defaultHarness, harnessFor, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
@@ -49,6 +49,7 @@ function formatUpdated(iso: string) {
 /** Whether the selected task's Engage pane (a second chat, to the right of the task's) is open. It is kept on the task, so it survives switching tasks and restarting. */
 const engageShown = computed(() => !!selected.value?.task.engageOpen)
 
+const baseUrl = import.meta.env.BASE_URL
 const projectDialog = ref<'new' | string | null>(null)
 /** Which settings dialog is open: the global one, or a project's overrides (by id). */
 const settingsFor = ref<'global' | string | null>(null)
@@ -294,12 +295,21 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @decide="(item, mode) => respondApproval(selected!.task, item, mode)"
         />
       </template>
-      <div v-else-if="projects.length === 0" class="detail" role="main" data-testid="no-projects">
+      <div v-else-if="projects.length === 0" class="detail blank" role="main" data-testid="no-projects">
+        <img class="brand-icon" :src="`${baseUrl}favicon.png`" width="64" height="64" alt="">
+        <h1 class="brand-name">Tuska</h1>
         <p class="empty">{{ t('app.noProjects') }}</p>
         <button class="add-project start" @click="projectDialog = 'new'">{{ t('app.addProject') }}</button>
         <p class="empty hint">{{ t('app.projectExplain') }}</p>
+        <div class="first-run-prefs">
+          <label><input v-model="theme" type="radio" name="first-theme" value="light"> {{ t('settings.light') }}</label>
+          <label><input v-model="theme" type="radio" name="first-theme" value="dark"> {{ t('settings.dark') }}</label>
+          <select v-model="locale" :aria-label="t('settings.language.aria')">
+            <option v-for="l in LOCALES" :key="l.code" :value="l.code">{{ l.name }}</option>
+          </select>
+        </div>
       </div>
-      <div v-else-if="!projects.some((p) => p.tasks.some((x) => !x.archived))" class="detail" role="main" data-testid="no-tasks">
+      <div v-else-if="!projects.some((p) => p.tasks.some((x) => !x.archived))" class="detail blank" role="main" data-testid="no-tasks">
         <template v-if="projects.length === 1">
           <p class="empty">{{ t('app.noTasks') }}</p>
           <button class="add-project start" @click="onAddTask(projects[0].id)">{{ t('task.new', { project: projects[0].name }) }}</button>
@@ -307,7 +317,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         </template>
         <p v-else class="empty">{{ t('app.noTasksMany') }}</p>
       </div>
-      <div v-else class="detail" role="main"><p class="empty">{{ t('app.selectTask') }}</p></div>
+      <div v-else class="detail blank" role="main"><p class="empty">{{ t('app.selectTask') }}</p></div>
       </template>
       <template #right>
         <EngagePane
@@ -388,6 +398,12 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .cog:hover { background: var(--bg-hover); color: var(--fg); }
 .detail { padding: 16px 20px; }
 .empty { color: var(--fg-dim); }
+.blank { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--fg); }
+.blank .empty { color: var(--fg); }
+.brand-name { margin: 8px 0 20px; font-size: 2.2rem; font-weight: 600; }
+.brand-icon { display: block; }
+.first-run-prefs { display: flex; align-items: center; gap: 12px; margin-top: 24px; color: var(--fg); }
+.first-run-prefs select { font: inherit; }
 .empty.hint { max-width: 36em; }
 .add-project.start { margin: 8px 0 0; padding: 5px 14px; }
 </style>
