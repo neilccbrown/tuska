@@ -453,7 +453,7 @@ html, body, #app { height: 100%; margin: 0; }
 .tooltip { position: fixed; z-index: 10000; max-width: 360px; padding: 8px 12px; border: 1px solid color-mix(in srgb, #b39ddb 45%, var(--border)); border-radius: 6px; background: color-mix(in srgb, #b39ddb 18%, var(--bg)); color: var(--fg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity 0.1s; }
 .tooltip.visible { opacity: 1; }
 body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
-.add-project { display: block; margin: 6px 10px 10px; padding: 3px 10px; font: inherit; font-size: 0.846rem; color: var(--fg-dim); background: none; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.add-project { display: block; margin: 11px 10px 10px; padding: 3px 10px; font: inherit; font-size: 0.846rem; color: var(--fg-dim); background: none; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
 .dogfood-note { margin: 0; padding: 6px 10px; border-top: 1px solid var(--border); font-size: 0.923rem; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
 .dogfood-note.error { color: var(--c-error); }
 .add-project:hover, .add-project:focus-visible { background: var(--bg-hover); color: var(--fg); }
