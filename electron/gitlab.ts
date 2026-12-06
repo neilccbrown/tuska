@@ -73,7 +73,8 @@ async function glFetch(repo: Pick<GitLabRepo, 'base' | 'host'>, endpoint: string
     signal: AbortSignal.timeout(20000),
   })
   const body: any = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(`${body.message ?? body.error ?? `GitLab returned ${res.status}`} (not using your GitLab login: ${why})`)
+  // The status travels with the error: the message ends with `why`, which may itself say "not found" (of the `glab` command).
+  if (!res.ok) throw Object.assign(new Error(`${body.message ?? body.error ?? `GitLab returned ${res.status}`} (not using your GitLab login: ${why})`), { status: res.status })
   return { body, glab: false, why }
 }
 
@@ -163,7 +164,7 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   const via = { glab: false }
   const full = await fullSha(repo, sha, via).catch((e) => {
     // A commit the project does not have (yet) has no pipelines.
-    if (/404|not found/i.test(String(e?.message))) return undefined
+    if (e?.status === 404) return undefined
     throw e
   })
   if (!full) return { state: 'none', runs: 0, authenticated: via.glab }
@@ -181,7 +182,7 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
       if (typeof head?.commit?.id !== 'string') throw new Error('Unexpected response from GitLab')
       if (head.commit.id.toLowerCase() !== full.toLowerCase()) movedOn.add(branch)
     } catch (e: any) {
-      if (!/404|not found/i.test(String(e?.message))) throw e // a deleted branch cannot have moved on
+      if (e?.status !== 404) throw e // a deleted branch cannot have moved on
     }
   }
   return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.glab }
@@ -224,7 +225,7 @@ export async function getCommitsPrs(prUrl: string | undefined, shas: unknown): P
   for (const sha of unique) {
     if (!repo) { out[sha] = null; continue }
     const list = await glGet(repo, `${projectApi(repo)}/repository/commits/${enc(sha)}/merge_requests`, {}).catch((e) => {
-      if (/404|not found/i.test(String(e?.message))) return []
+      if (e?.status === 404) return []
       throw e
     })
     out[sha] = firstPr(list, 'web_url', 'iid') ?? null
