@@ -164,6 +164,11 @@ watch(() => props.task.messages.length, async () => {
   const justSent = props.task.messages[props.task.messages.length - 1]?.kind === 'user'
   if (wasAtBottom || justSent) await scrollToBottom()
 })
+// A message sent while the agent is busy only joins the queue, but it is just as much the reader's own action.
+// Watching the id too keeps a switch to a task with a longer queue from counting as a send.
+watch([() => props.task.id, () => props.task.queued?.length ?? 0], async ([id, count], [previousId, previousCount]) => {
+  if (id === previousId && count > previousCount) await scrollToBottom()
+})
 
 // Where the reader had scrolled to in each task they have left, so coming back puts them in the same place. A task
 // left at the bottom is not stored as a position: it goes back to the bottom, which by then may be further down.

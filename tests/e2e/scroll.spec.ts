@@ -59,6 +59,18 @@ test('sending your own prompt jumps to the bottom, even from further up', async 
   await expect(page.locator('.user-bubble', { hasText: 'my own message' })).toBeInViewport()
 })
 
+test('queueing a message while the agent works scrolls down to show it, even from further up', async ({ page }) => {
+  await ask(page, 'slow while queueing', false)
+  await expect(page.getByText('Working…')).toBeVisible()
+  const queued = page.getByTestId('queued-message')
+  // From the bottom, and from further up.
+  for (const [from, text] of [['bottom', 'queued from the bottom'], [0, 'queued from the top']] as const) {
+    await scrollTo(page, from)
+    await ask(page, text, false)
+    await expect(queued.filter({ hasText: text })).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('switching to another task starts at the bottom of its transcript', async ({ page }) => {
   await clickNewTask(page)
   await chooseFreeText(page)
