@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CogIcon from './components/CogIcon.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
 import ChatView from './components/ChatView.vue'
 import EngagePane from './components/EngagePane.vue'
@@ -8,6 +8,9 @@ import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
+import ShortcutHelp from './components/ShortcutHelp.vue'
+import { DOUBLE_ESC_MS, isBareHelp, matchShortcut, type ShortcutId } from './model/shortcuts'
+import { isBusy } from './model/taskState'
 import SplitPane from './components/SplitPane.vue'
 import TaskList from './components/TaskList.vue'
 import UsageMeter from './components/UsageMeter.vue'
@@ -112,9 +115,69 @@ watch(agentsInUse, (now, before) => {
     platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem } }).catch(() => { /* ignore */ })
   }
 }, { immediate: true })
+const helpOpen = ref(false)
+let lastEscape = 0
+
+/** Is the key press going to something that edits text, where a bare "?" should type a question mark? */
+const typingTarget = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || !!el.closest('.cm-editor'))
+
+function pickAdjacentTask(step: 1 | -1) {
+  const ids = projects.value.flatMap((p) => p.tasks.filter((t) => !t.archived).map((t) => t.id))
+  if (!ids.length) return
+  const i = selectedId.value ? ids.indexOf(selectedId.value) : -1
+  void onSelect(ids[i < 0 ? (step === 1 ? 0 : ids.length - 1) : Math.max(0, Math.min(ids.length - 1, i + step))])
+}
+function newTaskHere() {
+  const p = selected.value?.project ?? filesProject.value ?? projects.value[0]
+  if (p) void onAddTask(p.id)
+}
+function toggleFiles() {
+  if (filesTarget.value) closeFiles()
+  else if (selectedId.value) void onShowTaskFiles(selectedId.value)
+}
+const clickIn = (selector: string) => {
+  document.querySelector<HTMLButtonElement>(`.item.approval ${selector}:not(:disabled)`)?.click()
+}
+function runShortcut(id: ShortcutId) {
+  const task = selected.value?.task
+  switch (id) {
+    case 'focusChat': document.querySelector<HTMLElement>('[data-chat-input]')?.focus(); break
+    case 'newTask': newTaskHere(); break
+    case 'prevTask': pickAdjacentTask(-1); break
+    case 'nextTask': pickAdjacentTask(1); break
+    case 'files': toggleFiles(); break
+    case 'engage': if (task?.type && task.checkout?.state === 'ready') task.engageOpen = !task.engageOpen; break
+    case 'settings': settingsFor.value = 'global'; break
+    case 'interrupt': if (task && isBusy(task)) interruptTask(task); break
+    case 'allow': clickIn('[data-allow]'); break
+    case 'deny': clickIn('[data-deny]'); break
+    case 'help': helpOpen.value = !helpOpen.value; break
+  }
+}
+function onGlobalKey(e: KeyboardEvent) {
+  if (e.isComposing) return
+  const modalOpen = !!document.querySelector('dialog[open]')
+  if (e.key === 'Escape') {
+    // Escape twice quickly interrupts the agent, unless the first one just closed something (a dialog, menu, rename or completion list).
+    const now = Date.now()
+    const double = now - lastEscape < DOUBLE_ESC_MS
+    lastEscape = e.defaultPrevented || modalOpen || document.querySelector('[role="menu"]') || (e.target as HTMLElement | null)?.classList?.contains('rename') ? 0 : now
+    if (double && lastEscape) { lastEscape = 0; runShortcut('interrupt') }
+    return
+  }
+  if (modalOpen && !helpOpen.value) return
+  const id = matchShortcut(e) ?? (isBareHelp(e) && !typingTarget(e.target) ? 'help' : undefined)
+  if (!id) return
+  if (helpOpen.value && id !== 'help') return
+  if ((id === 'prevTask' || id === 'nextTask') && (e.target as HTMLElement | null)?.closest?.('.cm-editor')) return // there it extends the selection
+  e.preventDefault()
+  runShortcut(id)
+}
 onMounted(() => {
   initDogfood()
+  window.addEventListener('keydown', onGlobalKey)
 })
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 
 // Tell screen-reader users when a task, which may be in the background, needs them or has finished.
 const announcement = ref('')
@@ -258,7 +321,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
     @confirm="confirmArchive($event)"
     @cancel="cancelArchive"
   />
-  <SettingsDialog :open="settingsFor !== null" :project="settingsProject" @close="settingsFor = null" />
+  <SettingsDialog :open="settingsFor !== null" :project="settingsProject" @close="settingsFor = null" @shortcuts="settingsFor = null; helpOpen = true" />
+  <ShortcutHelp :open="helpOpen" @close="helpOpen = false" />
   <ProjectDialog
     :open="projectDialog !== null"
     :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload, doneWhen: editedProject.doneWhen }"

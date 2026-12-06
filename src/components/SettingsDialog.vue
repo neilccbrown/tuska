@@ -9,7 +9,7 @@ import type { HarnessId } from '../../electron/agentEvents'
 import type { Project } from '../model/types'
 
 const props = defineProps<{ open: boolean; project?: Project }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; shortcuts: [] }>()
 const dialog = ref<HTMLDialogElement>()
 
 // Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
@@ -141,6 +141,10 @@ watch(() => props.open, (open) => {
             <legend>{{ t('settings.sound') }}</legend>
             <label><input v-model="soundOnFinish" type="checkbox" data-testid="sound-on-finish"> {{ t('settings.sound.label') }}</label>
             <p class="hint">{{ t('settings.sound.hint') }}</p>
+          </fieldset>
+          <fieldset v-if="section === 'interface'">
+            <legend>{{ t('shortcuts.title') }}</legend>
+            <button type="button" @click="emit('shortcuts')">{{ t('shortcuts.open') }}</button>
           </fieldset>
           <fieldset v-if="section === 'git'">
             <legend>{{ t('settings.git.target') }}</legend>
