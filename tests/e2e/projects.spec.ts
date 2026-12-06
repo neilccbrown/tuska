@@ -68,9 +68,10 @@ test('step two detects a web project, guesses its command, and offers contribute
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(project(page, 'webapp')).toBeVisible()
 
-  await project(page, 'webapp').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  await expect(page.getByLabel('Other contribute command')).toHaveValue('Open a merge request')
+  // The contribute command is saved as the project's Upload prompt, shown in its settings.
+  const settings = await openProjectSettings(page)
+  await settings.getByRole('tab', { name: 'Prompts' }).click()
+  await expect(settings.getByLabel('Upload button prompt for this project')).toHaveValue('Open a merge request')
 })
 
 const PLANETS = path.join(DATA_DIR, 'checkouts', '_planets')
@@ -149,19 +150,104 @@ test('escape closes the dialog without adding anything', async ({ page }) => {
   await expect(page.locator('.project')).toHaveCount(0)
 })
 
-test('right-click a project to edit its upstream', async ({ page }) => {
+test('the project menu no longer has Edit project; its fields are in Project settings', async ({ page }) => {
   await addProject(page)
   await project(page, 'origin').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: 'Edit project' })).toBeVisible()
-  await expect(dialog.getByLabel('Upstream repository URL')).toHaveValue('')
-  await dialog.getByLabel('Upstream repository URL').fill('https://github.com/up/stream.git')
-  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Project settings…' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Edit project…' })).toHaveCount(0)
+})
 
-  await project(page, 'origin').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  await expect(page.getByLabel('Upstream repository URL')).toHaveValue('https://github.com/up/stream.git')
+test('the upstream is edited under Git remotes, saved when valid, and can be cleared', async ({ page }) => {
+  await addProject(page)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Git remotes' }).click()
+  await expect(dialog.getByLabel('Origin repository URL')).toHaveValue(FIXTURE_URL)
+  const upstream = dialog.getByLabel('Upstream repository URL')
+  await expect(upstream).toHaveValue('')
+
+  await upstream.fill('nonsense')
+  await upstream.blur()
+  await expect(dialog.getByText('Enter a Git URL, or leave blank')).toBeVisible()
+
+  await upstream.fill('https://github.com/up/stream.git')
+  await upstream.blur()
+  await expect(dialog.getByText('Enter a Git URL, or leave blank')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  const again = await openProjectSettings(page)
+  await again.getByRole('tab', { name: 'Git remotes' }).click()
+  await expect(again.getByLabel('Upstream repository URL')).toHaveValue('https://github.com/up/stream.git')
+
+  await again.getByLabel('Upstream repository URL').fill('')
+  await again.getByLabel('Upstream repository URL').blur()
+  await page.keyboard.press('Escape')
+  const cleared = await openProjectSettings(page)
+  await cleared.getByRole('tab', { name: 'Git remotes' }).click()
+  await expect(cleared.getByLabel('Upstream repository URL')).toHaveValue('')
+})
+
+test('the origin can be changed to another copy of the same history, updating the project\'s checkouts', async ({ page }) => {
+  // A second repository with the same history as the fixture (a fork or move of it).
+  const copy = path.join(FIXTURES, 'origin-copy')
+  fs.rmSync(copy, { recursive: true, force: true })
+  execFileSync('git', ['clone', '-q', FIXTURE_URL.replace('file://', ''), copy])
+  await addProject(page)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Git remotes' }).click()
+  const origin = dialog.getByLabel('Origin repository URL')
+  const change = dialog.getByRole('button', { name: 'Change origin' })
+  await expect(change).toBeDisabled() // nothing to change yet
+
+  await origin.fill('not a url')
+  await expect(dialog.getByText('Enter a Git URL, e.g.')).toBeVisible()
+  await expect(change).toBeDisabled()
+
+  await origin.fill(`file://${copy}`)
+  await change.click()
+  await expect(dialog.getByTestId('origin-message')).toContainText('Origin changed', { timeout: 30000 })
+  await page.keyboard.press('Escape')
+  const again = await openProjectSettings(page)
+  await again.getByRole('tab', { name: 'Git remotes' }).click()
+  await expect(again.getByLabel('Origin repository URL')).toHaveValue(`file://${copy}`)
+})
+
+test('an origin with a different history is refused, and the project keeps its origin', async ({ page }) => {
+  const other = path.join(FIXTURES, 'origin-unrelated')
+  fs.rmSync(other, { recursive: true, force: true })
+  fs.mkdirSync(other, { recursive: true })
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: other, env, stdio: 'pipe' })
+  git('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(other, 'x'), 'something else entirely'); git('add', '-A'); git('commit', '-qm', 'A different project')
+  await addProject(page)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Git remotes' }).click()
+  await dialog.getByLabel('Origin repository URL').fill(`file://${other}`)
+  await dialog.getByRole('button', { name: 'Change origin' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('different history', { timeout: 30000 })
+  await expect(dialog.getByLabel('Origin repository URL')).toHaveValue(FIXTURE_URL) // put back
+})
+
+test('an origin that cannot be fetched is reported and the project keeps its origin', async ({ page }) => {
+  await addProject(page)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Git remotes' }).click()
+  await dialog.getByLabel('Origin repository URL').fill('file:///nonexistent/repo')
+  await dialog.getByRole('button', { name: 'Change origin' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Could not use that repository', { timeout: 30000 })
+  await page.keyboard.press('Escape')
+  const again = await openProjectSettings(page)
+  await again.getByRole('tab', { name: 'Git remotes' }).click()
+  await expect(again.getByLabel('Origin repository URL')).toHaveValue(FIXTURE_URL)
+})
+
+test('another project\'s origin cannot be used', async ({ page }) => {
+  await addProject(page)
+  await addProject(page, WEB_URL)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Git remotes' }).click()
+  const current = await dialog.getByLabel('Origin repository URL').inputValue()
+  await dialog.getByLabel('Origin repository URL').fill(current === FIXTURE_URL ? WEB_URL : FIXTURE_URL)
+  await expect(dialog.getByText('already been added')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Change origin' })).toBeDisabled()
 })
 
 test('removing a project needs two confirmations, each focusing Cancel, with the buttons swapped in the second', async ({ page }) => {

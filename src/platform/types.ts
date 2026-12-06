@@ -232,6 +232,11 @@ export interface Platform {
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   /** Deletes a planet a cancelled wizard created. Resolves false (and deletes nothing) if checkouts of that repository exist. */
   discardPlanet(gitUrl: string): Promise<boolean>
+  /**
+   * Switches a project's origin URL. Allowed only if the new repository shares history with the old one; then every checkout
+   * is re-pointed at it. Resolves `ok: false` (changing nothing) if the histories are unrelated or the old one cannot be read; rejects if the new URL cannot be fetched.
+   */
+  changeOrigin(oldUrl: string, newUrl: string): Promise<{ ok: true; updated: number } | { ok: false; reason: 'unrelated' | 'unverifiable' }>
   /** Runs the project's dev server command in the checkout, on the task's port. Its state arrives as `dev_server` agent events. */
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   /** Stops the task's dev server. */

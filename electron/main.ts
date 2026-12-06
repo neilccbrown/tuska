@@ -4,7 +4,7 @@ import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
@@ -135,6 +135,7 @@ handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown
 handle('repo:fork-parent', (_e, gitUrl: string) => findForkParent(String(gitUrl)).catch(() => undefined))
 handle('repo:probe', (_e, gitUrl: string) => probeRepo(checkoutsRoot(), String(gitUrl)))
 handle('repo:discard-planet', (_e, gitUrl: string) => discardPlanet(checkoutsRoot(), String(gitUrl)))
+handle('repo:change-origin', (_e, oldUrl: string, newUrl: string) => changeOrigin(checkoutsRoot(), String(oldUrl), String(newUrl)))
 
 handle('devserver:start', (_e, req: Record<string, unknown>) => {
   const v = validateDevStart(checkoutsRoot(), req)

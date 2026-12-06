@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { cloneRepo, detachFromPlanet, discardPlanet, removeCheckout, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
+import { changeOrigin, cloneRepo, detachFromPlanet, discardPlanet, removeCheckout, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
 import { ensurePlanet, refreshPlanetIfStale, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
@@ -438,5 +438,72 @@ describe('removing a checkout safely', () => {
     fs.renameSync(sat, renamed)
     expect(discardPlanet(root, url)).toBe(false)
     expect(fs.existsSync(planetPath(root, url))).toBe(true)
+  })
+})
+
+describe('changing a project\'s origin', () => {
+  /** A second repository that is a copy of the first (a fork or a move), and one with an unrelated history. */
+  const mirror = () => { const d = makeRepo(); made.push(d); fs.rmSync(d, { recursive: true, force: true }); git(path.dirname(origin), `clone -q ${origin} ${d}`); return d }
+  // (Identical content and timestamps would give the very same root commit, so reword it.)
+  const unrelated = () => { const d = makeRepo(); made.push(d); git(d, '-c user.name=t -c user.email=t@t commit -q --amend -m unrelated-root'); return d }
+  const alternates = (sat: string) => fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').split('\n').filter(Boolean)
+
+  it('accepts the same history under another URL, re-points existing checkouts, and keeps their old planet as a second source', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const copy = mirror(), newUrl = `file://${copy}`
+    const r = await changeOrigin(root, url, newUrl)
+    expect(r).toEqual({ ok: true, updated: 1 })
+    expect(out(sat, 'remote get-url origin')).toBe(newUrl)
+    expect(alternates(sat)).toEqual([path.join(planetPath(root, newUrl), 'objects'), path.join(planetPath(root, url), 'objects')])
+    expect(await planetHealthy(planetPath(root, url))).toBe(true) // never deleted: the checkout may still need it
+    // The checkout still works, and a lost new planet is rebuilt for it (its first alternate matches its new origin).
+    expect(out(sat, 'rev-list --count HEAD')).toBe(out(origin, 'rev-list --count HEAD'))
+    fs.rmSync(planetPath(root, newUrl), { recursive: true, force: true })
+    expect(await repairSatellite(root, sat)).toBe(true)
+    expect(await planetHealthy(planetPath(root, newUrl))).toBe(true)
+  })
+
+  it('leaves a checkout alone whose origin is not the old URL', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    git(sat, 'remote set-url origin file:///somewhere/else')
+    const r = await changeOrigin(root, url, `file://${mirror()}`)
+    expect(r).toEqual({ ok: true, updated: 0 })
+    expect(out(sat, 'remote get-url origin')).toBe('file:///somewhere/else')
+  })
+
+  it('refuses an unrelated repository, changes nothing, and removes the planet it made for it', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const other = `file://${unrelated()}`
+    expect(await changeOrigin(root, url, other)).toEqual({ ok: false, reason: 'unrelated' })
+    expect(out(sat, 'remote get-url origin')).toBe(url)
+    expect(alternates(sat)).toEqual([path.join(planetPath(root, url), 'objects')])
+    expect(fs.existsSync(planetPath(root, other))).toBe(false)
+  })
+
+  it('rejects, changing nothing, when the new URL cannot be fetched', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    await expect(changeOrigin(root, url, 'file:///nonexistent/repo')).rejects.toThrow()
+    expect(out(sat, 'remote get-url origin')).toBe(url)
+  })
+
+  it('treats a spelling of the same URL (trailing slash or .git) as the same planet and just re-points checkouts', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const spelled = `${url}/`
+    expect(planetPath(root, spelled)).toBe(planetPath(root, url))
+    expect(await changeOrigin(root, url, spelled)).toEqual({ ok: true, updated: 1 })
+    expect(out(sat, 'remote get-url origin')).toBe(spelled)
+    expect(planetDirs()).toHaveLength(1)
+  })
+
+  it('refuses when the old repository cannot be read to compare, rather than guessing', async () => {
+    await cloneRepo(root, 't1', url)
+    const copy = mirror()
+    fs.rmSync(planetPath(root, url), { recursive: true, force: true })
+    fs.rmSync(origin, { recursive: true, force: true }) // the old remote is gone too, so the planet cannot be rebuilt
+    expect(await changeOrigin(root, url, `file://${copy}`)).toEqual({ ok: false, reason: 'unverifiable' })
+  })
+
+  it('refuses an invalid URL', async () => {
+    await expect(changeOrigin(root, url, 'not a url')).rejects.toThrow(/Invalid Git URL/)
   })
 })

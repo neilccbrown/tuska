@@ -4,9 +4,11 @@ import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
-import { gitTargetChanged, setDevCommand, setRunCommand } from '../model/store'
+import { changeProjectOrigin, gitTargetChanged, projects, setDevCommand, setRunCommand, setUpstreamUrl } from '../model/store'
+import { isValidGitUrl } from '../model/git'
+import { DONE_CHOICES } from '../model/finish'
 import type { HarnessId } from '../../electron/agentEvents'
-import type { Project } from '../model/types'
+import type { DoneWhen, Project } from '../model/types'
 
 const props = defineProps<{ open: boolean; project?: Project; /** The tab to open on; the first when absent. */ section?: string }>()
 const emit = defineEmits<{ close: []; shortcuts: [] }>()
@@ -14,7 +16,7 @@ const dialog = ref<HTMLDialogElement>()
 
 // Without a project this is the global dialog (the cog at the bottom left); with one it holds that project's overrides.
 const sections = computed<{ id: string; label: MessageKey }[]>(() => props.project
-  ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
+  ? [{ id: 'git', label: 'settings.tab.git' }, { id: 'remotes', label: 'settings.tab.remotes' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'tools', label: 'settings.tab.tools' }]
   : [{ id: 'interface', label: 'settings.tab.interface' }, { id: 'git', label: 'settings.tab.git' }, { id: 'ai', label: 'settings.tab.ai' }, { id: 'prompts', label: 'settings.tab.prompts' }, { id: 'engage', label: 'settings.tab.engage' }, { id: 'tools', label: 'settings.tab.tools' }])
 /** Arrow keys / Home / End move between the section tabs (selecting as they go), as in the ARIA tabs pattern. */
 function onTabKey(e: KeyboardEvent) {
@@ -72,6 +74,63 @@ function setOverrideText(key: PromptKey, text: string) {
 function setRunCommandText(text: string) {
   if (props.project) setRunCommand(props.project, text)
 }
+
+// The contribute command's two ready-made choices (what the new-project wizard offers), copied into this project's own Upload prompt.
+const PUSH_PRESET = 'Commit and push to origin main, rebasing if necessary'
+const PR_PRESET = 'Commit to an appropriately-named new branch on origin and open a PR to upstream'
+function usePreset(text: string) {
+  if (props.project) props.project.prompts = { ...props.project.prompts, upload: text }
+}
+
+// Done when: stored only when it is not the default (CI passing).
+const doneWhen = computed(() => props.project?.doneWhen ?? 'ci')
+function setDoneWhen(v: DoneWhen) {
+  if (props.project) props.project.doneWhen = v === 'ci' ? undefined : v
+}
+
+// Git remotes. The upstream is saved as soon as it is valid; the origin only after the new repository has been checked against the old.
+const originDraft = ref('')
+const upstreamDraft = ref('')
+const originBusy = ref(false)
+const originMessage = ref<{ kind: 'ok' | 'error'; text: string }>()
+watch(() => [props.open, props.project?.id], () => {
+  originDraft.value = props.project?.gitUrl ?? ''
+  upstreamDraft.value = props.project?.upstreamUrl ?? ''
+  originMessage.value = undefined
+}, { immediate: true })
+const originTrimmed = computed(() => originDraft.value.trim())
+const originError = computed(() => {
+  if (!originTrimmed.value || originTrimmed.value === props.project?.gitUrl) return ''
+  if (!isValidGitUrl(originTrimmed.value)) return t('project.err.url')
+  if (projects.value.some((p) => p.id !== props.project?.id && p.gitUrl === originTrimmed.value)) return t('project.err.dup')
+  return ''
+})
+const originChanged = computed(() => !!originTrimmed.value && originTrimmed.value !== props.project?.gitUrl)
+const upstreamError = computed(() => (upstreamDraft.value.trim() && !isValidGitUrl(upstreamDraft.value.trim()) ? t('project.err.upstream') : ''))
+function saveUpstream() {
+  if (!props.project || upstreamError.value) return
+  setUpstreamUrl(props.project.id, upstreamDraft.value)
+}
+async function saveOrigin() {
+  const p = props.project
+  if (!p || !originChanged.value || originError.value || originBusy.value) return
+  const url = originTrimmed.value
+  originBusy.value = true
+  originMessage.value = undefined
+  try {
+    const r = await changeProjectOrigin(p.id, url)
+    if (r.ok) originMessage.value = { kind: 'ok', text: t('settings.remotes.changed') }
+    else {
+      originMessage.value = { kind: 'error', text: t(r.reason === 'unrelated' ? 'settings.remotes.unrelated' : 'settings.remotes.unverifiable') }
+      originDraft.value = p.gitUrl
+    }
+  } catch (e: any) {
+    originMessage.value = { kind: 'error', text: t('settings.remotes.unreachable', { message: String(e?.message ?? e) }) }
+  } finally {
+    originBusy.value = false
+  }
+}
+
 function setDevCommandText(text: string) {
   const p = props.project
   if (!p) return
@@ -181,6 +240,33 @@ watch(() => props.open, (open) => {
               >
             </template>
           </fieldset>
+          <fieldset v-if="section === 'git' && project">
+            <legend>{{ t('project.doneWhen') }}</legend>
+            <span class="hint">{{ t('project.doneWhen.help') }}</span>
+            <label v-for="d in DONE_CHOICES" :key="d.id" :title="t(`done.${d.id}.help` as MessageKey)">
+              <input type="radio" name="done-when" :value="d.id" :checked="doneWhen === d.id" @change="setDoneWhen(d.id)">
+              {{ t(`done.${d.id}.label` as MessageKey) }}
+            </label>
+          </fieldset>
+          <template v-if="section === 'remotes' && project">
+            <fieldset>
+              <legend>{{ t('project.origin') }}</legend>
+              <span class="hint">{{ t('project.origin.help') }}</span>
+              <input v-model="originDraft" :aria-label="t('project.origin')" data-testid="origin-url" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" :disabled="originBusy" @keydown.enter.prevent="saveOrigin">
+              <span v-if="originError" class="error">{{ originError }}</span>
+              <span class="hint">{{ t('settings.remotes.origin.hint') }}</span>
+              <div class="row">
+                <button type="button" data-testid="origin-change" :disabled="!originChanged || !!originError || originBusy" @click="saveOrigin">{{ originBusy ? t('settings.remotes.checking') : t('settings.remotes.change') }}</button>
+                <span v-if="originMessage" :class="originMessage.kind === 'error' ? 'error' : 'hint'" :role="originMessage.kind === 'error' ? 'alert' : 'status'" data-testid="origin-message">{{ originMessage.text }}</span>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{{ t('project.upstream') }} <span class="hint">{{ t('common.optional') }}</span></legend>
+              <span class="hint">{{ t('project.upstream.help') }}</span>
+              <input v-model="upstreamDraft" :aria-label="t('project.upstream')" data-testid="upstream-url" type="text" spellcheck="false" autocomplete="off" :placeholder="t('project.upstream.placeholder')" @change="saveUpstream">
+              <span v-if="upstreamError" class="error">{{ upstreamError }}</span>
+            </fieldset>
+          </template>
           <fieldset v-if="section === 'tools' && project">
             <legend>{{ t('settings.tools.devServer') }}</legend>
             <label class="stack">
@@ -283,6 +369,10 @@ watch(() => props.open, (open) => {
                   v-else :aria-label="t('settings.thisProjectAria', { label: e.label })" type="text" spellcheck="false" :disabled="!overridden(e.key)"
                   :value="project.prompts?.[e.key] ?? ''" :placeholder="prompts[e.key] || e.placeholder" @input="setOverrideText(e.key, ($event.target as HTMLInputElement).value)"
                 >
+                <div v-if="e.key === 'upload'" class="row">
+                  <button type="button" @click="usePreset(PUSH_PRESET)">{{ t('settings.prompt.upload.preset.push') }}</button>
+                  <button type="button" @click="usePreset(PR_PRESET)">{{ t('settings.prompt.upload.preset.pr') }}</button>
+                </div>
               </template>
             </fieldset>
           </template>
@@ -315,6 +405,9 @@ label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 input:disabled, textarea:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
 input[type='text'], textarea, select { resize: vertical; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.error { color: var(--c-error); font-size: 0.923rem; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 .footer-note { font-size: 0.923rem; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 </style>

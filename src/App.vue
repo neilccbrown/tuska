@@ -26,7 +26,7 @@ import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, updateProject,
+  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -57,7 +57,7 @@ function confirmRemove() {
   if (removeRequest.value) removeProject(removeRequest.value)
   removeRequest.value = null
 }
-const projectDialog = ref<'new' | string | null>(null)
+const projectDialog = ref<'new' | null>(null)
 /** Which settings dialog is open: the global one, or a project's overrides (by id). */
 const settingsFor = ref<'global' | string | null>(null)
 /** The tab the settings dialog opens on (the first when undefined). */
@@ -112,7 +112,6 @@ function onEditFile(path: string, line?: number) {
   addTask(projectId) // selects the new task
   if (selectedId.value) showTaskFiles(projectId, selectedId.value, path, line)
 }
-const editedProject = computed(() => projects.value.find((p) => p.id === projectDialog.value))
 
 watch(selectedId, (id) => { if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
 
@@ -228,8 +227,7 @@ function onListKey(e: KeyboardEvent) {
 }
 
 function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string) {
-  if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen)
-  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget, runCommand)
+  addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget, runCommand)
   projectDialog.value = null
 }
 </script>
@@ -241,7 +239,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <UsageMeter />
       <div class="side-list" @keydown="onListKey">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsSection = undefined; settingsFor = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template></p>
@@ -379,8 +377,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   <RemoveProjectDialog :open="!!removeRequestProject" :project-name="removeRequestProject?.name ?? ''" @confirm="confirmRemove" @cancel="removeRequest = null" />
   <ProjectDialog
     :open="projectDialog !== null"
-    :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload, doneWhen: editedProject.doneWhen }"
-    :existing-urls="projects.filter((p) => p.id !== editedProject?.id).map((p) => p.gitUrl)"
+    :existing-urls="projects.map((p) => p.gitUrl)"
     @save="onSaveProject"
     @cancel="projectDialog = null"
   />

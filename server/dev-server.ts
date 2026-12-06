@@ -53,7 +53,7 @@ import path from 'node:path'
 import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
 import { listCheckoutFiles, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
@@ -219,6 +219,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/discard-planet') {
     const { gitUrl } = JSON.parse(await readBody(req))
     return json(res, 200, { removed: discardPlanet(CHECKOUTS, String(gitUrl)) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/change-origin') {
+    const { oldUrl, newUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, await changeOrigin(CHECKOUTS, String(oldUrl), String(newUrl)))
   }
   if (req.method === 'POST' && url.pathname === '/api/devserver/start') {
     const v = validateDevStart(CHECKOUTS, JSON.parse(await readBody(req)))

@@ -30,6 +30,8 @@ const visibilityHandler = () => visibilityHandlers.forEach((h) => h())
 let focusHandler: (() => void) | undefined
 let planetRefreshes: [string, number][] = []
 let planetRefreshReply = false
+let originChanges: [string, string][] = []
+let originReply: any = { ok: true, updated: 0 }
 const doc = { visibilityState: 'visible' as 'visible' | 'hidden', focused: true, hasFocus() { return this.focused }, addEventListener: (_: string, cb: () => void) => { visibilityHandlers.push(cb) } }
 
 /** Loads the store once (modules are cached) and returns it with its state reset. */
@@ -44,6 +46,7 @@ async function loadStore() {
         getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
         removeCheckout: async (cwd: string, force?: boolean) => { removed.push(cwd); removeForce.push(force); if (removeFails) throw new Error('busy') },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
+        changeOrigin: async (o: string, n: string) => { originChanges.push([o, n]); if (originReply instanceof Error) throw originReply; return originReply },
         cloneRepo: (id: string) => cloneImpl(id),
         cancelClone: async () => {},
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
@@ -196,6 +199,30 @@ describe('archiving', () => {
   })
 })
 
+describe('changing a project\'s origin', () => {
+  it('moves the project to the new URL only when the platform accepts it', async () => {
+    const S = await loadStore()
+    S.addProject('https://github.com/me/old.git')
+    const p = S.projects.value[0]
+    originChanges = []; originReply = { ok: true, updated: 2 }
+    expect(await S.changeProjectOrigin(p.id, 'https://github.com/me/new.git')).toEqual({ ok: true, updated: 2 })
+    expect(originChanges).toEqual([['https://github.com/me/old.git', 'https://github.com/me/new.git']])
+    expect(p.gitUrl).toBe('https://github.com/me/new.git')
+  })
+  it('leaves the URL alone when the histories are unrelated, and when the new repository cannot be reached', async () => {
+    const S = await loadStore()
+    S.addProject('https://github.com/me/old.git')
+    const p = S.projects.value[0]
+    originReply = { ok: false, reason: 'unrelated' }
+    expect(await S.changeProjectOrigin(p.id, 'https://github.com/other/thing.git')).toEqual({ ok: false, reason: 'unrelated' })
+    expect(p.gitUrl).toBe('https://github.com/me/old.git')
+    originReply = new Error('Repository not found')
+    await expect(S.changeProjectOrigin(p.id, 'https://github.com/me/missing.git')).rejects.toThrow('Repository not found')
+    expect(p.gitUrl).toBe('https://github.com/me/old.git')
+    originReply = { ok: true, updated: 0 }
+  })
+})
+
 describe('project status', () => {
   it('reads issues from upstream and CI from origin', async () => {
     const S = await loadStore()
@@ -208,7 +235,7 @@ describe('project status', () => {
     const S = await loadStore()
     S.addProject('https://github.com/me/fork.git', 'https://github.com/up/stream.git')
     const id = S.projects.value[0].id
-    S.updateProject(id, 'https://github.com/me/fork.git', undefined)
+    S.setUpstreamUrl(id, '')
     await vi.waitFor(() => expect(statsRequests.at(-1)).toEqual({ issuesUrl: 'https://github.com/me/fork.git', ciUrl: 'https://github.com/me/fork.git' }))
     expect(S.projects.value[0].upstreamUrl).toBeUndefined()
   })
@@ -515,7 +542,7 @@ describe('status polling schedule', () => {
 
   it('editing a project replaces its schedule instead of adding a second one', async () => {
     const { S, id } = await start()
-    S.updateProject(id, GH, 'https://github.com/up/stream.git')
+    S.setUpstreamUrl(id, 'https://github.com/up/stream.git')
     await advance(0); expect(statsRequests).toHaveLength(2)
     await advance(5 * MIN); expect(statsRequests).toHaveLength(3) // one chain, not two
   })
@@ -836,19 +863,6 @@ describe('starting a project’s dev server', () => {
     savedState = serialize([{ id: 'p0', name: 'P0', gitUrl: 'u0', tasks: [makeTask({ id: 't-late', status: 'idle' })] }], undefined)
     await S.init()
     expect(S.projects.value[0].tasks[0].devServer?.status).toBe('running')
-  })
-
-  it('a blank command in the project dialog forgets it so the next task asks, but a chosen "don’t start" stays', async () => {
-    const S = await withProject('npm run dev')
-    S.updateProject('p0', 'u0', undefined, '')
-    expect(S.projects.value[0].devCommand).toBeUndefined()
-    S.projects.value[0].devCommand = ''
-    S.updateProject('p0', 'u0', undefined, '')
-    expect(S.projects.value[0].devCommand).toBe('')
-    S.updateProject('p0', 'u0', undefined, ' npm start ')
-    expect(S.projects.value[0].devCommand).toBe('npm start')
-    S.updateProject('p0', 'u1') // other callers leave the command alone
-    expect(S.projects.value[0].devCommand).toBe('npm start')
   })
 })
 

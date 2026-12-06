@@ -3,7 +3,6 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
 import { t, type MessageKey } from '../i18n'
 import { discardProbe, findForkParent, probeProject } from '../model/store'
-import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
 import { DONE_CHOICES } from '../model/finish'
 import { isValidTarget, suggestSetup } from '../model/workflow'
 import type { DoneWhen } from '../model/types'
@@ -11,8 +10,6 @@ import type { ProjectDetection } from '../platform'
 
 const props = defineProps<{
   open: boolean
-  /** Present when editing an existing project. */
-  editing?: { gitUrl: string; upstreamUrl?: string; devCommand?: string; contributeCommand?: string; doneWhen?: DoneWhen }
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
@@ -62,7 +59,7 @@ let forkLookup = 0
 let upstreamAutoFilled = ''
 watch(o, async (url) => {
   const mine = ++forkLookup
-  if (props.editing || upstreamEdited || !url || originError.value) return
+  if (upstreamEdited || !url || originError.value) return
   const parent = await findForkParent(url)
   if (mine !== forkLookup || upstreamEdited) return
   // Only a value we filled in ourselves is replaced, so a later non-fork origin clears a stale suggestion.
@@ -82,22 +79,19 @@ watch(() => props.open, async (open) => {
     detection.value = undefined
     probedUrl = ''
     planetCreated = false
-    origin.value = props.editing?.gitUrl ?? ''
+    origin.value = ''
     upstreamEdited = false
     upstreamAutoFilled = ''
     forkLookup++
-    upstream.value = props.editing?.upstreamUrl ?? ''
-    devCommand.value = props.editing?.devCommand ?? ''
+    upstream.value = ''
+    devCommand.value = ''
     runCommand.value = ''
-    doneWhen.value = props.editing?.doneWhen ?? 'ci'
+    doneWhen.value = 'ci'
     gitTarget.value = ''
     reasons.value = []
     setupTouched = false
     texts.value = { push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' }
-    const saved = props.editing?.contributeCommand?.trim()
-    if (!saved || saved === DEFAULT_UPLOAD_PROMPT || saved === PUSH_DEFAULT) choice.value = 'push'
-    else if (saved === PR_DEFAULT) choice.value = 'pr'
-    else { choice.value = 'other'; texts.value.other = saved }
+    choice.value = 'push'
     dialog.value?.showModal()
     await nextTick()
     originInput.value?.select()
@@ -113,7 +107,7 @@ function pick(c: Choice) {
 
 /** Pre-selects the setup step's choices from the repository's history, unless the user has already made their own. */
 function applySuggestion() {
-  if (props.editing || setupTouched) return
+  if (setupTouched) return
   const s = suggestSetup(detection.value?.workflow, !!u.value)
   choice.value = s.contribute
   doneWhen.value = s.doneWhen
@@ -169,9 +163,7 @@ function cancel() {
 }
 
 function submit() {
-  if (props.editing) {
-    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, '', '')
-  } else if (step.value === 1) void clone()
+  if (step.value === 1) void clone()
   else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
 }
 </script>
@@ -179,9 +171,9 @@ function submit() {
 <template>
   <dialog ref="dialog" aria-labelledby="project-title" @cancel.prevent="cancel" @click.self="cancel">
     <form @submit.prevent="submit">
-      <h2 id="project-title">{{ editing ? t('project.dlg.edit') : step === 1 ? t('project.dlg.step1') : t('project.dlg.step2') }}</h2>
+      <h2 id="project-title">{{ step === 1 ? t('project.dlg.step1') : t('project.dlg.step2') }}</h2>
 
-      <template v-if="editing || step === 1">
+      <template v-if="step === 1">
         <label>
           {{ t('project.origin') }}
           <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" :disabled="cloning" />
@@ -198,18 +190,18 @@ function submit() {
         <p v-if="cloneError" class="error" role="alert">{{ cloneError }}</p>
       </template>
 
-      <template v-if="editing || step === 2">
-        <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">{{ t('project.detected.web', { framework: detection.webApp.framework }) }}</p>
-        <p v-else-if="!editing && detection?.runCommands?.length" class="detected" data-testid="detected">{{ t('project.detected.run') }}</p>
-        <p v-else-if="!editing" class="detected" data-testid="detected">{{ t('project.detected.none') }}</p>
-        <p v-if="!editing && reasons.length" class="detected" data-testid="suggested">{{ t('project.reasons', { reasons: reasons.join('; ') }) }}</p>
-        <label v-if="!editing && detection?.webApp">
+      <template v-if="step === 2">
+        <p v-if="detection?.webApp" class="detected" data-testid="detected">{{ t('project.detected.web', { framework: detection.webApp.framework }) }}</p>
+        <p v-else-if="detection?.runCommands?.length" class="detected" data-testid="detected">{{ t('project.detected.run') }}</p>
+        <p v-else class="detected" data-testid="detected">{{ t('project.detected.none') }}</p>
+        <p v-if="reasons.length" class="detected" data-testid="suggested">{{ t('project.reasons', { reasons: reasons.join('; ') }) }}</p>
+        <label v-if="detection?.webApp">
           {{ t('project.devCommand') }} <span class="opt">{{ t('common.optional') }}</span>
           <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
           <span class="help">{{ t('project.devCommand.help') }}</span>
         </label>
 
-        <label v-if="!editing && detection?.runCommands?.length">
+        <label v-if="detection?.runCommands?.length">
           {{ t('project.runCommand') }} <span class="opt">{{ t('common.optional') }}</span>
           <input v-model="runCommand" type="text" spellcheck="false" autocomplete="off" placeholder="./gradlew run" data-testid="run-command-input" />
           <span v-if="detection.runCommands.length > 1" class="chips">
@@ -246,23 +238,20 @@ function submit() {
           </label>
         </fieldset>
 
-        <template v-if="!editing">
-          <label>
-            {{ t('project.target') }} <span class="opt">{{ t('common.optional') }}</span>
-            <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="detection?.workflow?.defaultBranch ? `origin/${detection.workflow.defaultBranch}` : t('project.target.placeholder')" />
-            <span class="help">{{ t('project.target.help') }}</span>
-          </label>
-          <p class="error">{{ targetError }}</p>
-        </template>
+        <label>
+          {{ t('project.target') }} <span class="opt">{{ t('common.optional') }}</span>
+          <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="detection?.workflow?.defaultBranch ? `origin/${detection.workflow.defaultBranch}` : t('project.target.placeholder')" />
+          <span class="help">{{ t('project.target.help') }}</span>
+        </label>
+        <p class="error">{{ targetError }}</p>
       </template>
 
-      <p v-if="editing" class="help">{{ t('project.existingNote') }}</p>
       <div class="buttons">
-        <span v-if="!editing" class="step">{{ t('project.dlg.step', { n: step }) }}</span>
+        <span class="step">{{ t('project.dlg.step', { n: step }) }}</span>
         <button type="button" @click="cancel">{{ t('common.cancel') }}</button>
-        <button v-if="!editing && step === 2" type="button" @click="step = 1">{{ t('project.back') }}</button>
-        <button v-if="!editing && step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? t('project.cloningBtn') : t('project.clone') }}</button>
-        <button v-else type="submit" class="primary" :disabled="!canAdd || (!!editing && !urlsOk)">{{ editing ? t('project.save') : t('project.add') }}</button>
+        <button v-if="step === 2" type="button" @click="step = 1">{{ t('project.back') }}</button>
+        <button v-if="step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? t('project.cloningBtn') : t('project.clone') }}</button>
+        <button v-else type="submit" class="primary" :disabled="!canAdd">{{ t('project.add') }}</button>
       </div>
     </form>
   </dialog>

@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   findForkParent: (gitUrl: string) => ipcRenderer.invoke('repo:fork-parent', gitUrl),
   probeRepo: (gitUrl: string) => ipcRenderer.invoke('repo:probe', gitUrl),
   discardPlanet: (gitUrl: string) => ipcRenderer.invoke('repo:discard-planet', gitUrl),
+  changeOrigin: (oldUrl: string, newUrl: string) => ipcRenderer.invoke('repo:change-origin', oldUrl, newUrl),
   startDevServer: (req: unknown) => ipcRenderer.invoke('devserver:start', req),
   stopDevServer: (taskId: string) => ipcRenderer.invoke('devserver:stop', taskId),
   startRunCommand: (req: unknown) => ipcRenderer.invoke('runcommand:start', req),

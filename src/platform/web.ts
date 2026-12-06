@@ -118,6 +118,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ removed: boolean }>('POST', '/api/discard-planet', JSON.stringify({ gitUrl }))).removed
   },
+  async changeOrigin(oldUrl, newUrl) {
+    await needBackend()
+    return api('POST', '/api/change-origin', JSON.stringify({ oldUrl, newUrl }))
+  },
   async startDevServer(req) {
     await needBackend()
     await api('POST', '/api/devserver/start', JSON.stringify(req))

@@ -93,7 +93,7 @@ test('Stop shuts the server down and Start brings it back', async ({ page, reque
   expect(await body(request, port)).toBe(`dev server on ${port}`)
 })
 
-test('a command that fails is reported with its output, and can be corrected from Edit project', async ({ page, request }) => {
+test('a command that fails is reported with its output, and can be corrected from Project settings', async ({ page, request }) => {
   await addProject(page, WEB_URL)
   await newTaskIn(page, 'webapp')
   const port = await devPort(page)

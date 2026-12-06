@@ -12,6 +12,7 @@ interface ElectronAPI {
   findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   discardPlanet(gitUrl: string): Promise<boolean>
+  changeOrigin(oldUrl: string, newUrl: string): Promise<{ ok: true; updated: number } | { ok: false; reason: 'unrelated' | 'unverifiable' }>
   startDevServer(req: { taskId: string; cwd: string; port: number; command: string }): Promise<void>
   stopDevServer(taskId: string): Promise<void>
   startRunCommand(req: { taskId: string; cwd: string; command: string }): Promise<void>
@@ -65,6 +66,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     findForkParent: (gitUrl) => api.findForkParent(gitUrl),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),
+    changeOrigin: (oldUrl, newUrl) => api.changeOrigin(oldUrl, newUrl),
     startDevServer: (req) => api.startDevServer(req),
     stopDevServer: (taskId) => api.stopDevServer(taskId),
     startRunCommand: (req) => api.startRunCommand(req),

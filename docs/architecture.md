@@ -111,6 +111,13 @@ independent repository that borrows the planet's objects through git *alternates
   is tested against `git gc`, `gc --prune=now` and `git prune` after an upstream force-push.
 - A damaged planet is moved aside and rebuilt. A deleted planet is rebuilt before the next prompt, which heals every
   satellite, because objects are content-addressed. `detachFromPlanet` makes a satellite self-contained.
+- **Changing a project's origin** (Project settings → Git remotes, `changeOrigin` in `electron/agent.ts`) is allowed only
+  if the new repository shares a root commit with the old one (the same repository under another URL, or a fork or move
+  of it). The new URL gets its own planet (the path is keyed by URL); each existing satellite whose `origin` was the old URL
+  is re-pointed with `remote set-url`, and the new planet is put *first* in its `alternates` file (so `repairSatellite`
+  still finds the planet that matches its origin) with the old planet kept second, because the satellite may hold refs to
+  objects only the old one has. The old planet is never deleted. Unrelated histories, or an old repository that cannot be
+  read to compare, are refused and a planet made for the attempt is removed again.
 - The planet is never a valid working directory for an agent or for repository inspection. The one exception is reading a
   branch tip from it (`withPlanetTip`), which is read-only and only for planets inside `_planets`.
 

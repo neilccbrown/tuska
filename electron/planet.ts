@@ -311,6 +311,28 @@ export async function createSatellite(planetDir: string, dest: string, gitUrl: s
   }
 }
 
+/** The commits with no parent in a repository (all branches and tags): its history's identity. Two repositories with none in common are unrelated. */
+export async function rootCommits(dir: string): Promise<Set<string>> {
+  const out = await git(dir, ['rev-list', '--max-parents=0', '--all'], 120_000).catch(() => '')
+  return new Set(out.split('\n').map((l) => l.trim()).filter(Boolean))
+}
+
+/**
+ * Re-points a satellite from one remote URL to another and makes the new planet the one it reports (the first line of
+ * its alternates file, which `planetOf` and `repairSatellite` read). The old planet stays listed second, because the
+ * satellite may hold references to objects only it has. Does nothing if the satellite's origin is not `oldUrl`.
+ */
+export async function repointSatellite(cwd: string, oldUrl: string, newUrl: string, newPlanetDir: string): Promise<boolean> {
+  const current = (await git(cwd, ['config', '--get', 'remote.origin.url']).catch(() => '')).trim()
+  if (current !== oldUrl) return false
+  await git(cwd, ['remote', 'set-url', 'origin', newUrl])
+  const alt = path.join(cwd, '.git', 'objects', 'info', 'alternates')
+  const line = path.join(path.resolve(newPlanetDir), 'objects')
+  const lines = fs.existsSync(alt) ? fs.readFileSync(alt, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean) : []
+  if (lines.length && !lines.some((l) => path.resolve(l) === line)) fs.writeFileSync(alt, [line, ...lines].join('\n') + '\n')
+  return true
+}
+
 /** Reads the planet a satellite borrows from, if any (older full-clone checkouts and detached satellites have none). */
 export function planetOf(cwd: string): string | undefined {
   try {

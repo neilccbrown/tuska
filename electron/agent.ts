@@ -11,7 +11,7 @@ import { CopilotBackend } from './backends/copilot'
 import type { AgentBackend, BackendRun, SendRequest } from './backends/types'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { createSatellite, ensurePlanet, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
 import { inferWorkflow } from './workflow'
 
@@ -85,6 +85,43 @@ export function discardPlanet(root: string, gitUrl: string): boolean {
   if (dependentsOfPlanet(root, planet).length) return false // a checkout somewhere still borrows from it
   safeRm(planet)
   return true
+}
+
+export type ChangeOriginResult = { ok: true; updated: number } | { ok: false; reason: 'unrelated' | 'unverifiable' }
+
+/**
+ * Switches a project from one origin URL to another, if the new repository is the same project: it must share a root
+ * commit with the old one (a different URL for the same repository, or a fork or move of it). Then every existing
+ * checkout is re-pointed at the new URL and keeps borrowing from the old planet as well, so nothing is lost. If the
+ * histories are unrelated (or the old one cannot be read, so cannot be compared) nothing changes, and a planet this
+ * call made for the new URL is removed again. Rejects, changing nothing, if the new URL cannot be fetched.
+ */
+export async function changeOrigin(root: string, oldUrl: string, newUrl: string, onProgress: (line: string) => void = () => {}): Promise<ChangeOriginResult> {
+  if (!isAllowedGitUrl(oldUrl) || !isAllowedGitUrl(newUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
+  const oldDir = planetPath(root, oldUrl)
+  const newDir = planetPath(root, newUrl)
+  const samePlanet = path.resolve(oldDir) === path.resolve(newDir)
+  const created = !fs.existsSync(newDir)
+  await ensurePlanet(root, newUrl, onProgress)
+  if (!samePlanet) {
+    if (!(await planetHealthy(oldDir))) await ensurePlanet(root, oldUrl, onProgress).catch(() => undefined)
+    const verdict = await (async (): Promise<'ok' | 'unrelated' | 'unverifiable'> => {
+      if (!(await planetHealthy(oldDir))) return 'unverifiable'
+      const before = await rootCommits(oldDir)
+      if (!before.size) return 'ok' // nothing in the old repository to lose
+      const after = await rootCommits(newDir)
+      return [...before].some((c) => after.has(c)) ? 'ok' : 'unrelated'
+    })()
+    if (verdict !== 'ok') {
+      if (created) discardPlanet(root, newUrl)
+      return { ok: false, reason: verdict }
+    }
+  }
+  let updated = 0
+  for (const cwd of dependentsOfPlanet(root, oldDir)) {
+    if (await repointSatellite(cwd, oldUrl, newUrl, newDir)) updated++
+  }
+  return { ok: true, updated }
 }
 
 /** The files in the project's planet repository, after updating it from the remote. */

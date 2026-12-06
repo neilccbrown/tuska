@@ -246,20 +246,17 @@ test('the new-project wizard offers three ways of being Done, CI passing by defa
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 
-  // The choice is saved with the project, shown again when editing, and can be changed.
-  await project(page, 'origin').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).toBeChecked()
-  await dialog.getByRole('radio', { name: 'The change has been merged into the target branch' }).check()
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await project(page, 'origin').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  await expect(dialog.getByRole('radio', { name: 'The change has been merged into the target branch' })).toBeChecked()
-  await dialog.getByRole('radio', { name: 'CI has passed' }).check()
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await project(page, 'origin').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  await expect(dialog.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
+  // The choice is saved with the project, shown again in Project settings, and can be changed.
+  const settings = await openProjectSettings(page)
+  await expect(settings.getByRole('radio', { name: 'A pull request has been created' })).toBeChecked()
+  await settings.getByRole('radio', { name: 'The change has been merged into the target branch' }).check()
+  await page.keyboard.press('Escape')
+  const again = await openProjectSettings(page)
+  await expect(again.getByRole('radio', { name: 'The change has been merged into the target branch' })).toBeChecked()
+  await again.getByRole('radio', { name: 'CI has passed' }).check()
+  await page.keyboard.press('Escape')
+  const last = await openProjectSettings(page)
+  await expect(last.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
 })
 
 test('Done on a project that waits for a pull request archives once one exists', async ({ page }) => {
@@ -384,7 +381,7 @@ test('German is offered in the language picker and translates the main screen', 
 test('the project dialog\'s Git tab has a target branch for diff calculation, defaulting to upstream/main and remembered', async ({ page }) => {
   await addProject(page)
   const dialog = await openProjectSettings(page)
-  await expect(dialog.getByRole('tab', { name: 'Git' })).toHaveAttribute('aria-selected', 'true') // the first tab
+  await expect(dialog.getByRole('tab', { name: 'Git', exact: true })).toHaveAttribute('aria-selected', 'true') // the first tab
   const field = dialog.getByRole('textbox', { name: 'Target branch for diff calculation' })
   await expect(field).toHaveValue('')
   await expect(field).toHaveAttribute('placeholder', 'upstream/main')
@@ -398,7 +395,7 @@ test('the global Git tab has no target branch (that is per project), and the pro
   await addProject(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const global = page.getByRole('dialog', { name: 'Settings' })
-  await global.getByRole('tab', { name: 'Git' }).click()
+  await global.getByRole('tab', { name: 'Git', exact: true }).click()
   await expect(global.getByRole('textbox', { name: 'Target branch for diff calculation' })).toHaveCount(0)
   await global.getByRole('button', { name: 'Close' }).click()
   const dialog = await openProjectSettings(page)
@@ -453,13 +450,13 @@ test('each settings dialog permanently points to the other one', async ({ page }
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const global = page.getByRole('dialog', { name: 'Settings' })
   for (const tab of ['Interface', 'AI', 'Prompts']) {
-    await global.getByRole('tab', { name: tab }).click()
+    await global.getByRole('tab', { name: tab, exact: true }).click()
     await expect(global.getByTestId('settings-footer')).toHaveText('To configure per-project settings, click the cog next to the project name.')
   }
   await global.getByRole('button', { name: 'Close' }).click()
   const project = await openProjectSettings(page)
   for (const tab of ['Git', 'AI', 'Prompts']) {
-    await project.getByRole('tab', { name: tab }).click()
+    await project.getByRole('tab', { name: tab, exact: true }).click()
     await expect(project.getByTestId('settings-footer')).toHaveText('To configure global defaults, use the cog in the bottom left.')
   }
 })
@@ -520,7 +517,7 @@ test('the Git tabs set how often the remote is fetched: globally, and per projec
   await newTask(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const global = page.getByRole('dialog', { name: 'Settings' })
-  await global.getByRole('tab', { name: 'Git' }).click()
+  await global.getByRole('tab', { name: 'Git', exact: true }).click()
   const all = global.getByRole('spinbutton', { name: 'Fetch from the remote every (minutes) (all projects)' })
   await expect(all).toHaveValue('10')
   await all.fill('0'); await all.blur()
@@ -531,7 +528,7 @@ test('the Git tabs set how often the remote is fetched: globally, and per projec
   await global.getByRole('button', { name: 'Close' }).click()
 
   const project = await openProjectSettings(page)
-  await project.getByRole('tab', { name: 'Git' }).click()
+  await project.getByRole('tab', { name: 'Git', exact: true }).click()
   const own = project.getByRole('spinbutton', { name: 'Fetch from the remote every (minutes) for this project' })
   const override = project.getByRole('checkbox', { name: 'Override Fetch from the remote every (minutes) in this project' })
   await expect(own).toBeDisabled()
@@ -541,11 +538,11 @@ test('the Git tabs set how often the remote is fetched: globally, and per projec
 
   await page.reload()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await global.getByRole('tab', { name: 'Git' }).click()
+  await global.getByRole('tab', { name: 'Git', exact: true }).click()
   await expect(all).toHaveValue('20')
   await global.getByRole('button', { name: 'Close' }).click()
   const again = await openProjectSettings(page)
-  await again.getByRole('tab', { name: 'Git' }).click()
+  await again.getByRole('tab', { name: 'Git', exact: true }).click()
   await expect(override).toBeChecked()
   await expect(own).toHaveValue('0')
 })
@@ -605,7 +602,7 @@ test('a project’s dev server command is set in its Tools settings', async ({ p
   await expect(field).toHaveValue('')
   await field.fill('npm run dev')
   await field.blur()
-  await dialog.getByRole('tab', { name: 'Git' }).click()
+  await dialog.getByRole('tab', { name: 'Git', exact: true }).click()
   await dialog.getByRole('tab', { name: 'Tools' }).click()
   await expect(field).toHaveValue('npm run dev')
 })
@@ -619,4 +616,16 @@ test('the Interface tab has a sound-on-finish option that is off by default and 
   await page.reload()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(dialog.getByRole('checkbox', { name: 'Play a sound when the agent is waiting for me' })).toBeChecked()
+})
+
+test('the contribute presets fill the project\'s Upload prompt, which can then be edited', async ({ page }) => {
+  await addProject(page)
+  const dialog = await openProjectSettings(page)
+  await dialog.getByRole('tab', { name: 'Prompts' }).click()
+  const upload = dialog.getByLabel('Upload button prompt for this project')
+  await dialog.getByRole('button', { name: 'Use: new branch and PR' }).click()
+  await expect(upload).toHaveValue('Commit to an appropriately-named new branch on origin and open a PR to upstream')
+  await expect(upload).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Use: push to origin main' }).click()
+  await expect(upload).toHaveValue('Commit and push to origin main, rebasing if necessary')
 })

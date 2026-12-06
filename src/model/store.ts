@@ -70,18 +70,28 @@ export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: st
  * from the new origin. A blank command forgets the saved one, so the next task asks again (unless the user had
  * chosen not to start dev servers, which stays chosen).
  */
-export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen) {
+/** Sets (or, with an empty URL, clears) where a project's open issues and pull requests are read from. */
+export function setUpstreamUrl(projectId: string, upstreamUrl: string) {
   const p = projects.value.find((p) => p.id === projectId)
   if (!p) return
-  p.gitUrl = gitUrl
-  p.upstreamUrl = upstreamUrl || undefined
-  if (contributeCommand?.trim()) p.prompts = { ...p.prompts, upload: contributeCommand.trim() }
-  if (doneWhen) p.doneWhen = doneWhen === 'ci' ? undefined : doneWhen
-  if (devCommand !== undefined) {
-    if (devCommand.trim()) setDevCommand(p, devCommand.trim())
-    else if (p.devCommand) p.devCommand = undefined
-  }
+  p.upstreamUrl = upstreamUrl.trim() || undefined
   void refreshStats(p.id)
+}
+
+/**
+ * Switches a project to another origin URL, if it is the same repository (the same history, however it is reached).
+ * Existing tasks are re-pointed at the new URL too. Resolves `ok: false` and changes nothing if the histories are
+ * unrelated; rejects, also changing nothing, if the new URL cannot be fetched.
+ */
+export async function changeProjectOrigin(projectId: string, newUrl: string) {
+  const p = projects.value.find((p) => p.id === projectId)
+  if (!p) return { ok: false as const, reason: 'unverifiable' as const }
+  const result = await platform.changeOrigin(p.gitUrl, newUrl)
+  if (result.ok) {
+    p.gitUrl = newUrl
+    void refreshStats(p.id)
+  }
+  return result
 }
 
 /**
