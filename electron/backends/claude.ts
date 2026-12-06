@@ -3,10 +3,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '../agentEvents'
-import { resolveBinary } from '../bin'
+import { desktopClaude, resolveBinary } from '../bin'
 import { readCommandDescriptions, readDefaultEffort } from '../commands'
 import { buildEnv } from '../env'
 import { devServerEnv } from '../setup'
+import { runInTerminal } from '../tools'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
@@ -24,7 +25,10 @@ export function agentEnv(devPort: number | undefined, guardPath: string | undefi
 }
 
 export function resolveClaude(): string {
-  return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
+  // Windows would search PATH itself for a bare `claude` and could start the desktop app's alias (see resolveBinary),
+  // so when nothing was found name the usual install path instead: it fails cleanly as "not found".
+  const missing = process.platform === 'win32' ? path.join(os.homedir(), '.local', 'bin', 'claude.exe') : 'claude'
+  return process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? desktopClaude() ?? missing
 }
 
 export type ClaudeCheck = BackendCheck
@@ -40,6 +44,11 @@ function run(bin: string, args: string[]): Promise<{ err: { code?: string | numb
   return new Promise((resolve) => {
     execFile(bin, args, { timeout: 15000, env: agentEnv(undefined, undefined) }, (err, stdout) => resolve({ err, stdout: String(stdout ?? '') }))
   })
+}
+
+/** Opens a terminal that takes the user through signing in. */
+export function signInClaude(): Promise<void> {
+  return runInTerminal(resolveClaude(), ['auth', 'login'], agentEnv(undefined, undefined))
 }
 
 /** Is the `claude` CLI installed, and signed in? Used at startup to warn before the first prompt fails. */

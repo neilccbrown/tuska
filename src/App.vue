@@ -143,9 +143,22 @@ const agentsInUse = computed(() => new Set<HarnessId>(['claude', defaultHarness.
 watch(agentsInUse, (now, before) => {
   for (const h of now) {
     if (before?.has(h)) continue
-    platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem }; agentsOk.value = { ...agentsOk.value, [h]: r.ok ? true : undefined } }).catch(() => { /* ignore */ })
+    checkAgent(h)
   }
 }, { immediate: true })
+function checkAgent(h: HarnessId) {
+  platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem }; agentsOk.value = { ...agentsOk.value, [h]: r.ok ? true : undefined } }).catch(() => { /* ignore */ })
+}
+// Signing in happens outside the app, so look again when the user comes back to it.
+const recheckSignedOut = () => { for (const h of HARNESS_IDS) if (agentProblems.value[h] === 'signed-out') checkAgent(h) }
+window.addEventListener('focus', recheckSignedOut)
+onBeforeUnmount(() => window.removeEventListener('focus', recheckSignedOut))
+const canSignIn = (h: HarnessId) => h === 'claude' && agentProblems.value[h] === 'signed-out' && !!platform.signInClaude
+const signInError = ref('')
+function signIn() {
+  signInError.value = ''
+  platform.signInClaude?.().catch((e: unknown) => { signInError.value = t('agent.signIn.failed', { error: e instanceof Error ? e.message : String(e) }) })
+}
 const helpOpen = ref(false)
 let lastEscape = 0
 
@@ -274,7 +287,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-search="onProjectSearch" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
-      <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template></p>
+      <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template><template v-if="canSignIn(h)"> <button type="button" class="sign-in" @click="signIn">{{ t('agent.signIn') }}</button><template v-if="signInError"> {{ signInError }}</template></template></p>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
         <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="openSettings()">
@@ -362,6 +375,8 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
             <span class="warn" aria-hidden="true">&#9650;</span>
             <span>{{ agentProblems[defaultHarness] === 'missing' ? t('app.agent.none') : t(`agent.signed-out.${defaultHarness}` as MessageKey) }}</span>
             <a v-if="agentProblems[defaultHarness] === 'missing'" :href="HARNESSES[defaultHarness].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a>
+            <button v-if="canSignIn(defaultHarness)" type="button" class="sign-in" @click="signIn">{{ t('agent.signIn') }}</button>
+            <span v-if="canSignIn(defaultHarness) && signInError">{{ signInError }}</span>
           </template>
           <template v-else>
             <span class="ok" aria-hidden="true">&#10003;</span>
@@ -473,6 +488,8 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .brand-name { margin: 8px 0 20px; font-size: 2.2rem; font-weight: 600; }
 .brand-icon { display: block; }
 .agent-status { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; color: var(--fg); }
+.sign-in { padding: 2px 10px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+.sign-in:hover { background: var(--bg-hover); }
 .agent-status .warn { color: #d33; }
 .agent-status .ok { color: #2a9d4a; }
 .first-run-prefs { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; color: var(--fg); }

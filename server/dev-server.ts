@@ -33,6 +33,7 @@
  *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
  *   POST /api/devserver/stop { taskId } -> 204
  *   POST /api/agent-check { harness? } -> { ok: true } | { ok: false, problem: 'missing' | 'signed-out' } (is that coding agent's CLI installed and signed in?)
+ *   POST /api/agent-sign-in -> 204 (opens a terminal running `claude auth login`)
  *   POST /api/runcommand/start { taskId, cwd, command } -> 204 (runs the project's run command in the checkout; output and the end arrive as `run_command` agent events)
  *   POST /api/runcommand/stop { taskId } -> 204
  *   POST /api/approve { id, allow, remember?, message? } -> 204 (answers a paused agent's permission request)
@@ -54,7 +55,7 @@ import path from 'node:path'
 import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
@@ -249,6 +250,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/agent-check') {
     const { harness } = JSON.parse(await readBody(req))
     return json(res, 200, await runner.backend(isHarnessId(harness) ? harness : 'claude').check())
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agent-sign-in') {
+    await signInClaude()
+    return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/runcommand/start') {
     const v = validateRunStart(CHECKOUTS, JSON.parse(await readBody(req)))

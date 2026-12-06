@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process'
 import os from 'node:os'
-import { agentEnv } from './agent'
-import { resolveBinary } from './bin'
+import { agentEnv, resolveClaude } from './agent'
 
 /** Runs a small, tool-less, session-less Claude call and returns its trimmed text. Never touches any checkout. */
 export function runClaudeText(prompt: string, model: string, what: string, timeoutMs = 60_000): Promise<string> {
-  const bin = process.env.CLAUDE_BIN ?? resolveBinary('claude') ?? 'claude'
+  const bin = resolveClaude()
   const args = ['-p', '--output-format', 'text', '--model', model, '--tools', '', '--no-session-persistence']
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(undefined, undefined) })

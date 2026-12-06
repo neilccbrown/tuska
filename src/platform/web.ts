@@ -110,6 +110,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/agent-check', JSON.stringify({ harness }))
   },
+  async signInClaude() {
+    await needBackend()
+    await api('POST', '/api/agent-sign-in')
+  },
   async probeRepo(gitUrl) {
     await needBackend()
     return api('POST', '/api/probe', JSON.stringify({ gitUrl }))

@@ -205,6 +205,8 @@ export interface Platform {
   getAppInfo(): Promise<AppInfo>
   /** Is the `claude` CLI installed and signed in? Absent where the app cannot tell. */
   checkAgent?(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  /** Opens a terminal that takes the user through signing in to Claude Code. Absent where the app cannot. */
+  signInClaude?(): Promise<void>
   /** Electron only: the account's usage as each installed harness reports it, read without sending a prompt. */
   probeUsage?(): Promise<AgentEvent[]>
   /** Electron only: a newer release than this one, if any. Asks GitHub at most once a day. */

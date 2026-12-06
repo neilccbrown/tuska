@@ -1,4 +1,7 @@
 import { spawn, type SpawnOptions } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 /** Quotes a path for the platform's shell so it survives spaces and metacharacters. */
 export function quotePath(p: string, platform: NodeJS.Platform = process.platform): string {
@@ -51,4 +54,23 @@ export async function openTerminal(dir: string, command?: string, platform: Node
     try { return await launch(cmd, args, { cwd: dir }) } catch (e) { last = e }
   }
   throw new Error(`No terminal found. Set one under Settings > Tools. (${(last as Error)?.message ?? last})`)
+}
+
+/** Opens the system's standard terminal running `bin args`, for something that needs the user's input (signing in). `args` must be plain words. */
+export async function runInTerminal(bin: string, args: string[], env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Promise<void> {
+  if (platform === 'darwin') {
+    // Terminal takes no command line, but runs a .command file it is asked to open. The script removes itself.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuska-terminal-'))
+    const script = path.join(dir, 'run.command')
+    fs.writeFileSync(script, `#!/bin/sh\nrm -rf -- ${quotePath(dir, platform)}\n${quotePath(bin, platform)} ${args.join(' ')}\n`, { mode: 0o700 })
+    return launch('open', ['-a', 'Terminal', script], {})
+  }
+  // `call` keeps cmd from stripping the quotes around a path with spaces; /k leaves the window open afterwards.
+  if (platform === 'win32') return launch('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', 'call', quotePath(bin, platform), ...args], { env, windowsVerbatimArguments: true })
+  const candidates: [string, string][] = [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xfce4-terminal', '-x'], ['xterm', '-e']]
+  let last: unknown
+  for (const [cmd, flag] of candidates) {
+    try { return await launch(cmd, [flag, bin, ...args], { env }) } catch (e) { last = e }
+  }
+  throw new Error(`No terminal found. (${(last as Error)?.message ?? last})`)
 }

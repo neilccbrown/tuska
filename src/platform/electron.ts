@@ -4,6 +4,7 @@ import type { CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, Content
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  signInClaude(): Promise<void>
   probeUsage(): Promise<AgentEvent[]>
   checkForUpdate(): Promise<{ version: string; url: string } | null>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
@@ -65,6 +66,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     },
     checkForUpdate: () => api.checkForUpdate(),
     checkAgent: (harness) => api.checkAgent(harness),
+    signInClaude: () => api.signInClaude(),
     probeUsage: () => api.probeUsage(),
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),

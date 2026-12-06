@@ -144,7 +144,7 @@ export async function readProjectFile(root: string, gitUrl: string, file: string
 
 export { resolveBinary } from './bin'
 
-export { agentEnv, checkClaude, parseAuthStatus, permissionMode, projectConfigArgs, sandboxArgs, sessionExists, type ClaudeCheck } from './backends/claude'
+export { agentEnv, checkClaude, parseAuthStatus, permissionMode, projectConfigArgs, resolveClaude, sandboxArgs, sessionExists, signInClaude, type ClaudeCheck } from './backends/claude'
 export type { SendRequest } from './backends/types'
 
 

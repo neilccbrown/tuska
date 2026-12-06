@@ -33,6 +33,36 @@ test('an installed but signed-out client is reported as signed out', async ({ pa
   await expect(status(page).getByRole('link')).toHaveCount(0)
 })
 
+test('a signed-out Claude Code can be signed in from a button, and is checked again on return', async ({ page }) => {
+  let asked = 0
+  // Never let the request through: it would open a real terminal.
+  await page.route('**/api/agent-sign-in', (route) => { asked++; return route.fulfill({ status: 204 }) })
+  await reportAgent(page, { ok: false, problem: 'signed-out' })
+  await status(page).getByRole('button', { name: 'Sign in (opens a terminal)' }).click()
+  await expect.poll(() => asked).toBe(1)
+  await expect(page.getByTestId('agent-problem-claude').getByRole('button', { name: 'Sign in (opens a terminal)' })).toBeVisible()
+
+  await page.unroute('**/api/agent-check')
+  await page.route('**/api/agent-check', (route) => route.fulfill({ json: { ok: true } }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(status(page)).toContainText('signed in.')
+  await expect(page.getByTestId('agent-problem-claude')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Sign in (opens a terminal)' })).toHaveCount(0)
+})
+
+test('a terminal that cannot be opened is reported beside the button', async ({ page }) => {
+  await page.route('**/api/agent-sign-in', (route) => route.fulfill({ status: 500, json: { error: 'No terminal found.' } }))
+  await reportAgent(page, { ok: false, problem: 'signed-out' })
+  await status(page).getByRole('button', { name: 'Sign in (opens a terminal)' }).click()
+  await expect(status(page)).toContainText('Could not open a terminal')
+})
+
+test('no sign-in button when the client is missing', async ({ page }) => {
+  await reportAgent(page, { ok: false, problem: 'missing' })
+  await expect(status(page)).toContainText('No AI client detected.')
+  await expect(page.getByRole('button', { name: 'Sign in (opens a terminal)' })).toHaveCount(0)
+})
+
 test('nothing is shown while the check has not answered', async ({ page }) => {
   await page.route('**/api/agent-check', () => { /* never answers */ })
   await page.reload()

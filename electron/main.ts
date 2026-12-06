@@ -4,7 +4,7 @@ import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
+import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from './forge'
 import { planetHeadSha } from './planet'
@@ -124,6 +124,8 @@ handle('app:info', () => ({
 handle('app:checkUpdate', () => checkForUpdate(path.join(app.getPath('userData'), 'update-check.json'), app.getVersion()))
 
 handle('agent:check', (_e, harness?: unknown) => runner.backend(isHarnessId(harness) ? harness : 'claude').check())
+
+handle('agent:sign-in', () => signInClaude())
 
 handle('agent:usage', () => runner.probeUsage())
 

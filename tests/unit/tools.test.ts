@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Call = { cmd: string; args: string[]; opts: any }
@@ -17,7 +19,7 @@ vi.mock('node:child_process', () => ({
   },
 }))
 
-const { expandTerminalCommand, openFile, openFolder, openTerminal, quotePath } = await import('../../electron/tools')
+const { expandTerminalCommand, openFile, openFolder, openTerminal, quotePath, runInTerminal } = await import('../../electron/tools')
 
 beforeEach(() => { calls = []; missing = new Set(); unref = 0 })
 
@@ -118,5 +120,30 @@ describe('openTerminal', () => {
     for (const c of ['x-terminal-emulator', 'gnome-terminal', 'konsole', 'xfce4-terminal', 'xterm']) missing.add(c)
     await expect(openTerminal('/work/t1', undefined, 'linux')).rejects.toThrow(/No terminal found.*Settings > Tools.*ENOENT/)
     expect(calls).toHaveLength(5)
+  })
+})
+
+describe('runInTerminal', () => {
+  it('gives macOS Terminal a private script that removes itself and runs the quoted program', async () => {
+    await runInTerminal("/a b/it's/claude", ['auth', 'login'], {}, 'darwin')
+    expect(calls[0].cmd).toBe('open')
+    expect(calls[0].args.slice(0, 2)).toEqual(['-a', 'Terminal'])
+    const script = calls[0].args[2]
+    expect(script.endsWith('.command')).toBe(true)
+    expect(fs.statSync(script).mode & 0o777).toBe(0o700)
+    expect(fs.readFileSync(script, 'utf8')).toBe(`#!/bin/sh\nrm -rf -- '${path.dirname(script)}'\n'/a b/it'\\''s/claude' auth login\n`)
+    fs.rmSync(path.dirname(script), { recursive: true })
+  })
+  it('on Windows opens a console that stays open, with the program path quoted', async () => {
+    await runInTerminal('C:\\Users\\A B\\claude.exe', ['auth', 'login'], { X: '1' }, 'win32')
+    expect(calls[0]).toMatchObject({ cmd: 'cmd.exe', args: ['/c', 'start', '""', 'cmd.exe', '/k', 'call', '"C:\\Users\\A B\\claude.exe"', 'auth', 'login'] })
+    expect(calls[0].opts).toMatchObject({ windowsVerbatimArguments: true, env: { X: '1' } })
+  })
+  it('on Linux tries each terminal in turn, and says so when there is none', async () => {
+    missing.add('x-terminal-emulator')
+    await runInTerminal('/bin/claude', ['auth', 'login'], {}, 'linux')
+    expect(calls[1]).toMatchObject({ cmd: 'gnome-terminal', args: ['--', '/bin/claude', 'auth', 'login'] })
+    for (const c of ['gnome-terminal', 'konsole', 'xfce4-terminal', 'xterm']) missing.add(c)
+    await expect(runInTerminal('/bin/claude', [], {}, 'linux')).rejects.toThrow(/No terminal found/)
   })
 })
