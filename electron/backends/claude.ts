@@ -163,6 +163,39 @@ function quotaWindow(x: any): { utilization: number; resetsAt: number } | undefi
 }
 
 /**
+ * Reads the output of `claude -p /usage --output-format stream-json`: the account's 5-hour ("session") and 7-day
+ * ("weekly_all") utilisation in whole percent, with when each resets, as a quota event. Pure.
+ */
+export function quotaFromUsageOutput(stdout: string): AgentEvent[] {
+  for (const line of stdout.split('\n')) {
+    if (!line.includes('"usage_report"')) continue
+    let limits: any
+    try { limits = JSON.parse(line)?.usage_report?.rate_limits?.limits } catch { continue }
+    if (!Array.isArray(limits)) continue
+    const win = (kind: string) => {
+      const l = limits.find((x: any) => x?.kind === kind)
+      const resetsAt = Date.parse(String(l?.resets_at ?? '')) / 1000
+      return finite(l?.percent) && finite(resetsAt) ? { utilization: Math.min(1, Math.max(0, l.percent / 100)), resetsAt } : undefined
+    }
+    const fiveHour = win('session')
+    const sevenDay = win('weekly_all')
+    return fiveHour || sevenDay ? [{ type: 'quota', fiveHour, sevenDay }] : []
+  }
+  return []
+}
+
+/** Asks the CLI's own `/usage` command for the account's windows. It spends no tokens; nothing at all if Claude is not installed or signed in. */
+export async function probeClaudeUsage(): Promise<AgentEvent[]> {
+  try {
+    const bin = resolveClaude()
+    const { err, stdout } = await new Promise<{ err: { code?: string | number } | null; stdout: string }>((resolve) => {
+      execFile(bin, ['-p', '/usage', '--output-format', 'stream-json', '--verbose'], { timeout: 20000, cwd: os.tmpdir(), maxBuffer: 8 * 1024 * 1024, env: agentEnv(undefined, undefined) }, (err, out) => resolve({ err, stdout: String(out ?? '') }))
+    })
+    return err?.code === 'ENOENT' ? [] : quotaFromUsageOutput(stdout)
+  } catch { return [] }
+}
+
+/**
  * Translates one raw Claude `stream-json` event into the harness-neutral events it stands for (none, for the kinds the
  * interface has no use for). Pure.
  */
@@ -248,6 +281,7 @@ export class ClaudeBackend implements AgentBackend {
   readonly capabilities = HARNESSES.claude.capabilities
 
   check(): Promise<BackendCheck> { return checkClaude() }
+  probeUsage(): Promise<AgentEvent[]> { return probeClaudeUsage() }
 
   start(req: SendRequest, ctx: BackendContext): BackendRun {
     const args = [

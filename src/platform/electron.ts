@@ -4,6 +4,7 @@ import type { CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, Content
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  probeUsage(): Promise<AgentEvent[]>
   checkForUpdate(): Promise<{ version: string; url: string } | null>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string): Promise<string>
@@ -64,6 +65,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     },
     checkForUpdate: () => api.checkForUpdate(),
     checkAgent: (harness) => api.checkAgent(harness),
+    probeUsage: () => api.probeUsage(),
     cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),

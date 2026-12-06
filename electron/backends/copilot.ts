@@ -21,6 +21,7 @@ export interface CopilotClientLike {
   start(): Promise<void>
   stop(): Promise<unknown>
   getAuthStatus(): Promise<{ isAuthenticated: boolean; statusMessage?: string }>
+  rpc?: { account: { getQuota(params: Record<string, never>): Promise<{ quotaSnapshots?: unknown }> } }
   createSession(options: Record<string, unknown>): Promise<CopilotSessionLike>
   resumeSession(sessionId: string, options: Record<string, unknown>): Promise<CopilotSessionLike>
 }
@@ -132,7 +133,7 @@ const QUOTA_LABELS: Record<string, string> = { premium_interactions: 'Premium re
 export function allowanceFromQuota(snapshots: unknown): AgentEvent[] {
   if (!snapshots || typeof snapshots !== 'object') return []
   const windows = Object.entries(snapshots as Record<string, any>).flatMap(([key, q]) => {
-    if (!q || q.isUnlimitedEntitlement === true || !Number.isFinite(q.remainingPercentage)) return []
+    if (!q || q.isUnlimitedEntitlement === true || q.hasQuota === false || !Number.isFinite(q.remainingPercentage)) return []
     const reset = Date.parse(String(q.resetDate ?? ''))
     return [{ label: QUOTA_LABELS[key] ?? key.replace(/_/g, ' '), utilization: Math.min(1, Math.max(0, 1 - q.remainingPercentage / 100)), resetsAt: Number.isFinite(reset) ? Math.floor(reset / 1000) : undefined }]
   })
@@ -217,6 +218,24 @@ export class CopilotBackend implements AgentBackend {
       return (await client.getAuthStatus()).isAuthenticated ? { ok: true } : { ok: false, problem: 'signed-out' }
     } catch {
       return { ok: false, problem: 'missing' }
+    } finally {
+      await client?.stop().catch(() => {})
+    }
+  }
+
+  /** The account's quotas as the runtime reports them (`account.getQuota`), without a session or a prompt. Nothing if there is no Copilot CLI. */
+  async probeUsage(): Promise<AgentEvent[]> {
+    if (!resolveCopilot(process.env, this.find)) return []
+    let client: CopilotClientLike | undefined
+    try {
+      const sdk = await this.loadSdk()
+      client = new sdk.CopilotClient({ mode: 'coding-agent', runtime: sdk.RuntimeConnection.forSpawnedStdio({ path: resolveCopilot(process.env, this.find), env: copilotEnv(undefined, undefined) }) })
+      await client.start()
+      if (!(await client.getAuthStatus()).isAuthenticated) return []
+      const q = await client.rpc?.account.getQuota({})
+      return allowanceFromQuota(q?.quotaSnapshots)
+    } catch {
+      return []
     } finally {
       await client?.stop().catch(() => {})
     }

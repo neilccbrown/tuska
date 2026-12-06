@@ -125,6 +125,8 @@ handle('app:checkUpdate', () => checkForUpdate(path.join(app.getPath('userData')
 
 handle('agent:check', (_e, harness?: unknown) => runner.backend(isHarnessId(harness) ? harness : 'claude').check())
 
+handle('agent:usage', () => runner.probeUsage())
+
 handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line })

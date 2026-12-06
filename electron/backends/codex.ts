@@ -178,6 +178,55 @@ export function allowanceFromRateLimits(r: any): AgentEvent | undefined {
   return { type: 'allowance', harness: 'codex', windows, credits, plan: typeof r.plan_type === 'string' ? r.plan_type : undefined }
 }
 
+/** Codex's app-server reports limits in camelCase; Codex's session files use snake_case. This maps the former onto the latter. Pure. */
+export function allowanceFromAppServer(result: any): AgentEvent | undefined {
+  const r = result?.rateLimits
+  if (!r || typeof r !== 'object') return undefined
+  const w = (x: any) => (x ? { used_percent: x.usedPercent, window_minutes: x.windowDurationMins, resets_at: x.resetsAt } : undefined)
+  const c = r.credits
+  return allowanceFromRateLimits({
+    primary: w(r.primary), secondary: w(r.secondary), plan_type: r.planType,
+    credits: c ? { has_credits: c.hasCredits, unlimited: c.unlimited, balance: c.balance } : undefined,
+  })
+}
+
+/** Asks `codex app-server` for the account's limits, without starting a conversation (no tokens). Nothing if Codex is missing or signed out. */
+export function probeCodexUsage(timeoutMs = 20000): Promise<AgentEvent[]> {
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn> | undefined
+    let buf = ''
+    let done = false
+    const finish = (out: AgentEvent[]) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      try { child?.kill() } catch { /* already gone */ }
+      resolve(out)
+    }
+    const timer = setTimeout(() => finish([]), timeoutMs)
+    try {
+      child = spawn(resolveCodex() ?? 'codex', ['app-server', '--listen', 'stdio://'], { stdio: ['pipe', 'pipe', 'ignore'], env: codexEnv(undefined, undefined) })
+      child.on('error', () => finish([]))
+      child.on('close', () => finish([]))
+      child.stdin?.on('error', () => { /* exited early */ })
+      child.stdout?.on('data', (chunk: Buffer) => {
+        buf += chunk.toString('utf8')
+        let nl: number
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl)
+          buf = buf.slice(nl + 1)
+          try {
+            const msg = JSON.parse(line)
+            if (msg.id === 1) child!.stdin?.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n' + JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read' }) + '\n')
+            else if (msg.id === 2) { const a = allowanceFromAppServer(msg.result); finish(a ? [a] : []) }
+          } catch { /* not JSON */ }
+        }
+      })
+      child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'tuska', version: '0' } } }) + '\n')
+    } catch { finish([]) }
+  })
+}
+
 /** The newest `rate_limits` in a session file's text, if any. */
 export function lastRateLimits(text: string): unknown {
   const at = text.lastIndexOf('"rate_limits"')
@@ -223,6 +272,8 @@ export class CodexBackend implements AgentBackend {
   readonly id = 'codex'
   readonly label = HARNESSES.codex.label
   readonly capabilities = HARNESSES.codex.capabilities
+
+  probeUsage(): Promise<AgentEvent[]> { return probeCodexUsage() }
 
   async check(): Promise<BackendCheck> {
     const bin = resolveCodex() ?? 'codex'

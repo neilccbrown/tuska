@@ -57,6 +57,8 @@ export interface AgentBackend {
   readonly capabilities: BackendCapabilities
   /** Is it installed and signed in? Used at startup to warn before the first prompt fails. */
   check(): Promise<BackendCheck>
+  /** The account's current usage, read without sending a prompt (no tokens spent): quota/allowance events, or none if it cannot be read. Never throws. */
+  probeUsage?(): Promise<AgentEvent[]>
   /** Starts one prompt. Events and the final exit come back through `ctx`. */
   start(req: SendRequest, ctx: BackendContext): BackendRun
 }

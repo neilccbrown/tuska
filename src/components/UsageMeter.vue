@@ -4,6 +4,9 @@ import { locale, t } from '../i18n'
 import { usage } from '../model/store'
 import { burnRate, dayRate, formatDuration, formatUsd, paceLevel, SEVEN_DAYS_S, windowExpired, windowLabel, windowProgress, type Allowance, type HarnessKey, type UsageWindow } from '../model/usage'
 
+/** False when Claude Code is not installed: its block would only ever say "no reading yet". */
+withDefaults(defineProps<{ showClaude?: boolean }>(), { showClaude: true })
+
 // A clock that ticks, so the countdown stays current without any new readings.
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
@@ -115,7 +118,7 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
 </script>
 
 <template>
-  <div class="usage">
+  <div v-if="showClaude" class="usage">
     <span class="brand" aria-hidden="true">CLAUDE</span>
     <div class="body">
     <div class="line five">

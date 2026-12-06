@@ -269,7 +269,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   <SplitPane>
     <template #left>
       <div class="side">
-      <UsageMeter />
+      <UsageMeter :show-claude="agentProblems.claude !== 'missing'" />
       <div class="side-list" @keydown="onListKey">
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-search="onProjectSearch" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
