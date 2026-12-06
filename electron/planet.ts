@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
-import { safeRm, safeRename } from './safeRm'
+import { safeRm, safeRename, safeWrite } from './safeRm'
 import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
 import { buildEnv } from './env'
@@ -329,7 +329,7 @@ export async function repointSatellite(cwd: string, oldUrl: string, newUrl: stri
   const alt = path.join(cwd, '.git', 'objects', 'info', 'alternates')
   const line = path.join(path.resolve(newPlanetDir), 'objects')
   const lines = fs.existsSync(alt) ? fs.readFileSync(alt, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean) : []
-  if (lines.length && !lines.some((l) => path.resolve(l) === line)) fs.writeFileSync(alt, [line, ...lines].join('\n') + '\n')
+  if (lines.length && !lines.some((l) => path.resolve(l) === line)) safeWrite(alt, [line, ...lines].join('\n') + '\n')
   return true
 }
 
