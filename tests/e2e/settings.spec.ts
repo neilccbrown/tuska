@@ -233,7 +233,7 @@ test('the new-project wizard offers three ways of being Done, CI passing by defa
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
   await expect(dialog.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
-  await expect(dialog.getByRole('radio', { name: 'The change is in the target branch' })).not.toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'The change has been merged into the target branch' })).not.toBeChecked()
   await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).not.toBeChecked()
   await dialog.getByRole('radio', { name: 'A pull request has been created' }).check()
   await expect(dialog.getByLabel('Dev server command')).toHaveCount(0) // not a web project
@@ -244,11 +244,11 @@ test('the new-project wizard offers three ways of being Done, CI passing by defa
   await project(page, 'origin').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Edit project…' }).click()
   await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).toBeChecked()
-  await dialog.getByRole('radio', { name: 'The change is in the target branch' }).check()
+  await dialog.getByRole('radio', { name: 'The change has been merged into the target branch' }).check()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await project(page, 'origin').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Edit project…' }).click()
-  await expect(dialog.getByRole('radio', { name: 'The change is in the target branch' })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'The change has been merged into the target branch' })).toBeChecked()
   await dialog.getByRole('radio', { name: 'CI has passed' }).check()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await project(page, 'origin').click({ button: 'right' })
@@ -298,7 +298,7 @@ test('a pull request is looked for in the upstream repository when the project h
 })
 
 test('Done on a project that waits for the change to be merged archives once the checkout is in the target branch', async ({ page }) => {
-  await addProject(page, FIXTURE_URL, undefined, '', 'The change is in the target branch')
+  await addProject(page, FIXTURE_URL, undefined, '', 'The change has been merged into the target branch')
   let merged = false
   await page.route('**/api/repo-state', async (route) => {
     const res = await route.fetch()

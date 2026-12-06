@@ -3,7 +3,7 @@ import type { DoneWhen } from './types'
 
 export const DONE_CHOICES: { id: DoneWhen; label: string; help: string }[] = [
   { id: 'ci', label: 'CI has passed', help: 'The pushed commit’s CI runs have passed (or it has none).' },
-  { id: 'merged', label: 'The change is in the target branch', help: 'The work has been merged into the target branch (upstream main by default), as of its last fetch.' },
+  { id: 'merged', label: 'The change has been merged into the target branch', help: 'The work has been merged into the target branch (origin’s default branch unless another is set), as of its last fetch.' },
   { id: 'pr', label: 'A pull request has been created', help: 'A pull (or merge) request exists for the pushed commit.' },
 ]
 

@@ -42,6 +42,20 @@ export interface SetupResult {
 export interface ProjectDetection {
   webApp?: { framework: string; scripts: string[] }
   devCommands: string[]
+  /** How the repository is worked on, read from its history. Absent from older backends. */
+  workflow?: RepoWorkflow
+}
+
+/** Facts from a repository's history that the new-project wizard turns into suggested settings. */
+export interface RepoWorkflow {
+  defaultBranch?: string
+  /** Of the latest `sampled` commits on the default branch, how many came in through a pull or merge request. */
+  sampled: number
+  viaPr: number
+  /** The CI service the repository is set up for, e.g. "GitHub Actions". */
+  ci?: string
+  /** A branch such as `develop` that is ahead of the default branch and contains it. */
+  integrationBranch?: string
 }
 
 /** Work that exists only in a task's checkout (not on any remote). */

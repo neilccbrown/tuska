@@ -11,6 +11,7 @@ import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
 import { createSatellite, ensurePlanet, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
+import { inferWorkflow } from './workflow'
 
 export type Emit = (taskId: string, event: AgentEvent) => void
 
@@ -66,7 +67,7 @@ export async function probeRepo(root: string, gitUrl: string, onProgress: (line:
   if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
   const planetCreated = !fs.existsSync(planetPath(root, gitUrl))
   const planet = await ensurePlanet(root, gitUrl, onProgress)
-  return { ...detectProject(await repoFilesFromGit(planet)), planetCreated }
+  return { ...detectProject(await repoFilesFromGit(planet)), workflow: await inferWorkflow(planet), planetCreated }
 }
 
 /**

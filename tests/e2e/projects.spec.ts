@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, freshApp, mockClone, project } from './helpers'
+import { addProject, freshApp, mockClone, openProjectSettings, project } from './helpers'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -59,11 +59,11 @@ test('step two detects a web project, guesses its command, and offers contribute
   await expect(dialog.getByText('Commit to an appropriately-named new branch on origin and open a PR to upstream')).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Edit' }).click()
-  await dialog.getByLabel('Edit command: push to origin main').fill('Commit and push to origin dev')
-  await dialog.getByRole('button', { name: 'Done' }).click()
-  await dialog.getByRole('radio').nth(2).check() // Other
+  // Edit switches to Other, pre-filled with the preset, which itself is left alone
+  await expect(dialog.getByRole('radio').nth(2)).toBeChecked()
+  await expect(dialog.getByLabel('Other contribute command')).toHaveValue('Commit and push to origin main, rebasing if necessary')
+  await expect(dialog.getByText('Commit and push to origin main, rebasing if necessary')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Edit' })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Add project' })).toBeDisabled() // free text still empty
   await dialog.getByLabel('Other contribute command').fill('Open a merge request')
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(project(page, 'webapp')).toBeVisible()
@@ -75,6 +75,45 @@ test('step two detects a web project, guesses its command, and offers contribute
 
 const PLANETS = path.join(DATA_DIR, 'checkouts', '_planets')
 const planetsFor = (name: string) => (fs.existsSync(PLANETS) ? fs.readdirSync(PLANETS).filter((d) => d.startsWith(`${name}-`)) : [])
+
+test('step two pre-selects pull requests, "pull request created" and the develop branch from the repository\'s history', async ({ page }) => {
+  // Its own repository (the tests run in parallel): squash-merged pull requests, no CI, and a develop branch ahead of main.
+  const repo = path.join(FIXTURES, 'wizard-suggest')
+  fs.rmSync(repo, { recursive: true, force: true })
+  fs.mkdirSync(repo, { recursive: true })
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env, stdio: 'pipe' })
+  git('init', '-q', '-b', 'main')
+  for (let i = 1; i <= 6; i++) { fs.writeFileSync(path.join(repo, `f${i}`), String(i)); git('add', '-A'); git('commit', '-qm', `Change ${i} (#${i})`) }
+  git('checkout', '-q', '-b', 'develop'); fs.writeFileSync(path.join(repo, 'dev'), 'd'); git('add', '-A'); git('commit', '-qm', 'On develop (#7)')
+  git('checkout', '-q', 'main')
+  for (const d of planetsFor('wizard-suggest')) fs.rmSync(path.join(PLANETS, d), { recursive: true, force: true })
+
+  await page.getByRole('button', { name: '+ Add project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill(`file://${repo}`)
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
+  await expect(dialog.getByTestId('suggested')).toContainText('6 of the last 6 commits on main came from pull requests')
+  await expect(dialog.getByRole('radio', { name: /open a PR to upstream/ })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).toBeChecked()
+  await expect(dialog.getByRole('textbox', { name: /^Target branch/ })).toHaveValue('origin/develop')
+
+  // Going back and forth keeps what the user changed.
+  await dialog.getByRole('radio', { name: 'CI has passed' }).check()
+  await dialog.getByRole('textbox', { name: /^Target branch/ }).fill('bad branch')
+  await expect(dialog.getByRole('button', { name: 'Add project' })).toBeDisabled()
+  await dialog.getByRole('textbox', { name: /^Target branch/ }).fill('origin/main')
+  await dialog.getByRole('button', { name: '< Back' }).click()
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(dialog.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
+  await expect(dialog.getByRole('textbox', { name: /^Target branch/ })).toHaveValue('origin/main')
+
+  await dialog.getByRole('button', { name: 'Add project' }).click()
+  await expect(project(page, 'wizard-suggest')).toBeVisible()
+  const settings = await openProjectSettings(page)
+  await expect(settings.getByRole('textbox', { name: 'Target branch for diff calculation' })).toHaveValue('origin/main')
+})
 
 test('cancelling on the second step removes the shared clone made by the first', async ({ page }) => {
   // Its own repository, so no other test (they run in parallel) shares this planet.

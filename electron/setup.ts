@@ -5,6 +5,7 @@ import { pathWith, resolveBinary } from './bin'
 import { buildEnv } from './env'
 import { git } from './planet'
 import { allocatePort } from './ports'
+import type { RepoWorkflow } from './workflow'
 
 /**
  * Getting a new checkout ready to work in: install its dependencies, and, for a web app, give it its own dev-server port.
@@ -145,7 +146,7 @@ export interface SetupResult {
 }
 
 /** What a fresh clone looks like, without installing anything: is it a web project, and how is its dev server probably started? */
-export interface ProjectDetection { webApp?: WebApp; devCommands: string[] }
+export interface ProjectDetection { webApp?: WebApp; devCommands: string[]; workflow?: RepoWorkflow }
 
 export function detectProject(files: RepoFiles): ProjectDetection {
   const webApp = detectWebApp(files)

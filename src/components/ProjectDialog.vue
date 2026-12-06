@@ -4,6 +4,7 @@ import { isValidGitUrl } from '../model/git'
 import { discardProbe, findForkParent, probeProject } from '../model/store'
 import { DEFAULT_UPLOAD_PROMPT } from '../model/settings'
 import { DONE_CHOICES } from '../model/finish'
+import { isValidTarget, suggestSetup } from '../model/workflow'
 import type { DoneWhen } from '../model/types'
 import type { ProjectDetection } from '../platform'
 
@@ -14,7 +15,7 @@ const props = defineProps<{
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
-const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen]; cancel: [] }>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string]; cancel: [] }>()
 
 const PUSH_DEFAULT = 'Commit and push to origin main, rebasing if necessary'
 const PR_DEFAULT = 'Commit to an appropriately-named new branch on origin and open a PR to upstream'
@@ -35,9 +36,14 @@ let probedUrl = ''
 let planetCreated = false
 
 const doneWhen = ref<DoneWhen>('ci')
+const gitTarget = ref('')
+/** Why the setup step's choices were pre-selected, from the repository's history. */
+const reasons = ref<string[]>([])
+/** Set once the user changes any setup choice, after which the history never overrides it. */
+let setupTouched = false
 const choice = ref<Choice>('push')
 const texts = ref<Record<Choice, string>>({ push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' })
-const editingChoice = ref<Choice>()
+const otherInput = ref<HTMLInputElement>()
 
 const o = computed(() => origin.value.trim())
 const u = computed(() => upstream.value.trim())
@@ -63,7 +69,8 @@ watch(o, async (url) => {
 })
 const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.value)
 const contribute = computed(() => texts.value[choice.value].trim())
-const canAdd = computed(() => !!contribute.value)
+const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : 'Enter a branch such as origin/main, or leave blank'))
+const canAdd = computed(() => !!contribute.value && !targetError.value)
 
 watch(() => props.open, async (open) => {
   if (open) {
@@ -80,8 +87,10 @@ watch(() => props.open, async (open) => {
     upstream.value = props.editing?.upstreamUrl ?? ''
     devCommand.value = props.editing?.devCommand ?? ''
     doneWhen.value = props.editing?.doneWhen ?? 'ci'
+    gitTarget.value = ''
+    reasons.value = []
+    setupTouched = false
     texts.value = { push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' }
-    editingChoice.value = undefined
     const saved = props.editing?.contributeCommand?.trim()
     if (!saved || saved === DEFAULT_UPLOAD_PROMPT || saved === PUSH_DEFAULT) choice.value = 'push'
     else if (saved === PR_DEFAULT) choice.value = 'pr'
@@ -95,8 +104,27 @@ watch(() => props.open, async (open) => {
 })
 
 function pick(c: Choice) {
+  setupTouched = true
   choice.value = c
-  editingChoice.value = undefined
+}
+
+/** Pre-selects the setup step's choices from the repository's history, unless the user has already made their own. */
+function applySuggestion() {
+  if (props.editing || setupTouched) return
+  const s = suggestSetup(detection.value?.workflow, !!u.value)
+  choice.value = s.contribute
+  doneWhen.value = s.doneWhen
+  gitTarget.value = s.target
+  reasons.value = s.reasons
+}
+
+/** Editing a preset copies it into "Other" and edits it there, so the presets themselves stay as they are. */
+async function editAsOther(c: 'push' | 'pr') {
+  setupTouched = true
+  texts.value.other = texts.value[c]
+  choice.value = 'other'
+  await nextTick()
+  otherInput.value?.focus()
 }
 
 async function clone() {
@@ -118,6 +146,7 @@ async function clone() {
       cloning.value = false
     }
   }
+  applySuggestion()
   step.value = 2
 }
 
@@ -137,9 +166,9 @@ function cancel() {
 
 function submit() {
   if (props.editing) {
-    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value)
+    if (urlsOk.value && canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, '')
   } else if (step.value === 1) void clone()
-  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value)
+  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim())
 }
 </script>
 
@@ -169,6 +198,7 @@ function submit() {
       <template v-if="editing || step === 2">
         <p v-if="!editing && detection?.webApp" class="detected" data-testid="detected">Detected a web project ({{ detection.webApp.framework }}).</p>
         <p v-else-if="!editing" class="detected" data-testid="detected">No web project detected.</p>
+        <p v-if="!editing && reasons.length" class="detected" data-testid="suggested">Pre-selected from the repository's history: {{ reasons.join('; ') }}.</p>
         <label v-if="!editing && detection?.webApp">
           Dev server command <span class="opt">(optional)</span>
           <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
@@ -181,10 +211,9 @@ function submit() {
           <div v-for="c in (['push', 'pr'] as const)" :key="c" class="opt-row">
             <label class="radio">
               <input type="radio" name="contribute" :checked="choice === c" @change="pick(c)" />
-              <span v-if="editingChoice !== c">{{ texts[c] }}</span>
+              <span>{{ texts[c] }}</span>
             </label>
-            <input v-if="editingChoice === c" v-model="texts[c]" class="grow" type="text" spellcheck="false" autocomplete="off" :aria-label="`Edit command: ${c === 'push' ? 'push to origin main' : 'new branch and PR'}`" @keydown.enter.prevent="editingChoice = undefined" />
-            <button v-if="choice === c" type="button" class="small" @click="editingChoice = editingChoice === c ? undefined : c">{{ editingChoice === c ? 'Done' : 'Edit' }}</button>
+            <button v-if="choice === c" type="button" class="small" @click="editAsOther(c)">Edit</button>
           </div>
           <div class="opt-row">
             <label class="radio">
@@ -192,17 +221,26 @@ function submit() {
               <span>Other</span>
             </label>
           </div>
-          <input v-if="choice === 'other'" v-model="texts.other" type="text" spellcheck="false" autocomplete="off" placeholder="Describe what to do to contribute" aria-label="Other contribute command" />
+          <input v-if="choice === 'other'" ref="otherInput" v-model="texts.other" type="text" spellcheck="false" autocomplete="off" placeholder="Describe what to do to contribute" aria-label="Other contribute command" />
         </fieldset>
 
         <fieldset>
           <legend>A task is done when</legend>
           <span class="help">When a task is marked Done, it is archived once this happens for the commit it pushed.</span>
           <label v-for="d in DONE_CHOICES" :key="d.id" class="radio" :title="d.help">
-            <input type="radio" name="done-when" :value="d.id" v-model="doneWhen" />
+            <input type="radio" name="done-when" :value="d.id" v-model="doneWhen" @change="setupTouched = true" />
             <span>{{ d.label }}</span>
           </label>
         </fieldset>
+
+        <template v-if="!editing">
+          <label>
+            Target branch <span class="opt">(optional)</span>
+            <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="detection?.workflow?.defaultBranch ? `origin/${detection.workflow.defaultBranch}` : 'Origin\'s default branch'" />
+            <span class="help">The +N / -X change counts are measured against this branch, and "has been merged" waits for the work to reach it. Leave blank for origin's default branch.</span>
+          </label>
+          <p class="error">{{ targetError }}</p>
+        </template>
       </template>
 
       <p v-if="editing" class="help">Existing task checkouts are not changed; new tasks use these URLs.</p>

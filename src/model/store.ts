@@ -56,10 +56,11 @@ export const probeProject = (gitUrl: string) => platform.probeRepo(gitUrl)
 export const findForkParent = (gitUrl: string) => platform.findForkParent(gitUrl).catch(() => undefined)
 export const discardProbe = (gitUrl: string) => platform.discardPlanet(gitUrl).catch(() => false)
 
-export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen) {
+export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen, gitTarget?: string) {
   const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, tasks: [] }
   if (contributeCommand?.trim()) project.prompts = { upload: contributeCommand.trim() }
   if (doneWhen && doneWhen !== 'ci') project.doneWhen = doneWhen
+  if (gitTarget?.trim()) project.gitTarget = gitTarget.trim()
   projects.value.push(project)
   void refreshStats(project.id)
 }

@@ -136,9 +136,9 @@ function onListKey(e: KeyboardEvent) {
   items[next]?.focus()
 }
 
-function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen) {
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string) {
   if (editedProject.value) updateProject(editedProject.value.id, gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen)
-  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen)
+  else addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget)
   projectDialog.value = null
 }
 </script>
