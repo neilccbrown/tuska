@@ -188,7 +188,7 @@ test('Upload turns into Done; once CI passes the task archives, with a banner an
 
   ci.reply = { state: 'passed' }
   await expect(page.locator('.archived-head')).toContainText('Archived (1)')
-  await expect(page.getByText('Select a task')).toBeVisible()
+  await expect(page.getByText('To get started, add a task to this project')).toBeVisible()
 })
 
 test('with no CI for the commit, Done archives straight away', async ({ page }) => {

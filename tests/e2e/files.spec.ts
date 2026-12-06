@@ -14,11 +14,11 @@ test('Files… in the project menu replaces the right pane with the files of the
   await openFiles(page, 'origin')
   const tree = page.getByRole('tree', { name: 'Project files' })
   await expect(tree.getByRole('treeitem', { name: 'README.md' })).toBeVisible({ timeout: 30000 })
-  await expect(page.getByText('Select a task')).toHaveCount(0)
+  await expect(page.getByText('To get started, add a task to this project')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Close file view' }).click()
   await expect(tree).toBeHidden()
-  await expect(page.getByText('Select a task')).toBeVisible()
+  await expect(page.getByText('To get started, add a task to this project')).toBeVisible()
 })
 
 test('folders expand and collapse, and selecting a task leaves the file view', async ({ page }) => {

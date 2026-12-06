@@ -23,6 +23,8 @@ jobs:
         include:
           - os: ubuntu-latest
             exe: release/linux-unpacked/tuska
+          - os: ubuntu-24.04-arm # Linux on ARM, built natively
+            exe: release/linux-arm64-unpacked/tuska
           - os: macos-latest # Apple silicon
             exe: release/mac-arm64/Tuska.app/Contents/MacOS/Tuska
           - os: windows-latest
@@ -65,11 +67,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tuska-${{ runner.os }}
+          name: tuska-${{ matrix.os }}
           path: |
             release/*.AppImage
+            release/*.deb
             release/*.dmg
-            release/*.zip
             release/*.exe
           if-no-files-found: error
           retention-days: 14

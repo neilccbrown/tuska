@@ -177,7 +177,6 @@ function submit() {
   <dialog ref="dialog" aria-labelledby="project-title" @cancel.prevent="cancel" @click.self="cancel">
     <form @submit.prevent="submit">
       <h2 id="project-title">{{ editing ? t('project.dlg.edit') : step === 1 ? t('project.dlg.step1') : t('project.dlg.step2') }}</h2>
-      <p v-if="!editing" class="step">{{ t('project.dlg.step', { n: step }) }}</p>
 
       <template v-if="editing || step === 1">
         <label>
@@ -246,6 +245,7 @@ function submit() {
 
       <p v-if="editing" class="help">{{ t('project.existingNote') }}</p>
       <div class="buttons">
+        <span v-if="!editing" class="step">{{ t('project.dlg.step', { n: step }) }}</span>
         <button type="button" @click="cancel">{{ t('common.cancel') }}</button>
         <button v-if="!editing && step === 2" type="button" @click="step = 1">{{ t('project.back') }}</button>
         <button v-if="!editing && step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? t('project.cloningBtn') : t('project.clone') }}</button>
@@ -256,7 +256,7 @@ function submit() {
 </template>
 
 <style scoped>
-dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 500px; max-width: 90vw; }
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 600px; max-width: 90vw; }
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
 form { padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }
 h2 { margin: 0 0 4px; font-size: 1.154rem; }
@@ -266,11 +266,12 @@ p.help { margin: 0; }
 input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 input:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 .error { margin: 0; min-height: 1.2em; color: var(--c-error); font-size: 0.923rem; }
-.buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.buttons { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 button.primary { background: var(--c-running); border-color: var(--c-running); color: var(--on-accent); }
 fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 4px 0 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 legend { padding: 0 4px; }
+.buttons .step { margin-right: auto; }
 .step, .detected { margin: 0; color: var(--fg-dim); font-size: 0.923rem; }
 .detected { color: var(--fg); }
 .opt-row { display: flex; align-items: center; gap: 8px; }

@@ -84,6 +84,23 @@ export function updateProject(projectId: string, gitUrl: string, upstreamUrl?: s
   void refreshStats(p.id)
 }
 
+/**
+ * Removes a project from Tuska: every task (open and archived) and all of the project's own settings, which live on the
+ * project. Running agents and dev servers are stopped. Working copies already on disk are left alone.
+ */
+export function removeProject(projectId: string) {
+  const project = projects.value.find((p) => p.id === projectId)
+  if (!project) return
+  for (const t of project.tasks) {
+    stopDevServer(t)
+    interruptTask(t)
+    if (t.engage) interruptTask(t.engage)
+  }
+  if (project.tasks.some((t) => t.id === selectedId.value)) selectedId.value = undefined
+  projects.value = projects.value.filter((p) => p.id !== projectId)
+  delete projectStats.value[projectId]
+}
+
 // ---- Dev servers ----
 
 const projectOf = (task: Task) => projects.value.find((p) => p.tasks.some((t) => t.id === task.id))

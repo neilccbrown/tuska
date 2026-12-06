@@ -7,6 +7,7 @@ import EngagePane from './components/EngagePane.vue'
 import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
+import RemoveProjectDialog from './components/RemoveProjectDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import ShortcutHelp from './components/ShortcutHelp.vue'
 import { DOUBLE_ESC_MS, isBareHelp, matchShortcut, type ShortcutId } from './model/shortcuts'
@@ -24,7 +25,7 @@ import { defaultHarness, harnessFor, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
-  addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
+  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
   projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
@@ -50,6 +51,12 @@ function formatUpdated(iso: string) {
 const engageShown = computed(() => !!selected.value?.task.engageOpen)
 
 const baseUrl = import.meta.env.BASE_URL
+const removeRequest = ref<string | null>(null)
+const removeRequestProject = computed(() => projects.value.find((p) => p.id === removeRequest.value))
+function confirmRemove() {
+  if (removeRequest.value) removeProject(removeRequest.value)
+  removeRequest.value = null
+}
 const projectDialog = ref<'new' | string | null>(null)
 /** Which settings dialog is open: the global one, or a project's overrides (by id). */
 const settingsFor = ref<'global' | string | null>(null)
@@ -229,7 +236,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <UsageMeter />
       <div class="side-list" @keydown="onListKey">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @edit-project="projectDialog = $event" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-settings="settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template></p>
@@ -302,11 +309,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <button class="add-project start" @click="projectDialog = 'new'">{{ t('app.addProject') }}</button>
         <p class="empty hint">{{ t('app.projectExplain') }}</p>
         <div class="first-run-prefs">
-          <label><input v-model="theme" type="radio" name="first-theme" value="light"> {{ t('settings.light') }}</label>
-          <label><input v-model="theme" type="radio" name="first-theme" value="dark"> {{ t('settings.dark') }}</label>
           <select v-model="locale" :aria-label="t('settings.language.aria')">
             <option v-for="l in LOCALES" :key="l.code" :value="l.code">{{ l.name }}</option>
           </select>
+          <div class="first-run-theme">
+            <label><input v-model="theme" type="radio" name="first-theme" value="light"> {{ t('settings.light') }}</label>
+            <label><input v-model="theme" type="radio" name="first-theme" value="dark"> {{ t('settings.dark') }}</label>
+          </div>
         </div>
       </div>
       <div v-else-if="!projects.some((p) => p.tasks.some((x) => !x.archived))" class="detail blank" role="main" data-testid="no-tasks">
@@ -346,6 +355,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   />
   <SettingsDialog :open="settingsFor !== null" :project="settingsProject" @close="settingsFor = null" @shortcuts="settingsFor = null; helpOpen = true" />
   <ShortcutHelp :open="helpOpen" @close="helpOpen = false" />
+  <RemoveProjectDialog :open="!!removeRequestProject" :project-name="removeRequestProject?.name ?? ''" @confirm="confirmRemove" @cancel="removeRequest = null" />
   <ProjectDialog
     :open="projectDialog !== null"
     :editing="editedProject && { gitUrl: editedProject.gitUrl, upstreamUrl: editedProject.upstreamUrl, devCommand: editedProject.devCommand, contributeCommand: editedProject.prompts?.upload, doneWhen: editedProject.doneWhen }"
@@ -402,8 +412,10 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .blank .empty { color: var(--fg); }
 .brand-name { margin: 8px 0 20px; font-size: 2.2rem; font-weight: 600; }
 .brand-icon { display: block; }
-.first-run-prefs { display: flex; align-items: center; gap: 12px; margin-top: 24px; color: var(--fg); }
+.first-run-prefs { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; color: var(--fg); }
 .first-run-prefs select { font: inherit; }
+.first-run-theme { display: flex; gap: 12px; }
 .empty.hint { max-width: 36em; }
-.add-project.start { margin: 8px 0 0; padding: 5px 14px; }
+.add-project.start { margin: 8px 0 0; padding: 5px 14px; color: #fff; background: var(--c-running); border-color: var(--c-running); }
+.add-project.start:hover, .add-project.start:focus-visible { color: #fff; background: var(--c-running); filter: brightness(1.12); }
 </style>

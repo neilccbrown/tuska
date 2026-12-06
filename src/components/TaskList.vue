@@ -19,6 +19,7 @@ const emit = defineEmits<{
   archive: [task: Task]
   unarchive: [task: Task]
   'edit-project': [projectId: string]
+  'remove-project': [projectId: string]
   'show-files': [projectId: string]
   'show-task-files': [taskId: string]
   'project-settings': [projectId: string]
@@ -105,7 +106,7 @@ function openMenu(e: { clientX: number; clientY: number }, task: Task) {
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
 function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
-  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.editProject'), onSelect: () => emit('edit-project', p.id) }] }
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.editProject'), onSelect: () => emit('edit-project', p.id) }, { label: t('menu.removeProject'), onSelect: () => emit('remove-project', p.id) }] }
 }
 </script>
 

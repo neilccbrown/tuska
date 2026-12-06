@@ -14,11 +14,13 @@ asarUnpack:
   - dist-electron/port-guard.cjs
 # Installers are unsigned for now; skip the macOS signing-identity search.
 mac:
-  target: [zip, dmg]
+  target: [dmg]
   category: public.app-category.developer-tools
   identity: null
 linux:
-  target: [AppImage]
+  target: [AppImage, deb]
+  # A .deb needs a maintainer with an email address (package.json's author has none).
+  maintainer: Neil Brown <neil@twistedsquare.com>
   category: Development
 win:
   target: [nsis]

@@ -10,7 +10,7 @@ const WEB_URL = `file://${WEB_REPO}`
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
 test('starts empty, with an empty URL field in the new-project dialog', async ({ page }) => {
-  await expect(page.getByText('Select a task')).toBeVisible()
+  await expect(page.getByText('To get started, add a new project')).toBeVisible()
   await page.getByRole('button', { name: '+ Add project' }).click()
   await expect(page.getByLabel('Origin repository URL')).toHaveValue('')
 })
@@ -162,6 +162,39 @@ test('right-click a project to edit its upstream', async ({ page }) => {
   await project(page, 'origin').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Edit project…' }).click()
   await expect(page.getByLabel('Upstream repository URL')).toHaveValue('https://github.com/up/stream.git')
+})
+
+test('removing a project needs two confirmations, each focusing Cancel, with the buttons swapped in the second', async ({ page }) => {
+  await addProject(page)
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Remove project…' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('all open and archived tasks')).toBeVisible()
+  await expect(dialog.getByText('per-project configuration')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  // Cancelling keeps the project
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(project(page, 'origin')).toBeVisible()
+
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Remove project…' }).click()
+  await dialog.getByRole('button', { name: 'Remove…' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Are you absolutely sure?' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  const [first, second] = await dialog.getByRole('button').all()
+  await expect(first).toHaveText('Yes, remove it')
+  await expect(second).toHaveText('Cancel')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(project(page, 'origin')).toBeVisible()
+
+  await project(page, 'origin').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Remove project…' }).click()
+  await dialog.getByRole('button', { name: 'Remove…' }).click()
+  await dialog.getByRole('button', { name: 'Yes, remove it' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('.project')).toHaveCount(0)
+  await expect(page.getByText('To get started, add a new project')).toBeVisible()
 })
 
 test('shows open issues (from upstream) and CI queue (from origin) under a GitHub project', async ({ page }) => {

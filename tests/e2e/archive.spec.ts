@@ -19,7 +19,7 @@ test('a clean task archives immediately into a folded Archived section, and can 
   await expect(page.locator('.task')).toHaveCount(1) // still in the DOM, but inside the folded section
   await expect(archivedHeader(page)).toContainText('Archived (1)')
   await expect(taskRow(page, 'Task 1')).toBeHidden() // folded by default
-  await expect(page.getByText('Select a task')).toBeVisible() // the archived task is deselected
+  await expect(page.getByText('To get started, add a task to this project')).toBeVisible() // the archived task is deselected
 
   await archivedHeader(page).click()
   await expect(taskRow(page, 'Task 1')).toBeVisible()
