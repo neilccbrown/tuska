@@ -20,7 +20,7 @@ import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -306,7 +306,7 @@ const diff = computed(() => {
         <button type="button" @click="emit('cancelDone')">Cancel</button>
       </div>
     </div>
-    <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template></div>
+    <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" title="Open the failed CI run in a new window">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template><button v-if="task.finishCiFailed" type="button" class="auto-fix" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.autoFix.title')" @click="emit('autoFix')">{{ t('chat.autoFix') }}</button></div>
 
     <form class="input" @submit.prevent="submit">
       <ul v-if="completions.length" class="completions" role="listbox" data-testid="slash-completions">
@@ -391,6 +391,7 @@ code { font-size: 0.846rem; }
 .input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
 .finish { display: flex; gap: 8px; align-items: baseline; padding: 6px 16px; border-top: 1px solid var(--border); font-size: 0.923rem; background: color-mix(in srgb, var(--c-await) 12%, transparent); }
 .finish.failed { background: color-mix(in srgb, var(--c-error) 12%, transparent); }
+.finish .auto-fix { padding: 1px 8px; font-size: 0.846rem; }
 .finish .link { border: 0; background: none; padding: 0; color: var(--c-running); cursor: pointer; text-decoration: underline; }
 button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; flex-direction: column; gap: 6px; }

@@ -139,6 +139,8 @@ export interface Task {
   finishErrorUrl?: string
   /** True when finishError is a CI failure (the task's icon then shows an error). */
   finishCiFailed?: boolean
+  /** Name of the failed CI run, when finishError is a CI failure. */
+  finishFailedName?: string
   /** The commit whose CI failed, so a later green default branch containing it can still archive the task. */
   finishFailedSha?: string
   /** Unset until the user picks a type for a newly created task. */

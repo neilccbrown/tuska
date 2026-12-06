@@ -124,6 +124,8 @@ export const fr: Messages = {
   'chat.upload.nothing': 'Rien à téléverser : tout est déjà validé et poussé',
   'chat.archive': 'Archiver',
   'chat.archive.title': 'Archiver cette tâche : rien à contribuer',
+  'chat.autoFix': 'Corriger auto',
+  'chat.autoFix.title': "Demander à l'agent de corriger cet échec de CI",
   'chat.done': 'Terminé',
   'chat.done.title': 'Archiver cette tâche dès que {until}',
   'chat.done.waiting': 'En attente d’archivage dès que {until}',

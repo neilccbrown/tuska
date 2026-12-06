@@ -22,7 +22,7 @@ import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
-  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
+  projects, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, unarchive, updateProject,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -206,6 +206,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           @done="markDone(selected.task)"
           @cancel-done="cancelFinish(selected.task)"
           @resend="resendLastPrompt(selected.task)"
+          @auto-fix="autoFixCi(selected.task)"
           @start-dev="startDevServer(selected.task)"
           @stop-dev="stopDevServer(selected.task)"
           @set-dev-command="setDevCommand(selected.project, $event)"

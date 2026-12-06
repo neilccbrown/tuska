@@ -124,6 +124,8 @@ export const de: Messages = {
   'chat.upload.nothing': 'Nichts hochzuladen: Alles ist committet und gepusht',
   'chat.archive': 'Archivieren',
   'chat.archive.title': 'Diese Aufgabe archivieren: nichts beizutragen',
+  'chat.autoFix': 'Automatisch beheben',
+  'chat.autoFix.title': "Den Agenten bitten, diesen CI-Fehler zu beheben",
   'chat.done': 'Fertig',
   'chat.done.title': 'Diese Aufgabe archivieren, sobald {until}',
   'chat.done.waiting': 'Wartet auf die Archivierung, sobald {until}',

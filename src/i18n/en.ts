@@ -125,6 +125,8 @@ export const en = {
   'chat.upload.nothing': 'Nothing to upload: everything is committed and pushed',
   'chat.archive': 'Archive',
   'chat.archive.title': 'Archive this task: there is nothing to contribute',
+  'chat.autoFix': 'Auto-fix',
+  'chat.autoFix.title': "Ask the agent to fix this CI failure",
   'chat.done': 'Done',
   'chat.done.title': 'Archive this task once {until}',
   'chat.done.waiting': 'Waiting to archive once {until}',

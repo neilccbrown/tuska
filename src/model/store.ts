@@ -587,6 +587,7 @@ export function markDone(task: Task) {
   task.finishErrorUrl = undefined
   task.finishCiFailed = undefined
   task.finishFailedSha = undefined
+  task.finishFailedName = undefined
   finishNextCheck.delete(task.id)
   void advanceFinish(task)
 }
@@ -595,7 +596,8 @@ export function cancelFinish(task: Task) {
   task.finish = undefined
 }
 
-function abandonFinish(task: Task, why: string, ci?: { url?: string }) {
+function abandonFinish(task: Task, why: string, ci?: { url?: string; name?: string }) {
+  task.finishFailedName = ci?.name
   task.finishFailedSha = ci ? task.finish?.sha : undefined
   task.finish = undefined
   task.finishErrorUrl = ci?.url
@@ -663,7 +665,7 @@ async function advanceFinishes(project: Project) {
       if (!ci) { retryLater(task, f, new Error('no answer for this commit')); continue }
       const short = sha.slice(0, 7)
       const decision = decideFinish(ci, Date.now() - (f.shaSeenAt ?? Date.now()), timing)
-      if (decision === 'fail') { abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`, { url: ci.failedUrl }); continue }
+      if (decision === 'fail') { abandonFinish(task, `Not archived: CI failed on ${short}${ci.failedName ? ` (${ci.failedName})` : ''}.`, { url: ci.failedUrl, name: ci.failedName }); continue }
       if (decision === 'archive') {
         await finishNow(task)
         continue
@@ -768,6 +770,20 @@ async function recoverFromCiFailures(project: Project) {
   }
 }
 
+/** Asks the agent to fix the CI failure that stopped the task being archived, naming the run and commit concerned. */
+export function autoFixCi(task: Task) {
+  if (!task.finishCiFailed || task.checkout?.state !== 'ready') return
+  const runId = task.finishErrorUrl?.match(/\/(?:runs|pipelines|jobs)\/(\d+)/)?.[1]
+  const what = [
+    task.finishFailedName ? `"${task.finishFailedName}"` : 'a CI check',
+    runId ? `(run ID ${runId})` : '',
+    task.finishFailedSha ? `on commit ${task.finishFailedSha}` : '',
+  ].filter(Boolean).join(' ')
+  const text = `CI failed: ${what}.${task.finishErrorUrl ? ` Details: ${task.finishErrorUrl}` : ''}\nPlease investigate this failure, fix it, and push the fix.`
+  if (isBusy(task) || task.queued?.length) (task.queued ??= []).push({ id: uuid(), text })
+  else dispatchPrompt(task, text)
+}
+
 /** Sends the task's last prompt again, leaving whatever is in the prompt box alone. */
 export function resendLastPrompt(task: Task) {
   if (!canResend(task)) return
@@ -784,6 +800,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.finish = undefined
   task.finishError = undefined
   task.finishFailedSha = undefined
+  task.finishFailedName = undefined
   task.finishCiFailed = undefined // a stale CI failure would keep the red cross over the running icon
   // Until the agent supplies a proper title/description, derive them from the first prompt.
   if (!task.description || task.manualEdit) {
