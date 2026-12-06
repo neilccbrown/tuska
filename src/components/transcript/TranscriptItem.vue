@@ -4,13 +4,16 @@ import { displayFor } from '../../model/display'
 import { classifyCommand } from '../../model/commandKind'
 import { summarizeInput } from '../../model/events'
 import type { ChatMessage } from '../../model/types'
+import { t } from '../../i18n'
 import Markdown from '../Markdown.vue'
 import StatusIcon from '../StatusIcon.vue'
 import ApprovalCard from './ApprovalCard.vue'
+import QuestionCard from './QuestionCard.vue'
+import { parseQuestions, QUESTION_TOOL } from '../../model/questions'
 import ToolBody from './ToolBody.vue'
 
 const props = defineProps<{ item: ChatMessage; root?: string }>()
-const emit = defineEmits<{ decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny'] }>()
+const emit = defineEmits<{ decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 
 const mode = computed(() => displayFor(props.item))
 const open = ref(mode.value === 'shown')
@@ -31,17 +34,21 @@ const headline = computed(() => {
   const m = props.item
   switch (m.kind) {
     case 'tool': return `${m.name} ${rel(summarizeInput(m.input))}`
-    case 'thinking': return `Thinking — ${firstLine(m.text)}`
+    case 'thinking': return t('head.thinking', { text: firstLine(m.text) })
     // Once opened, the body below already starts with this line, so the header drops it.
-    case 'verification': return open.value ? 'Verification' : `Verification — ${firstLine(m.text)}`
+    case 'verification': return open.value ? t('head.verification') : t('head.verification.text', { text: firstLine(m.text) })
     case 'approval': {
+      if (m.toolName === QUESTION_TOOL) {
+        const what = parseQuestions(m.input)[0]?.question ?? t('head.q.fallback')
+        return t(({ pending: 'head.q.pending', allowed: 'head.q.answered', denied: 'head.q.skipped', cancelled: 'head.q.cancelled' } as const)[m.state], { what })
+      }
       const what = `${m.toolName} ${rel(summarizeInput(m.input))}`
-      return { pending: `Permission needed — ${what}`, allowed: `${m.remembered ? 'Allowed for this task' : 'Allowed'} — ${what}`, denied: `Denied — ${what}`, cancelled: `Cancelled — ${what}` }[m.state]
+      return t(({ pending: 'head.perm.pending', allowed: m.remembered ? 'head.perm.allowedTask' : 'head.perm.allowed', denied: 'head.perm.denied', cancelled: 'head.perm.cancelled' } as const)[m.state], { what })
     }
-    case 'session': return `Session started · ${m.model} · ${m.toolCount} tools${m.permissionMode ? ` · ${m.permissionMode} mode` : ''}`
+    case 'session': return t('head.session', { model: m.model, tools: m.toolCount }) + (m.permissionMode ? t('head.session.mode', { mode: m.permissionMode }) : '')
     case 'summary': {
-      const bits = [m.ok ? 'Done' : 'Failed', `${(m.durationMs / 1000).toFixed(1)}s`, `$${m.costUsd.toFixed(3)}`, `${m.turns} turns`]
-      if (m.denials.length) bits.push(`${m.denials.length} denied`)
+      const bits = [m.ok ? t('head.summary.done') : t('head.summary.failed'), `${(m.durationMs / 1000).toFixed(1)}s`, `$${m.costUsd.toFixed(3)}`, t('head.summary.turns', { n: m.turns })]
+      if (m.denials.length) bits.push(t('head.summary.denied', { n: m.denials.length }))
       return bits.join(' · ')
     }
     default: return firstLine(m.text)
@@ -79,11 +86,12 @@ const bashKind = computed(() => {
       <Markdown v-else-if="item.kind === 'thinking'" class="dim" :source="item.text" />
       <Markdown v-else-if="item.kind === 'verification'" class="pad" :source="item.text" />
       <ToolBody v-else-if="item.kind === 'tool'" :tool="item" :root="root" />
+      <QuestionCard v-else-if="item.kind === 'approval' && item.toolName === QUESTION_TOOL" :item="item" @decide="emit('decide', item, $event)" />
       <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" :root="root" @decide="emit('decide', item, $event)" />
       <div v-else-if="item.kind === 'session'" class="plain dim">{{ item.model }} · {{ item.toolCount }} tools · {{ item.cwd }}</div>
       <ul v-else-if="item.kind === 'summary'" class="denials">
-        <li v-if="!item.denials.length" class="dim">No permission denials.</li>
-        <li v-for="(d, i) in item.denials" :key="i">Denied: <b>{{ d.tool }}</b> {{ rel(d.detail) }}</li>
+        <li v-if="!item.denials.length" class="dim">{{ t('head.noDenials') }}</li>
+        <li v-for="(d, i) in item.denials" :key="i">{{ t('head.denied') }} <b>{{ d.tool }}</b> {{ rel(d.detail) }}</li>
       </ul>
     </div>
   </div>

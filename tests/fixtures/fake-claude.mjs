@@ -11,6 +11,8 @@
  *   "fail"  - finishes with an error result
  *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
  *                  runs it or reports it was refused, like the real CLI does
+ *   "ask-user-question" - asks the user two multiple-choice questions (AskUserQuestion) via --permission-prompt-tool, and reports
+ *                  the answers (or that the user skipped) in its reply
  *   "push"       - commits a file and pushes it to a new branch on origin (like an agent pushing for CI)
  *   "commit"     - commits a file locally but does not push
  *   "[cost:0.5]"  - sets what the run costs (default 0.01), which also moves the account-wide 5-hour meter
@@ -150,6 +152,23 @@ process.stdin.on('end', async () => {
     }
   }
 
+  let questionReport = ''
+  if (/ask-user-question/i.test(prompt)) {
+    const input = { questions: [
+      { question: 'Which flavour?', header: 'Flavour', multiSelect: false, options: [{ label: 'Vanilla', description: 'Plain' }, { label: 'Mint', description: 'Fresh' }] },
+      { question: 'Which toppings?', header: 'Toppings', multiSelect: true, options: [{ label: 'Nuts', description: 'Crunchy' }, { label: 'Sauce', description: 'Sweet' }] },
+    ] }
+    toolUse('tool_q', 'AskUserQuestion', input)
+    const decision = await askHost('AskUserQuestion', input)
+    if (decision.behavior === 'allow') {
+      toolResult('tool_q', 'User answered')
+      questionReport = `\n\nAnswers: ${JSON.stringify(decision.updatedInput.answers)}`
+    } else {
+      toolResult('tool_q', decision.message, { is_error: true })
+      questionReport = '\n\nQuestions skipped'
+    }
+  }
+
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
   if (/glacial/i.test(prompt)) await new Promise((r) => setTimeout(r, 4000))
   if (/endless/i.test(prompt)) await new Promise((r) => setTimeout(r, 20000))
@@ -171,7 +190,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(resumed ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

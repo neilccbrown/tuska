@@ -47,7 +47,7 @@ import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
-import { ApprovalBroker, type Decision } from '../electron/approvals'
+import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend } from '../electron/agent'
@@ -226,8 +226,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/approve') {
-    const { id, allow, remember, message } = JSON.parse(await readBody(req))
-    const d: Decision = allow ? { allow: true, remember: !!remember } : { allow: false, message: typeof message === 'string' ? message : undefined }
+    const { id, allow, remember, message, answers } = JSON.parse(await readBody(req))
+    const d: Decision = allow ? { allow: true, remember: !!remember, answers: cleanAnswers(answers) } : { allow: false, message: typeof message === 'string' ? message : undefined }
     if (!broker.respond(String(id), d)) return json(res, 409, { error: 'This approval request is no longer pending.' })
     return void res.writeHead(204).end()
   }

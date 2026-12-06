@@ -223,3 +223,27 @@ describe('AgentRunner with approvals (fake claude)', () => {
     expect(validateSend(root, base).req.allowRules).toEqual([])
   })
 })
+
+import { allowedInput, cleanAnswers } from '../../electron/approvals'
+import { buildAnswers, parseQuestions } from '../../src/model/questions'
+
+describe('questions (AskUserQuestion)', () => {
+  const input = { questions: [{ question: 'Q1?', header: 'h', multiSelect: false, options: [{ label: 'A', description: 'a' }] }] }
+  it('adds the answers to the input handed back to the agent, only for the question tool', () => {
+    expect(allowedInput('AskUserQuestion', input, { allow: true, answers: { 'Q1?': 'A' } })).toEqual({ ...input, answers: { 'Q1?': 'A' } })
+    expect(allowedInput('Bash', { command: 'ls' }, { allow: true, answers: { x: 'y' } })).toEqual({ command: 'ls' })
+    expect(allowedInput('AskUserQuestion', input, { allow: true })).toBe(input)
+  })
+  it('only trusts string answers from the renderer', () => {
+    expect(cleanAnswers({ a: 'x', b: 1, c: { d: 1 } })).toEqual({ a: 'x' })
+    expect(cleanAnswers([1])).toBeUndefined()
+    expect(cleanAnswers(undefined)).toBeUndefined()
+  })
+  it('parses questions defensively and needs every one answered', () => {
+    const qs = parseQuestions({ questions: [null, { question: 3 }, ...input.questions] })
+    expect(qs).toHaveLength(1)
+    expect(buildAnswers(qs, [{ picked: [], other: '  ' }])).toBeUndefined()
+    expect(buildAnswers(qs, [{ picked: ['A'], other: 'more' }])).toEqual({ 'Q1?': 'A, more' })
+    expect(buildAnswers([], [])).toBeUndefined()
+  })
+})

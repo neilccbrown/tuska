@@ -29,7 +29,23 @@ export interface ApprovalRequest {
   key: string
 }
 
-export type Decision = { allow: true; remember?: boolean } | { allow: false; message?: string }
+/** The tool the agent uses to put multiple-choice questions to the user. It is answered, not merely allowed. */
+export const QUESTION_TOOL = 'AskUserQuestion'
+
+/** `answers` (for AskUserQuestion only) maps each question's text to the chosen option label(s), joined with ", ". */
+export type Decision = { allow: true; remember?: boolean; answers?: Record<string, string> } | { allow: false; message?: string }
+
+/** The input handed back to the agent when the user allows `toolName`: for a question, the original plus the user's answers. */
+export function allowedInput(toolName: string, input: Record<string, unknown>, d: Decision): Record<string, unknown> {
+  return toolName === QUESTION_TOOL && d.allow && d.answers ? { ...input, answers: d.answers } : input
+}
+
+/** Reads the `answers` of a decision from untrusted IPC/HTTP input: only string-to-string pairs survive. */
+export function cleanAnswers(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const entries = Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string')
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
 
 /** Stable identity of an action: the tool plus its input, ignoring the free-text `description` Claude adds. */
 export function approvalKey(toolName: string, input: Record<string, unknown>): string {
@@ -143,13 +159,13 @@ export class ApprovalBroker {
 
   private ask(token: string, run: Run, toolName: string, input: Record<string, unknown>): Promise<Decision> {
     const key = approvalKey(toolName, input)
-    if (run.rules.has(key)) return Promise.resolve({ allow: true })
+    if (run.rules.has(key) && toolName !== QUESTION_TOOL) return Promise.resolve({ allow: true }) // a question is always put to the user
     const id = randomUUID()
     return new Promise((resolve) => {
       this.pending.set(id, {
         token,
         resolve: (d) => {
-          if (d.allow && d.remember) run.rules.add(key) // later identical requests in this run need no prompt
+          if (d.allow && d.remember && toolName !== QUESTION_TOOL) run.rules.add(key) // later identical requests in this run need no prompt
           resolve(d)
         },
       })
@@ -178,7 +194,7 @@ export class ApprovalBroker {
       async (args) => {
         const d = await this.ask(token, run, args.tool_name, args.input)
         const payload = d.allow
-          ? { behavior: 'allow', updatedInput: args.input }
+          ? { behavior: 'allow', updatedInput: allowedInput(args.tool_name, args.input, d) }
           : { behavior: 'deny', message: d.message ?? 'The user declined this action.' }
         return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }] }
       },

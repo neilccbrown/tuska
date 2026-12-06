@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
-import { ApprovalBroker, type Decision } from './approvals'
+import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend } from './agent'
@@ -138,8 +138,8 @@ handle('devserver:start', (_e, req: Record<string, unknown>) => {
 })
 handle('devserver:stop', (_e, taskId: string) => devServers.stop(String(taskId)))
 
-handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?: boolean; message?: string }) => {
-  const d: Decision = decision?.allow ? { allow: true, remember: !!decision.remember } : { allow: false, message: typeof decision?.message === 'string' ? decision.message : undefined }
+handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?: boolean; message?: string; answers?: unknown }) => {
+  const d: Decision = decision?.allow ? { allow: true, remember: !!decision.remember, answers: cleanAnswers(decision.answers) } : { allow: false, message: typeof decision?.message === 'string' ? decision.message : undefined }
   if (!broker.respond(String(id), d)) throw new Error('This approval request is no longer pending.')
 })
 

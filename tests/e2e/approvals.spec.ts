@@ -104,3 +104,33 @@ test('reloading while a question is open cancels it and lets the run finish', as
   await prompt(page).fill('works again')
   await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
 })
+
+test.describe('questions from the agent (AskUserQuestion)', () => {
+  const q = (page: Page) => page.locator('.item.approval form.questions')
+
+  test('shows the questions as a form, and sends the chosen answers back to the agent', async ({ page }) => {
+    await ask(page, 'ask-user-question please', false)
+    await expect(q(page).getByRole('group', { name: /Which flavour\?/ })).toBeVisible()
+    await expect(q(page).getByRole('radio', { name: /Vanilla/ })).toBeFocused() // the keyboard lands on the first choice
+    await expect(q(page).getByRole('button', { name: 'Send answers' })).toBeDisabled()
+    await q(page).getByRole('radio', { name: /Mint/ }).check()
+    await q(page).getByRole('checkbox', { name: /Nuts/ }).check()
+    await q(page).getByRole('checkbox', { name: /Sauce/ }).check()
+    await expect(q(page).getByRole('button', { name: 'Send answers' })).toBeEnabled()
+    await q(page).getByRole('button', { name: 'Send answers' }).click()
+    await expect(page.getByText('Answers: {"Which flavour?":"Mint","Which toppings?":"Nuts, Sauce"}')).toBeVisible()
+    await expect(page.locator('.item.approval .head .title')).toHaveText('Answered — Which flavour?')
+  })
+
+  test('free text in "Other" counts as an answer, and Skip tells the agent the user declined', async ({ page }) => {
+    await ask(page, 'ask-user-question one', false)
+    await q(page).getByRole('radio', { name: /Vanilla/ }).check()
+    await q(page).getByLabel('Other answer for: Which toppings?').fill('Sprinkles')
+    await q(page).getByRole('button', { name: 'Send answers' }).click()
+    await expect(page.getByText('"Which toppings?":"Sprinkles"')).toBeVisible()
+
+    await ask(page, 'ask-user-question two', false)
+    await q(page).last().getByRole('button', { name: 'Skip' }).click()
+    await expect(page.getByText('Questions skipped')).toBeVisible()
+  })
+})
