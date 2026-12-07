@@ -2,6 +2,7 @@
 /node_modules
 /dist
 /dist-electron
+/dist-site
 
 # Test output (the e2e run builds its fixtures and data under tests/.tmp)
 /tests/.tmp

@@ -22,6 +22,7 @@ Run the whole check locally; CI runs the same things.
 ```sh
 npm run build              # type-check and build the interface
 npm run build:electron     # compile the Electron main process
+npm run build:site         # build the website (README.md plus a download button) into dist-site/
 npm run typecheck:server   # type-check the dev backend
 npm test                   # unit tests (fast)
 npm run test:e2e           # browser tests (needs Google Chrome, or see below)
