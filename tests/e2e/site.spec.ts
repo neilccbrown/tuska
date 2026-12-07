@@ -21,7 +21,8 @@ const release = (tag: string, date: string, extra: object = {}) =>
 
 type Reply = { status?: number; json?: unknown }
 
-async function open(page: Page, latest: Reply, list: Reply = { json: [] }) {
+async function open(page: Page, latest: Reply, list: Reply = { json: [] }, now = '2027-01-01T12:00:00Z') {
+  await page.clock.setFixedTime(new Date(now))
   await page.route('http://site.test/**', (route) => {
     const file = new URL(route.request().url()).pathname.replace('/tuska/', '') || 'index.html'
     return route.fulfill({ path: path.join(out, file) })
@@ -65,5 +66,39 @@ for (const [name, latest, list] of [
     await open(page, latest, list)
     await expect(button(page)).toHaveAttribute('href', RELEASES)
     await expect(info(page)).toBeEmpty()
+  })
+}
+
+for (const [published, expected] of [
+  ['2026-12-10T12:00:30Z', 'just now'], // published "in the future": the visitor's clock is behind
+  ['2026-12-10T11:59:30Z', 'just now'],
+  ['2026-12-10T11:59:00Z', '1 minute ago'],
+  ['2026-12-10T10:00:00Z', '2 hours ago'],
+  ['2026-12-09T11:00:00Z', '1 day ago'],
+  ['2026-12-07T12:00:00Z', '3 days ago'],
+  ['2026-12-03T12:00:01Z', '6 days ago'],
+  ['2026-12-03T12:00:00Z', '3 December 2026'],
+] as const) {
+  test(`a release published at ${published} reads as "${expected}"`, async ({ page }) => {
+    await open(page, { json: release('v1', published) }, undefined, '2026-12-10T12:00:00Z')
+    await expect(info(page)).toHaveText(`Version 1, released ${expected}`)
+  })
+}
+
+for (const width of [1280, 360]) {
+  test(`the title is centred, with the icon clear of it at the top left, ${width}px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await open(page, { status: 404 })
+    const title = await page.evaluate(() => {
+      const range = document.createRange()
+      range.selectNodeContents(document.querySelector('h1')!)
+      return range.getBoundingClientRect().toJSON()
+    })
+    const icon = (await page.locator('main > img[align="left"]').boundingBox())!
+    const main = (await page.locator('main').boundingBox())!
+    expect(Math.abs(title.x + title.width / 2 - (main.x + main.width / 2))).toBeLessThan(1)
+    expect(icon.x - main.x).toBeLessThan(30)
+    expect(icon.x + icon.width).toBeLessThan(title.x)
+    expect((await button(page).boundingBox())!.y).toBeGreaterThan(icon.y + icon.height)
   })
 }

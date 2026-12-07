@@ -14,10 +14,20 @@
     return published.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0]
   }
 
+  // Relative for the first week ("3 days ago"), the date after that.
+  function when(published) {
+    const minute = 60_000, hour = 60 * minute, day = 24 * hour
+    const age = Date.now() - published
+    if (age >= 7 * day) return new Date(published).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    // Also covers a visitor whose clock is behind.
+    if (age < minute) return 'just now'
+    const [size, unit] = age < hour ? [minute, 'minute'] : age < day ? [hour, 'hour'] : [day, 'day']
+    return new Intl.RelativeTimeFormat('en-GB').format(-Math.floor(age / size), unit)
+  }
+
   const release = await latestRelease()
   if (!release) return
-  const date = new Date(release.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
   const kind = release.prerelease ? ' (pre-release)' : ''
   document.getElementById('download').href = release.html_url
-  document.getElementById('release-info').textContent = `Version ${release.tag_name.replace(/^v/, '')}${kind}, released ${date}`
+  document.getElementById('release-info').textContent = `Version ${release.tag_name.replace(/^v/, '')}${kind}, released ${when(Date.parse(release.published_at))}`
 })().catch(() => {})
