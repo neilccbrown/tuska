@@ -12,15 +12,21 @@ files:
 # Loaded with `node --require` by the agent's child processes, which cannot read inside the asar archive.
 asarUnpack:
   - dist-electron/port-guard.cjs
+# Each platform sets artifactName so the downloads on a release say which system they are for.
+# The hook makes the Linux files say x64 too, where ${arch} gives x86_64 or amd64.
+afterAllArtifactBuild: scripts/artifact-names.mjs
 # Installers are unsigned for now; skip the macOS signing-identity search.
 mac:
+  artifactName: ${productName}-${version}-macos-${arch}.${ext}
   target: [dmg]
   category: public.app-category.developer-tools
   identity: null
 linux:
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
   target: [AppImage, deb]
   # A .deb needs a maintainer with an email address (package.json's author has none).
   maintainer: Neil Brown <neil@twistedsquare.com>
   category: Development
 win:
+  artifactName: ${productName}-${version}-windows-${arch}-setup.${ext}
   target: [nsis]
