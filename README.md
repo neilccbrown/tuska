@@ -9,33 +9,38 @@ Tuska is an experimental IDE for programming via AI (primarily Claude) sessions 
 
 The intention is that tasks are quite short-lived, and you continually start new tasks for each separate change you want to make.
 
-So to use Tuska, you click New Project, enter the Git remote URL(s), then you click New Task, and you have a new session in a fresh checkout of that project.  Once that session is doing something, you might want to work on another task in parallel, so you click New Task again and you have another separate checkout of the project, with a separate AI session, to work on an independent feature.
+## How to use Tuska
 
-When you are happy with the changes made, you click the "Contribute" button, which sends a (configurable) prompt to commit and push the changes.  Then if you click "Done" it will automatically archive the task once a condition is met (currently: CI passes for that commit).  Then it's on to the next task.
+<img src="docs/images/screenshot-processed.png" alt="Screenshot of Tuska" width="100%">
 
-Note: you need to already have the "claude" command installed and on your path, and already logged in/authorised.
+First add a project, which requires entering the Git remote URL(s), describing how you send changes (e.g. pushing to main, or opening PRs).
+
+Then you can add a task, which gives you a new AI session in a fresh checkout of that project.  Once that session is doing something, you might want to work on another task in parallel, so you can add another new task, giving you separate checkout of the project, with a separate AI session, to work on an independent feature.  Thus the tasks are isolated from each other for easy parallel working.  Alternatively, if you prefer not to work on a different task in parallel, you can use the Engage button to use the AI to discuss the change you've been making or learn more about the implementation details of your project.
+
+When you are happy with the changes made in your task, you click the "Contribute" button, which sends a (configurable) prompt to commit and push the changes.  Then if you click "Done" it will automatically archive the task once a (configurable) condition is met (e.g. CI passes for that commit, or the PR is opened).  Then it's on to the next task.
+
+## Notes
+
+You need to already have the "claude" command installed and on your path, and already logged in/authorised.
 
 > **Status: early and experimental.** This is a working prototype, built quickly and still changing. It runs real
 > agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
 > you do not trust.
 
-<img src="docs/images/screenshot-processed.png" alt="Screenshot of Tuska" width="100%">
+Below are some questions you might have and their answers.
 
-## Limited features
+## What features does/will Tuska support?
 
 Tuska currently has quite a limited focus that suits me specifically:
- - A focus on Claude Code CLI.  In theory Copilot and Codex are supported but I've not tested them.
+ - A focus on Claude Code CLI.  In theory Copilot and Codex are supported, but I've not tested them.
  - Support only for locally-run agents, not cloud-run.
  - Issues and CI support only support Github, not yet Gitlab or other systems.
- - A heavy focus on projects which use CI for running tests.
+ - A focus on projects which use CI for running tests.
  - Centres around use of Git (and only Git, no other VCS).
- - No support for sync between devices.
- - Focus on npm-based web systems.
+ - No support for task sync between devices.
  - Focus on small-team or solo projects with rapid AI-based development.
 
 I may or may not generalise some of this in future.
-
-Below are some questions you might have and their answers.
 
 ## How exactly are tasks kept separate?
 
@@ -45,11 +50,15 @@ This does mean each task takes up a chunk of disk space.  When you are finished 
 
 ## Can't I do all this with command line Git and multiple terminal windows already?
 
-Sure, nothing here is new by itself.  This system is just trying to make my common workflow patterns faster and more automated.  You can run your git clones and so forth; I click a "New task" button instead.
+Sure, nothing here is new by itself.  This system is just trying to make my common workflow patterns faster and more automated.  The manual method was to make a new clone or forever be switching branches and stashing changes; now I click a "New task" button and can easily switch between tasks and remove them once complete.  I find it simpler to work with new clones than with new local branches.  You can still push to different remote branches if you tell the AI to do so.
+
+## Isn't this very similar to the existing tool X?
+
+Quite possibly.  I designed what I wanted in a few days without looking around at other tools first.  To borrow a quote: ["a couple of months in the lab can save a couple of hours in the library"](https://en.wikiquote.org/wiki/Frank_Westheimer).  One widely predicted effect of AI coding is personalised software, and Tuska is my personalised software.  But maybe you'll find it useful, or at least interesting.
 
 ## Where and why did the project originate?
 
-I had been finding traditional IDEs to be less useful for me in the age of AI coding.  They didn't suit the workflows I had fallen into.  I went to [the Dagstuhl seminar 26492](https://www.dagstuhl.de/en/seminars/seminar-calendar/seminar-details/26492) and went to a session focused on tool building.  With encouragement from Bonita Sharif, and in discussion with Martin Kropp (and later on, Alexandre Bergel and Fabian Beck) I started creating Tuska.  It only took about two hours until I was "dogfooding" (developing Tuska inside itself) and I'm going to see where it leads.
+I had been finding traditional IDEs to be less useful for me in the age of AI coding.  They didn't suit the workflows I had fallen into (whether or not those workflows are wise...).  I went to [the Dagstuhl seminar 26492](https://www.dagstuhl.de/en/seminars/seminar-calendar/seminar-details/26492) and went to a session focused on tool building.  With encouragement from Bonita Sharif, and in discussion with Martin Kropp (and later on, Alexandre Bergel and Fabian Beck) I started creating Tuska.  It only took about two hours until I was "dogfooding" (developing Tuska inside itself) and I think this can be useful for me for now.
 
 ## Where did the name Tuska come from?
 
@@ -63,27 +72,23 @@ Plus, the idea of someone who once briefly saw a dead walrus and drew a bad pict
 
 (Oddly, this is not the only [famous misrepresentation of a dead walrus](https://www.bbc.co.uk/news/uk-england-london-67882583).)
 
-## Are you an AI proponent?
+## Are you a big AI proponent?
 
-No.  I think we need better legislation on its environmental effects, and I worry about its societal effects.  But as a working programmer it's clear that unless AI is banned for coding (which I wouldn't object to) or becomes punitively expensive (remains to be seen), that's how we have to work if we don't want to be left behind.  For my work using AI as it stands right now, this tool suits me on most of my projects.  The tool may well not suit my needs in another few months as things continue to change.
+No.  I think we need better legislation on its environmental effects, and I worry about its societal effects.  But as someone who develops software as part of their job, it seems clear that unless AI is banned for coding (which I wouldn't object to) or becomes punitively expensive (remains to be seen), that's how we have to work if we don't want to be left behind.  For my software development work using AI for small team and solo projects as it stands right now, this tool suits me on most of my projects.  The tool may well not suit my needs in another few months as things continue to change, and it may or may not suit you at all.
 
 ## Are you an AI coding expert?
 
-Absolutely not.  I'm still fumbling around trying to understand all of it.  One part of my motivation is that I feel it's hard to understand how it works and how to use all of its features; I want software that supports me better in getting the most out of it.
+Absolutely not.  I'm still fumbling around trying to understand all of it.  I feel like many others are in the same boat.
 
 ## Can you add these ten features, or accept my PRs for them?
 
 Probably not.  Software infamously has a lifecycle of adding features until it collapses under its own weight, followed by someone starting a new simpler version of that software.  AI coding is surely going to accelerate that process.  The only way to stop it is to resist adding new features.  This tool is unabashedly for my own workflows, and designed by me, so I'll add what I think is sensible and try to resist the rest.
 
-That said, if there is something you think is sensible, then file an issue and I'll close it if I don't want that feature.  Bugs also welcome as issues.
+That said, if there is something you think is sensible, then file an issue and I'll close it if I don't want that feature.  Bugs are also very welcome as issues.
 
-## Isn't this very similar to the existing tool X?
+## You're a researcher; is this software research-informed?
 
-Quite possibly.  I designed what I wanted in a few days without looking around at other tools first.  To borrow a quote: ["a couple of months in the lab can save a couple of hours in the library"](https://en.wikiquote.org/wiki/Frank_Westheimer).  One widely predicted effect of AI coding is personalised software, and Tuska is my personalised software.  But maybe you'll find it useful, or at least interesting.
-
-## Is this for professionals or novices?
-
-At the moment this is very much a professional level tool, albeit one with a hopefully approachable interface.  I would like to experiment with building in some more features for learning.  My day job is a programming education researcher, and my best guess at the moment as to how to become an expert professional developer with AI is to first learn to code by writing it directly and then transition to using AI once you are comfortable with manual coding.  As Willingham suggests, ["Students should only use AI for things they already know how to do well."](https://dtwuva.substack.com/p/students-should-only-use-ai-for-things)  
+Afraid not -- not really.  My research is mainly in programming education, so tools for professionals are outside my expertise.  That said, the idea for the Engage button did arise in discussions with other researchers and from [this article](https://thelastsoftwareengineer.substack.com/p/productive-friction-keep-learning) by researchers about ways to continue learning in the face of AI.  At the moment this is aimed at professionals, but juniors and seniors might find it useful.  I wouldn't recommend it for students.  My best guess at the moment as to how to learn to program is to first learn to code by writing it directly and then transition to using AI once you are comfortable with manual coding.  As Willingham suggests, ["Students should only use AI for things they already know how to do well."](https://dtwuva.substack.com/p/students-should-only-use-ai-for-things)  
 
 ## Configuration (optional, for power users)
 
