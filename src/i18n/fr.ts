@@ -412,7 +412,7 @@ export const fr: Messages = {
   'chat.ph.none': 'Décrivez ce que vous voulez faire',
   'chat.ph.ready': 'Invite (Entrée pour envoyer, Maj+Entrée pour un retour à la ligne)',
   'chat.ph.wait': 'Invite (disponible une fois la copie de travail prête)',
-  'chat.ph.suggestion': 'Ctrl+Espace : {suggestion}',
+  'chat.ph.suggestion': 'Ctrl+Espace : « {suggestion} »',
   'type.fix-issue.label': 'Corriger un ticket / une issue',
   'type.fix-issue.desc': 'Travailler sur un ticket ou une issue du suivi du projet',
   'type.prompt.label': 'Invite libre',

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { addProject, ask, freshApp, newTask, prompt } from './helpers'
 
-const HINT = 'Ctrl-Space: run the tests'
+const HINT = 'Ctrl-Space: “run the tests”'
 
 test('offers the predicted next prompt under the placeholder, and Ctrl-Space fills it in', async ({ page, request }) => {
   await freshApp(page, request)

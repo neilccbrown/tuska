@@ -413,7 +413,7 @@ export const en = {
   'chat.ph.none': 'Describe what you want done',
   'chat.ph.ready': 'Prompt (Enter to send, Shift+Enter for newline)',
   'chat.ph.wait': 'Prompt (available once the checkout finishes)',
-  'chat.ph.suggestion': 'Ctrl-Space: {suggestion}',
+  'chat.ph.suggestion': 'Ctrl-Space: “{suggestion}”',
   'type.fix-issue.label': 'Fix ticket / issue',
   'type.fix-issue.desc': 'Work on a ticket or issue from the project’s tracker',
   'type.prompt.label': 'Free text prompt',
