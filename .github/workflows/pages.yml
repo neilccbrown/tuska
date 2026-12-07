@@ -6,6 +6,14 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Only what goes into the site: add to this if the README starts using images from elsewhere.
+    paths:
+      - README.md
+      - 'site/**'
+      - scripts/build-site.mjs
+      - public/favicon.png
+      - 'docs/images/**'
+      - .github/workflows/pages.yml
 
 permissions:
   contents: read
