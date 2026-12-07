@@ -247,3 +247,45 @@ test('the splitter position is remembered across a restart', async ({ page }) =>
   await engageButton(page).click()
   expect(Math.abs((await pane(page).boundingBox())!.width - dragged)).toBeLessThan(3)
 })
+
+test('unsent text is kept per task, across task switches, closing the pane and a reload', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await engageBox(page).fill('half a thought')
+
+  await clickNewTask(page)
+  await chooseFreeText(page)
+  await engageButton(page).click()
+  await expect(engageBox(page)).toHaveValue('') // another task's box is its own
+  await taskRow(page, 'Task 1').click()
+  await expect(engageBox(page)).toHaveValue('half a thought')
+
+  await pane(page).getByRole('button', { name: 'Close Engage' }).click()
+  await engageButton(page).click()
+  await expect(engageBox(page)).toHaveValue('half a thought')
+
+  await page.waitForTimeout(1500) // state is saved shortly after a change
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await expect(engageBox(page)).toHaveValue('half a thought')
+
+  // Once sent, it does not come back.
+  await engageBox(page).press('Enter')
+  await expect(pane(page)).toContainText('You said: half a thought')
+  await page.waitForTimeout(1500)
+  await page.reload()
+  await taskRow(page, 'Task 1').click()
+  await expect(pane(page)).toContainText('You said: half a thought')
+  await expect(engageBox(page)).toHaveValue('')
+})
+
+test('choosing a starter or finishing leaves unsent text in the box', async ({ page }) => {
+  await ask(page, 'hello')
+  await engageButton(page).click()
+  await engageBox(page).fill('for later')
+  await pane(page).getByRole('button', { name: 'Quiz me on these changes' }).click()
+  await expect(pane(page)).toContainText('Session was new')
+  await expect(engageBox(page)).toHaveValue('for later')
+  await pane(page).getByRole('button', { name: 'Finish' }).click()
+  await expect(engageBox(page)).toHaveValue('for later')
+})

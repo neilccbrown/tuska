@@ -198,6 +198,8 @@ export interface Task {
   engage?: Task
   /** True while the Engage pane is showing beside this task; saved, so it is still there after a restart. */
   engageOpen?: boolean
+  /** Text typed into the Engage pane but not yet sent. */
+  engageDraft?: string
   /** Engage conversations the user has finished, oldest first; any of them can be resumed. */
   engagements?: Task[]
   /** Unsent text in the prompt box. */

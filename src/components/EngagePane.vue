@@ -12,7 +12,8 @@ import TranscriptItem from './transcript/TranscriptItem.vue'
 /** `session` is the Engage conversation (a task-shaped record), or undefined until the first message is sent. */
 const props = defineProps<{ task: Task; session?: Task; past?: Task[] }>()
 const emit = defineEmits<{ send: [text?: string]; interrupt: []; close: []; finish: []; resume: [index: number] }>()
-const draft = ref('')
+/** Unsent text, held by the task so it outlasts a task switch, a reload or a restart. */
+const draft = defineModel<string>('draft', { default: '' })
 /** Conversations finished before `lastAt` was recorded only know when their last prompt was sent. */
 const lastMessageAt = (e: Task) => e.lastAt ?? e.runStartedAt
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -65,8 +66,6 @@ watch([jumpTo, () => props.session?.messages.length], () => {
     setTimeout(() => el.classList.remove('found'), 1600)
   }, 0)
 }, { immediate: true })
-// A different task has its own conversation, and its own unsent text.
-watch(() => props.task.id, () => { draft.value = '' })
 </script>
 
 <template>

@@ -411,6 +411,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           :task="selected.task"
           :session="selected.task.engage"
           :past="selected.task.engagements ?? []"
+          v-model:draft="selected.task.engageDraft"
           @finish="finishEngage(selected.task)"
           @resume="resumeEngage(selected.task, $event)"
           @send="sendEngage(selected.project, selected.task, $event)"
