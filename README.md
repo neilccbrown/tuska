@@ -164,12 +164,14 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 ## Development
 
 ```sh
+npm run dogfood          # run in the browser, with a button that git-pulls Tuska's own checkout and restarts it
 npm test                 # unit tests (Vitest), about a second
 npm run test:e2e         # browser tests (Playwright, using your installed Google Chrome)
 npm run test:all         # both
 npm run build            # type-check and build the interface
 npm run build:electron   # compile the Electron main process
 npm run typecheck:server # type-check the dev backend
+npm run package          # build an installer locally, into release/
 ```
 
 The tests never call the real Claude: `tests/fixtures/fake-claude.mjs` is a stand-in `claude` that prints canned
@@ -193,8 +195,9 @@ docs/           architecture notes
 ## Known limitations
 
 - Early prototype; expect rough edges and breaking changes to saved state.
-- Installers (macOS, Linux, Windows) are built by CI as downloadable artifacts, but they are unsigned and unnotarised, so expect OS warnings on first launch. `npm run package` builds one locally into `release/`.
-- Windows is untested, and the Windows paths in the code (shell launching, long paths) have not been exercised.
+- The installers on the [releases page](https://github.com/neilccbrown/tuska/releases) are unsigned and unnotarised, so expect OS warnings on first launch.
+- The macOS installer is for Apple silicon only.
+- Windows has had only light testing, so expect more rough edges there.
 - Issues and CI status work for GitHub remotes only.
 - One user, one machine: no accounts, no sync.
 - Each task keeps its own `node_modules`, which can be large (about 600 MB for the project this was built around).
