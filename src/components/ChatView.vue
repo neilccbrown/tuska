@@ -119,8 +119,12 @@ const progressPending = computed(() => props.task.messages.some((m) => m.kind ==
 const canEngage = () => !!props.task.type && props.task.checkout?.state === 'ready'
 const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !!draft.value.trim()
 
-// On a task with no type yet the first keystroke turns it into a free text task.
-function onInput() { if (!props.task.type && draft.value) emit('freeText', draft.value) }
+// On a task with no type yet the first keystroke turns it into a free text task. The text is read from the box itself:
+// `draft` only catches up when the parent re-renders, and passing on its old value would undo the latest keypress.
+function onInput(e: Event) {
+  const { value } = e.target as HTMLTextAreaElement
+  if (!props.task.type && value) emit('freeText', value)
+}
 function submit() { if (canSend()) emit('send') }
 // "/" command completion: offered while the whole draft is a "/word"; Esc hides it until the draft changes.
 const picked = ref(0)

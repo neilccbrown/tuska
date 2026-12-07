@@ -182,3 +182,12 @@ test('a reply that mentions the task-meta tag in its prose is not truncated at t
   await expect(page.locator('.transcript')).toContainText('and then the tail end')
   await expect(page.locator('.transcript')).toContainText('Session was new')
 })
+
+test('typing straight into a new task keeps every keypress', async ({ page }) => {
+  await clickNewTask(page)
+  await expect(prompt(page)).toBeFocused()
+  // execCommand fires `input` with script still on the stack, so Vue cannot re-render between the two listeners on the
+  // box: the case where reading the draft prop in the second one gives the text from before this keypress.
+  for (const c of 'Once') await page.evaluate((c) => document.execCommand('insertText', false, c), c)
+  await expect(prompt(page)).toHaveValue('Once')
+})
