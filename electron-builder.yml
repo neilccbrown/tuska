@@ -15,12 +15,15 @@ asarUnpack:
 # Each platform sets artifactName so the downloads on a release say which system they are for.
 # The hook makes the Linux files say x64 too, where ${arch} gives x86_64 or amd64.
 afterAllArtifactBuild: scripts/artifact-names.mjs
-# Installers are unsigned for now; skip the macOS signing-identity search.
+# Installers have no developer certificate for now.
 mac:
   artifactName: ${productName}-${version}-macos-${arch}.${ext}
   target: [dmg]
   category: public.app-category.developer-tools
-  identity: null
+  # Ad-hoc signature ("-"). Without a complete one macOS calls a downloaded app "damaged" and offers no way to open it.
+  identity: "-"
+  # Library validation under the hardened runtime would stop an ad-hoc signed app loading its own frameworks.
+  hardenedRuntime: false
 linux:
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
   target: [AppImage, deb]

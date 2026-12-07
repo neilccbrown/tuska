@@ -51,7 +51,7 @@ jobs:
         run: npm run build && npm run build:electron && ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
         shell: bash
 
-      - name: Package (installers are unsigned)
+      - name: Package (no developer certificate)
         # On a tag build, stamp the version from the tag (v2026.1204.1-rc.1 -> 2026.1204.1-rc.1).
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
@@ -90,6 +90,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Before the download: checkout empties the workspace.
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           pattern: tuska-*
@@ -98,10 +101,11 @@ jobs:
 
       - name: Create the release
         # Candidates (tags ending -rc.N) are marked as pre-releases.
+        # The notes file goes above the generated list of changes.
         run: |
           flags=()
           if [[ "$TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes "${flags[@]}"
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file .github/release-notes.md --generate-notes "${flags[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
