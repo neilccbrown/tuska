@@ -149,6 +149,8 @@ export interface Task {
   allowedActions?: string[]
   /** Estimate for the current/latest reply; reset on each prompt. Not shown in the UI (yet). */
   effortEstimate?: EffortEstimate
+  /** The agent's guess at the next prompt, offered in the empty prompt box; cleared once a prompt is sent. */
+  suggestion?: string
   /** State reported in the current reply, applied when the run finishes. */
   reportedState?: AgentState
   /** True once the Contribute button was used, or the agent pushed to the remote, and no other prompt has been sent since: the button is then "Done". */

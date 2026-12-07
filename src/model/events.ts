@@ -112,6 +112,7 @@ export function fail(task: Task, text: string) {
 function resumeFromBackground(task: Task) {
   if (task.status !== 'background') return
   task.status = 'running'
+  task.suggestion = undefined
   task.background = undefined // the ones still going will be noticed again if the agent starts them anew
 }
 
@@ -189,6 +190,9 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       task.reportedState = undefined
       break
     }
+    case 'suggestion':
+      if (task.status !== 'running') task.suggestion = ev.text // while running it would be about an earlier reply
+      break
     case 'approval_request':
       task.messages.push({ kind: 'approval', id: String(ev.id), toolName: String(ev.toolName), input: ev.input ?? {}, key: String(ev.key ?? ''), state: 'pending' })
       task.status = 'awaiting-input' // paused until the user decides

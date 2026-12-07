@@ -9,6 +9,8 @@
  *   "glacial" - takes ~4s before finishing (long enough to watch the elapsed time tick)
  *   "endless" - takes ~20s before finishing (long enough for the "Progress?" button, which appears after 15s)
  *   "fail"  - finishes with an error result
+ *   "[suggest:text]" - after the result, predicts "text" as the next prompt (only if run with --prompt-suggestions)
+ *   "[linger]" - stays alive ~5s after the result before predicting or exiting
  *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
  *                  runs it or reports it was refused, like the real CLI does
  *   "ask-user-question" - asks the user two multiple-choice questions (AskUserQuestion) via --permission-prompt-tool, and reports
@@ -217,4 +219,7 @@ process.stdin.on('end', async () => {
     usage: { input_tokens: 10, output_tokens: 20 },
     model_usage_since_last_result: { 'fake-model': { costUSD: turnCost, inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 100, cacheCreationInputTokens: 5 } },
   })
+  if (/\[linger\]/.test(prompt)) await new Promise((r) => setTimeout(r, 5000))
+  const suggestion = /\[suggest:([^\]]*)\]/.exec(prompt)?.[1]
+  if (suggestion !== undefined && flag('--prompt-suggestions') === 'true') out({ type: 'prompt_suggestion', suggestion })
 })

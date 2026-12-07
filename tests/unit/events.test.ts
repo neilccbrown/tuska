@@ -1,3 +1,4 @@
+import type { Task } from '../../src/model/types'
 import { describe, expect, it } from 'vitest'
 import { applyAgentEvent, extractEffortEstimate, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
 import { translateClaudeEvent } from '../../electron/backends/claude'
@@ -411,5 +412,31 @@ describe('background work', () => {
     ;[toolUse('1', 'Bash', { command: 'x', run_in_background: true }), say('<task-meta>{"state":"resolved"}</task-meta>'), result, { type: 'process_exit', code: 0, stderr: '' }].forEach((e) => apply(task, e))
     expect(task.status).toBe('done')
     expect(task.background).toBeUndefined()
+  })
+})
+
+describe('prompt suggestions', () => {
+  const finished = (status: Task['status']) => ({ status, messages: [] }) as unknown as Task
+
+  it('records the latest suggestion once the reply is over, without touching status or transcript', () => {
+    for (const status of ['done', 'awaiting-input'] as const) {
+      const task = finished(status)
+      applyAgentEvent(task, { type: 'suggestion', text: 'run the tests' })
+      applyAgentEvent(task, { type: 'suggestion', text: 'commit this' })
+      expect(task).toMatchObject({ suggestion: 'commit this', status, messages: [] })
+    }
+  })
+
+  it('ignores one that arrives while the agent is working', () => {
+    const task = finished('running')
+    applyAgentEvent(task, { type: 'suggestion', text: 'stale' })
+    expect(task.suggestion).toBeUndefined()
+  })
+
+  it('drops it when background work wakes the agent again', () => {
+    const task = finished('background')
+    applyAgentEvent(task, { type: 'suggestion', text: 'too early' })
+    applyAgentEvent(task, { type: 'text', text: 'The background job finished.' })
+    expect(task.suggestion).toBeUndefined()
   })
 })

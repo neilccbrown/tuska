@@ -135,7 +135,21 @@ function complete(name: string) {
   draft.value = `/${name} `
   nextTick(() => box.value?.setSelectionRange(draft.value.length, draft.value.length))
 }
+const placeholder = computed(() => {
+  if (!props.task.type) return t('chat.ph.none')
+  if (props.task.checkout?.state !== 'ready') return t('chat.ph.wait')
+  const { suggestion } = props.task
+  return suggestion ? `${t('chat.ph.ready')}\n${t('chat.ph.suggestion', { suggestion })}` : t('chat.ph.ready')
+})
+/** Ctrl+Space in an empty box fills in the suggested prompt, to edit or send. Typed text is never overwritten. */
+function useSuggestion() {
+  const { suggestion } = props.task
+  if (!suggestion || draft.value || props.task.checkout?.state !== 'ready') return
+  draft.value = suggestion
+  nextTick(() => box.value?.setSelectionRange(suggestion.length, suggestion.length))
+}
 function onKey(e: KeyboardEvent) {
+  if (e.code === 'Space' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.isComposing) { e.preventDefault(); useSuggestion(); return }
   if (completions.value.length && !e.isComposing) {
     const n = completions.value.length
     if (e.key === 'ArrowDown') { e.preventDefault(); picked.value = (picked.value + 1) % n; return }
@@ -377,7 +391,7 @@ const diff = computed(() => {
         </li>
       </ul>
       <textarea ref="box" data-chat-input v-model="draft" rows="4" spellcheck="true" :aria-label="t('chat.input')" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="completions.length > 0" aria-controls="slash-completions" :aria-activedescendant="completions.length ? `slash-option-${picked}` : undefined" @keydown="onKey" @input="onInput"
-        :placeholder="!task.type ? t('chat.ph.none') : task.checkout?.state === 'ready' ? t('chat.ph.ready') : t('chat.ph.wait')" />
+        :placeholder="placeholder" />
       <div class="actions">
         <button type="button" class="secondary" :disabled="!canEngage()" :aria-pressed="engaged" :title="t('chat.engage.title')" @click="emit('engage')">{{ t('chat.engage') }}</button>
         <button v-if="task.uploaded" type="button" :disabled="task.checkout?.state !== 'ready' || !!task.finish" :title="task.finish ? t('chat.done.waiting', { until: untilText(task.finish.mode) }) : t('chat.done.title', { until: untilText(doneWhenFor(project)) })" @click="emit('done')">{{ t('chat.done') }}</button>

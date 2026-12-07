@@ -16,6 +16,11 @@ describe('translateClaudeEvent', () => {
     expect(translateClaudeEvent({ type: 'system', subtype: 'hook_started' })).toEqual([])
   })
 
+  it('turns a prompt suggestion into a suggestion event, ignoring empty or malformed ones', () => {
+    expect(translateClaudeEvent({ type: 'prompt_suggestion', suggestion: ' run the tests ' })).toEqual([{ type: 'suggestion', text: 'run the tests' }])
+    for (const suggestion of ['', '   ', 7, undefined]) expect(translateClaudeEvent({ type: 'prompt_suggestion', suggestion })).toEqual([])
+  })
+
   it('reads both usage windows from a real-shaped rate_limit_event, or one, or none', () => {
     const both = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.62, resetsAt: 9, status: 'allowed' }, seven_day: { utilization: 0.32, resetsAt: 99 } } } }
     expect(translateClaudeEvent(both)).toEqual([{ type: 'quota', fiveHour: { utilization: 0.62, resetsAt: 9 }, sevenDay: { utilization: 0.32, resetsAt: 99 } }])

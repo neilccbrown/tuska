@@ -161,6 +161,37 @@ describe('AgentRunner (with the fake claude)', () => {
     runner.killAll()
   })
 
+  it('passes on the suggestion that follows a result, but not to a read-only session', async () => {
+    const cwd = await cloneRepo(root, 'agent-sugg', `file://${origin}`)
+    const req = { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174777', resume: false, prompt: 'hi [suggest:run the tests]' }
+    const events = await run('agent-sugg', req)
+    expect(events.map((e: any) => e.type).slice(-3)).toEqual(['result', 'suggestion', 'process_exit'])
+    expect(events).toContainEqual({ type: 'suggestion', text: 'run the tests' })
+    const readOnly = await run('agent-sugg', { ...req, readOnly: true })
+    expect(readOnly.map((e: any) => e.type)).not.toContain('suggestion')
+  })
+
+  it('takes the next prompt once the result is in, dropping the rest of the old run', async () => {
+    const cwd = await cloneRepo(root, 'agent-linger', `file://${origin}`)
+    const events: any[] = []
+    let onEvent: (ev: any) => void = () => {}
+    const next = (type: string) => new Promise<void>((resolve) => { onEvent = (ev) => { if (ev.type === type) resolve() } })
+    const runner = new AgentRunner((_id, ev: any) => { events.push(ev); onEvent(ev) })
+    const req = { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174888', resume: false, prompt: 'hi [linger] [suggest:stale]' }
+    const answered = next('result')
+    runner.send('agent-linger', req)
+    await answered
+    events.length = 0
+    const exited = next('process_exit')
+    runner.send('agent-linger', { ...req, resume: true, prompt: 'again' })
+    await exited
+    await new Promise((r) => setTimeout(r, 500)) // time for anything late from the old run
+    expect(events.filter((e) => e.type === 'process_exit')).toHaveLength(1)
+    expect(events.filter((e) => e.type === 'result')).toHaveLength(1)
+    expect(events.map((e) => e.type)).not.toContain('suggestion')
+    expect(runner.runningIds()).toEqual([])
+  })
+
   it('reports a missing executable instead of hanging', async () => {
     process.env.CLAUDE_BIN = '/nonexistent/claude'
     const cwd = await cloneRepo(root, 'agent3', `file://${origin}`)

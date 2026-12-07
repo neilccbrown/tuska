@@ -412,6 +412,7 @@ export const de: Messages = {
   'chat.ph.none': 'Beschreiben Sie, was erledigt werden soll',
   'chat.ph.ready': 'Eingabe (Enter zum Senden, Umschalt+Enter für neue Zeile)',
   'chat.ph.wait': 'Eingabe (verfügbar, sobald die Arbeitskopie fertig ist)',
+  'chat.ph.suggestion': 'Strg+Leertaste: {suggestion}',
   'type.fix-issue.label': 'Ticket / Issue beheben',
   'type.fix-issue.desc': 'An einem Ticket oder Issue aus dem Tracker des Projekts arbeiten',
   'type.prompt.label': 'Freitext-Eingabe',

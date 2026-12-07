@@ -895,6 +895,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   }
   task.reportedState = undefined
   task.effortEstimate = undefined
+  task.suggestion = undefined
   const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
   const claude = harnessOf(task) === 'claude' // the model and effort lists are Claude's; other agents use their own defaults
   task.runModel = ai.model

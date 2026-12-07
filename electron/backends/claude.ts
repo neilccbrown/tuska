@@ -280,6 +280,10 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
         error: ev.is_error ? String(ev.result ?? 'The agent reported an error') : undefined,
       }]
     }
+    case 'prompt_suggestion': {
+      const text = typeof ev.suggestion === 'string' ? ev.suggestion.trim() : ''
+      return text ? [{ type: 'suggestion', text }] : []
+    }
   }
   return []
 }
@@ -308,6 +312,8 @@ export class ClaudeBackend implements AgentBackend {
       ...sandboxArgs(),
       ...(req.model ? ['--model', req.model] : []),
       ...(req.effort ? ['--effort', req.effort] : []),
+      // A predicted next prompt after each reply, for the prompt box (the Engage pane does not offer one).
+      ...(req.readOnly ? [] : ['--prompt-suggestions', 'true']),
       '--append-system-prompt', systemPromptFor(req),
       // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
       req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,

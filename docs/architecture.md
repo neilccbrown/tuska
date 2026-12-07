@@ -39,7 +39,7 @@ which is saved with the task.
 
 The backend translates its raw stream (`translateClaudeEvent`) into the events in
 [`electron/agentEvents.ts`](../electron/agentEvents.ts): `session`, `text`, `thinking`, `tool_start`, `tool_end`, `quota`,
-`result`, plus the host's own `approval_request`, `process_exit`, `dev_server` and `remote_updated`. Only these cross to the
+`result`, `suggestion` (Claude's predicted next prompt, which follows the `result`), plus the host's own `approval_request`, `process_exit`, `dev_server` and `remote_updated`. Only these cross to the
 interface, which never sees Claude's wire format. [`src/model/events.ts`](../src/model/events.ts) turns them into typed
 transcript items (text, thinking, tool calls with their results matched back by id and a diff for edits, a per-run summary,
 and so on). [`src/model/display.ts`](../src/model/display.ts) decides whether each kind of item is shown, folded or hidden.

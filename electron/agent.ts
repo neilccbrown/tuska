@@ -368,6 +368,8 @@ export class AgentRunner {
   private running = new Map<string, BackendRun>()
   /** Runs the user cut short with Interrupt, so their end is reported as deliberate rather than as a crash. */
   private interrupted = new Set<string>()
+  /** Runs that have given their result, though their process may still be finishing up (e.g. writing a prompt suggestion). */
+  private answered = new Set<string>()
   /** `broker` enables interactive approval of actions the agent isn't automatically allowed to take. */
   constructor(private emit: Emit, private broker?: ApprovalBroker, private opts: { portGuardPath?: string; backends?: Partial<Record<HarnessId, AgentBackend>> } = {}) {}
 
@@ -388,19 +390,31 @@ export class AgentRunner {
   }
 
   send(taskId: string, req: SendRequest): void {
-    if (this.running.has(taskId)) throw new Error('The agent is still working on the previous prompt')
+    const previous = this.running.get(taskId)
+    if (previous && !this.answered.has(taskId)) throw new Error('The agent is still working on the previous prompt')
+    previous?.interrupt() // it has answered, so the new prompt need not wait for it
+    this.answered.delete(taskId)
 
     const refsBefore = remoteRefsSnapshot(req.cwd)
     const runNo = (this.runNumbers.get(taskId) ?? 0) + 1
     this.runNumbers.set(taskId, runNo)
+    // Once a newer run has started, nothing more from this one may be taken to be about the task.
+    const superseded = () => this.runNumbers.get(taskId) !== runNo
     const run = this.backend(req.harness).start(req, {
       taskId,
       broker: this.broker,
       portGuardPath: this.opts.portGuardPath,
-      emit: (ev) => this.emit(taskId, ev),
+      emit: (ev) => {
+        if (superseded()) return
+        if (ev.type === 'result') this.answered.add(taskId)
+        // Background work finishing can wake the agent after a result: it is working again.
+        else if (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_start') this.answered.delete(taskId)
+        this.emit(taskId, ev)
+      },
       exit: async (code, stderr) => {
-        this.running.delete(taskId)
-        const deliberate = this.interrupted.delete(taskId)
+        const replaced = superseded()
+        if (!replaced) this.running.delete(taskId)
+        const deliberate = !replaced && this.interrupted.delete(taskId)
         const exit: AgentEvent = { type: 'process_exit', code, stderr, ...(deliberate ? { interrupted: true } : {}) }
         // A deliberate stop reports its exit straight away: the run is already over (the CLI may even have reported a
         // result), so the user can send the next prompt, and a slow remote check must not let this exit land on that new run.
@@ -409,8 +423,8 @@ export class AgentRunner {
         const [before, after] = await Promise.all([refsBefore, remoteRefsSnapshot(req.cwd)])
         // The check can be slow (two ls-remotes), so the user may already have sent another prompt: say so, so that the
         // late news about the old push is not taken to be about the new run.
-        if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated', ...(this.runNumbers.get(taskId) !== runNo ? { superseded: true } : {}) })
-        if (!deliberate) this.emit(taskId, exit)
+        if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated', ...(superseded() ? { superseded: true } : {}) })
+        if (!deliberate && !superseded()) this.emit(taskId, exit)
       },
     })
     this.running.set(taskId, run)
