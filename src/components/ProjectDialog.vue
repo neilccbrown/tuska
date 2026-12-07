@@ -21,7 +21,8 @@ type Choice = 'push' | 'pr' | 'other'
 
 const dialog = ref<HTMLDialogElement>()
 const originInput = ref<HTMLInputElement>()
-const step = ref<1 | 2>(1)
+const runInput = ref<HTMLInputElement>()
+const step = ref<1 | 2 | 3>(1)
 const origin = ref('')
 const upstream = ref('')
 const devCommand = ref('')
@@ -70,6 +71,8 @@ const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.
 const contribute = computed(() => texts.value[choice.value].trim())
 const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
 const canAdd = computed(() => !!contribute.value && !targetError.value)
+/** The run command has a page of its own, which only exists if one could be guessed. */
+const lastStep = computed(() => (detection.value?.runCommands?.length ? 3 : 2))
 
 watch(() => props.open, async (open) => {
   if (open) {
@@ -162,16 +165,21 @@ function cancel() {
   emit('cancel')
 }
 
-function submit() {
+async function submit() {
   if (step.value === 1) void clone()
-  else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
+  else if (step.value < lastStep.value) {
+    if (!canAdd.value) return
+    step.value = 3
+    await nextTick()
+    runInput.value?.select()
+  } else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
 }
 </script>
 
 <template>
   <dialog ref="dialog" aria-labelledby="project-title" @cancel.prevent="cancel" @click.self="cancel">
     <form @submit.prevent="submit">
-      <h2 id="project-title">{{ step === 1 ? t('project.dlg.step1') : t('project.dlg.step2') }}</h2>
+      <h2 id="project-title">{{ t(`project.dlg.step${step}`) }}</h2>
 
       <template v-if="step === 1">
         <label>
@@ -201,18 +209,8 @@ function submit() {
           <span class="help">{{ t('project.devCommand.help') }}</span>
         </label>
 
-        <label v-if="detection?.runCommands?.length">
-          {{ t('project.runCommand') }} <span class="opt">{{ t('common.optional') }}</span>
-          <input v-model="runCommand" type="text" spellcheck="false" autocomplete="off" placeholder="./gradlew run" data-testid="run-command-input" />
-          <span v-if="detection.runCommands.length > 1" class="chips">
-            <button v-for="c in detection.runCommands" :key="c" type="button" class="chip" @click="runCommand = c">{{ c }}</button>
-          </span>
-          <span class="help">{{ t('project.runCommand.help') }}</span>
-        </label>
-
         <fieldset>
           <legend>{{ t('project.contribute') }}</legend>
-          <span class="help">{{ t('project.contribute.help') }}</span>
           <div v-for="c in (['push', 'pr'] as const)" :key="c" class="opt-row">
             <label class="radio">
               <input type="radio" name="contribute" :checked="choice === c" @change="pick(c)" />
@@ -246,19 +244,30 @@ function submit() {
         <p class="error">{{ targetError }}</p>
       </template>
 
+      <template v-if="step === 3">
+        <label>
+          {{ t('project.runCommand') }} <span class="opt">{{ t('common.optional') }}</span>
+          <input ref="runInput" v-model="runCommand" type="text" spellcheck="false" autocomplete="off" placeholder="./gradlew run" data-testid="run-command-input" />
+          <span v-if="(detection?.runCommands?.length ?? 0) > 1" class="chips">
+            <button v-for="c in detection?.runCommands" :key="c" type="button" class="chip" @click="runCommand = c">{{ c }}</button>
+          </span>
+          <span class="help">{{ t('project.runCommand.help') }}</span>
+        </label>
+      </template>
+
       <div class="buttons">
-        <span class="step">{{ t('project.dlg.step', { n: step }) }}</span>
+        <span class="step">{{ step === 1 ? t('project.dlg.stepFirst') : t('project.dlg.step', { n: step, total: lastStep }) }}</span>
         <button type="button" @click="cancel">{{ t('common.cancel') }}</button>
-        <button v-if="step === 2" type="button" @click="step = 1">{{ t('project.back') }}</button>
+        <button v-if="step > 1" type="button" @click="step = step === 3 ? 2 : 1">{{ t('project.back') }}</button>
         <button v-if="step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? t('project.cloningBtn') : t('project.clone') }}</button>
-        <button v-else type="submit" class="primary" :disabled="!canAdd">{{ t('project.add') }}</button>
+        <button v-else type="submit" class="primary" :disabled="!canAdd">{{ step < lastStep ? t('project.next') : t('project.add') }}</button>
       </div>
     </form>
   </dialog>
 </template>
 
 <style scoped>
-dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 600px; max-width: 90vw; }
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 720px; max-width: 90vw; }
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
 form { padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }
 h2 { margin: 0 0 4px; font-size: 1.154rem; }

@@ -118,8 +118,14 @@ async function toStep2(page: Page, url: string) {
 test('the wizard suggests a run command for a runnable project, and the answer is used by the first Run', async ({ page }) => {
   const dialog = await toStep2(page, CLI_URL)
   await expect(dialog.getByTestId('detected')).toHaveText('Detected a project that can be run.')
-  await expect(dialog.getByLabel('Run command')).toHaveValue('npm start')
   await expect(dialog.getByLabel('Dev server command')).toHaveCount(0)
+  await expect(dialog.getByLabel('Run command')).toHaveCount(0) // it has a page of its own
+  await dialog.getByRole('button', { name: 'Next >' }).click()
+  await expect(dialog).toContainText('Step 3 of 3')
+  await expect(dialog.getByLabel('Run command')).toHaveValue('npm start')
+  await dialog.getByRole('button', { name: '< Back' }).click()
+  await expect(dialog).toContainText('Step 2 of 3')
+  await dialog.getByRole('button', { name: 'Next >' }).click()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 
@@ -133,7 +139,8 @@ test('the wizard suggests a run command for a runnable project, and the answer i
 test('the wizard omits the run command when nothing can be guessed', async ({ page }) => {
   const dialog = await toStep2(page, FIXTURE_URL)
   await expect(dialog.getByTestId('detected')).toHaveText('No web project detected.')
-  await expect(dialog.getByLabel('Run command')).toHaveCount(0)
+  await expect(dialog).toContainText('Step 2 of 2')
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toHaveCount(0)
 })
 
 test('the wizard’s run command can be blanked, so the first Run asks', async ({ page }) => {
