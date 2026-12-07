@@ -52,7 +52,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .box { padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
 h2 { margin: 0; font-size: 1.154rem; }
 p { margin: 0; }
-.warn { color: var(--c-await); font-weight: 600; }
+.warn { color: var(--c-await-text); font-weight: 600; }
 .opt { display: flex; gap: 6px; align-items: flex-start; }
 .dim { color: var(--fg-dim); font-size: 0.923rem; }
 ul { margin: 0; padding-left: 20px; }

@@ -41,7 +41,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .box { padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
 h2 { margin: 0; font-size: 1.154rem; }
 p { margin: 0; }
-.warn { color: var(--c-await); font-weight: 600; }
+.warn { color: var(--c-await-text); font-weight: 600; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 button.danger { background: var(--c-error); border-color: var(--c-error); color: var(--on-accent); }

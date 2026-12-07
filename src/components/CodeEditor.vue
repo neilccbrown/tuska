@@ -25,6 +25,7 @@ const host = ref<HTMLElement>()
 let view: EditorView | undefined
 const language = new Compartment()
 const theme = new Compartment()
+const highlight = new Compartment()
 const editable = new Compartment()
 let observer: MutationObserver | undefined
 let gone = false
@@ -33,10 +34,17 @@ let gone = false
 const headings = syntaxHighlighting(HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2], color: 'var(--c-running)', fontWeight: 'bold', textDecoration: 'none' },
   { tag: tags.heading3, color: 'var(--c-done)', fontWeight: 'bold', textDecoration: 'none' },
-  { tag: [tags.heading4, tags.heading5, tags.heading6], color: 'var(--c-await)', fontWeight: 'bold', textDecoration: 'none' },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], color: 'var(--c-await-text)', fontWeight: 'bold', textDecoration: 'none' },
 ]))
 
 const isDark = () => document.documentElement.dataset.theme === 'dark'
+
+/** One highlight style at a time: the light default would otherwise override One Dark's colours and be unreadable. */
+const lightHighlight = () => isDark() ? [] : syntaxHighlighting(defaultHighlightStyle)
+// One Dark's grey gutter leaves the line numbers short of 4.5:1, so it takes the app's backgrounds instead.
+const darkTheme = () => isDark()
+  ? [EditorView.theme({ '.cm-gutters': { backgroundColor: 'var(--bg)' }, '.cm-activeLineGutter': { backgroundColor: 'var(--bg-hover)' } }), oneDark]
+  : []
 
 onMounted(() => {
   // Keep the file's own line endings (CodeMirror would otherwise save "\n" back over a CRLF file).
@@ -64,17 +72,17 @@ onMounted(() => {
         highlightActiveLine(),
         highlightSelectionMatches(),
         EditorView.lineWrapping,
-        syntaxHighlighting(defaultHighlightStyle),
+        highlight.of(lightHighlight()),
         headings,
         keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { emit('save'); return true } }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, ...lintKeymap]),
         editable.of([EditorState.readOnly.of(props.readOnly), EditorView.editable.of(!props.readOnly)]),
         language.of([]),
-        theme.of(isDark() ? oneDark : []),
+        theme.of(darkTheme()),
         EditorView.updateListener.of((u) => { if (u.docChanged) emit('change') }),
       ],
     }),
   })
-  observer = new MutationObserver(() => view?.dispatch({ effects: theme.reconfigure(isDark() ? oneDark : []) }))
+  observer = new MutationObserver(() => view?.dispatch({ effects: [highlight.reconfigure(lightHighlight()), theme.reconfigure(darkTheme())] }))
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
   const wanted = props.line && Math.min(Math.max(1, props.line), view.state.doc.lines)

@@ -59,7 +59,7 @@ const diffTitle = computed(() => {
 .task.selected { background: var(--bg-selected); }
 .task.archived { padding-left: 44px; color: var(--fg-dim); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.finishing { flex: none; color: var(--c-await); }
+.finishing { flex: none; color: var(--c-await-text); }
 .finishing.working { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .diffstat { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 0.65rem; line-height: 0.95; font-variant-numeric: tabular-nums; }

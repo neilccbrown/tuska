@@ -445,13 +445,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 :root {
   --bg: #fff; --fg: #1f2328; --fg-dim: #59636e; --on-accent: #fff; --border: #d0d7de;
   --bg-hover: #f3f4f6; --bg-selected: #dbeafe;
-  --c-idle: #8c959f; --c-running: #0969da; --c-await: #bf8700; --c-error: #cf222e; --c-done: #1a7f37;
+  --c-idle: #8c959f; --c-running: #0969da; --c-await: #bf8700; --c-await-text: #8c5e00; --c-error: #cf222e; --c-done: #1a7f37;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --on-accent: #0d1117; --border: #30363d;
-  --bg-hover: #161b22; --bg-selected: #1f3a5f;
-  --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-error: #f85149; --c-done: #3fb950;
+  --bg-hover: #161b22; --bg-selected: #15263f; --danger: #f85149;
+  --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-await-text: #d29922; --c-error: #f85149; --c-done: #3fb950;
 }
 html { font-size: 15.6px; } /* the one place the base font size is set; every other size is in rem */
 html, body, #app { height: 100%; margin: 0; }
@@ -497,6 +497,6 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .first-run-prefs select { font: inherit; }
 .first-run-theme { display: flex; gap: 12px; }
 .empty.hint { max-width: 36em; }
-.add-project.start { margin: 8px 0 0; padding: 5px 14px; color: #fff; background: var(--c-running); border-color: var(--c-running); }
-.add-project.start:hover, .add-project.start:focus-visible { color: #fff; background: var(--c-running); filter: brightness(1.12); }
+.add-project.start { margin: 8px 0 0; padding: 5px 14px; color: var(--on-accent); background: var(--c-running); border-color: var(--c-running); }
+.add-project.start:hover, .add-project.start:focus-visible { color: var(--on-accent); background: var(--c-running); filter: brightness(1.12); }
 </style>

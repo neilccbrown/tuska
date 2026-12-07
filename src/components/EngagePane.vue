@@ -150,6 +150,7 @@ button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px so
 .earlier-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 button.resume { padding: 2px 10px; font-size: 0.846rem; background: none; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 12px; }
 button.resume small { font-size: 0.769rem; opacity: .8; }
+:root[data-theme='dark'] button.resume small { opacity: .9; }
 button.resume:hover { color: var(--fg); border-color: var(--c-running); }
 button.icon { padding: 0 8px; font-size: 1.3rem; line-height: 1.4; background: none; color: var(--fg-dim); }
 button.icon:hover { background: var(--bg-hover); color: var(--fg); }

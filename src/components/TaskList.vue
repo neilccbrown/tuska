@@ -201,6 +201,7 @@ section + section { margin-top: 15px; }
 .project-row:hover { background: var(--bg-hover); }
 .project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
 .add-task { width: 24px; height: 24px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: color-mix(in srgb, var(--fg-dim) 55%, var(--bg)); }
+:root[data-theme='dark'] .add-task { color: color-mix(in srgb, var(--fg-dim) 70%, var(--bg)); }
 .project-row:hover .add-task { color: var(--fg-dim); }
 .project-row .add-task:focus-visible { color: var(--fg); }
 .add-task.search { margin-right: 2px; }

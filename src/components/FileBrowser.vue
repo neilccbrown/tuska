@@ -416,6 +416,7 @@ h3 { flex: none; margin: 0; padding: 6px 14px; font-size: 0.923rem; background: 
 .hit.file { font-weight: 600; margin-top: 6px; }
 .hit.line { padding-left: 12px; white-space: pre; color: var(--fg-dim); }
 .no { display: inline-block; min-width: 3.5em; margin-right: 8px; text-align: right; color: var(--c-idle); }
+:root[data-theme='dark'] .no { color: var(--fg-dim); }
 .empty { color: var(--fg-dim); font-family: system-ui, sans-serif; }
 .error { color: var(--c-error); }
 </style>
