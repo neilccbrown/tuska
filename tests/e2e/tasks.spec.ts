@@ -21,6 +21,9 @@ test('each task type pre-fills the prompt differently', async ({ page }) => {
 
 test('a new task clones the project and shows progress until it is ready', async ({ page }) => {
   await clickNewTask(page)
+  // The header's buttons don't wait for a task type to be chosen.
+  await expect(page.getByTestId('view-folder')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByTestId('open-terminal')).toBeVisible()
   await chooseFreeText(page)
   await expect(page.getByTestId('copy-path')).toHaveAttribute('title', /checkouts/, { timeout: 20000 }) // path appears once cloned
   await expect(page.getByTestId('copy-path')).toHaveAttribute('title', /origin/)

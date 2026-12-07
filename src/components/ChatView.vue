@@ -260,10 +260,8 @@ const diff = computed(() => {
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : t('chat.desc.expand')" role="button" tabindex="0" :aria-expanded="descOpen" :aria-label="`${t('chat.descToggle')}: ${task.description}`" @click="descOpen = !descOpen" @keydown.enter.prevent="descOpen = !descOpen" @keydown.space.prevent="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
-        <template v-if="!task.type">{{ project.gitUrl }}</template>
-        <template v-else-if="task.archived">{{ t('chat.meta.archived') }}</template>
-        <template v-if="!task.type" />
-        <template v-else-if="task.checkout?.state === 'ready'">
+        <template v-if="task.archived">{{ t('chat.meta.archived') }}</template>
+        <template v-if="task.checkout?.state === 'ready'">
           <button type="button" class="dev-btn" data-testid="copy-path" :title="task.checkout.path" @click="copyPath(task.checkout.path)">{{ copied ? t('chat.copied') : t('chat.copyPath') }}</button>
           <button type="button" class="dev-btn" data-testid="view-folder" :title="t('chat.viewFolder.title')" @click="viewFolder(task.checkout.path)">{{ t('chat.viewFolder') }}</button>
           <button type="button" class="dev-btn" data-testid="open-terminal" :title="t('chat.openTerminal.title')" @click="openTerminal(task.checkout.path)">{{ t('chat.openTerminal') }}</button>
