@@ -121,3 +121,20 @@ test('archiving a blank session removes it instead of keeping it in the archive'
   await expect(archivedHeader(page)).toHaveCount(0)
   await expect(page.locator('.task')).toHaveCount(0)
 })
+
+test('a working copy that cannot be deleted is reported, with where it is, until dismissed', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'nothing to see')
+  await page.route('**/api/remove-checkout', (route) => route.fulfill({ status: 500, json: { error: 'EPERM, Permission denied' } }))
+  const path = await page.getByTestId('copy-path').getAttribute('title')
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+
+  const notice = page.getByTestId('removal-failure')
+  await expect(notice).toContainText('Could not delete the working copy of nothing to see')
+  await expect(notice).toContainText(path!)
+  await expect(notice).toContainText('EPERM, Permission denied')
+  await expect(archivedHeader(page)).toContainText('Archived (1)') // archived all the same
+  await notice.getByRole('button', { name: 'Close' }).click()
+  await expect(notice).toHaveCount(0)
+})

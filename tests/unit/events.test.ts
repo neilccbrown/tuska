@@ -344,6 +344,11 @@ describe('effort estimate', () => {
 })
 
 describe('friendlyAgentError', () => {
+  it('tells a run that needs a sign-in, whichever agent it is, from other failures', async () => {
+    const { needsSignIn } = await import('../../src/model/events')
+    for (const error of ['API Error: 401 · OAuth token has expired · Please run /login', 'GitHub Copilot is not signed in.', 'Not logged in', 'Invalid API key']) expect(needsSignIn(error), error).toBe(true)
+    for (const error of ['Simulated failure', 'Agent exited unexpectedly (code 1)', 'listening on port 4010']) expect(needsSignIn(error), error).toBe(false)
+  })
   it('explains a missing claude binary and a signed-out CLI, and leaves other errors alone', async () => {
     const { friendlyAgentError } = await import('../../src/model/events')
     expect(friendlyAgentError('spawn claude ENOENT')).toMatch(/Install Claude Code[\s\S]*spawn claude ENOENT/)

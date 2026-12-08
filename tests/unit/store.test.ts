@@ -179,6 +179,26 @@ describe('archiving', () => {
     expect(task('clean').archived).toBe(true)
     expect(task('clean').checkout?.state).toBe('ready')
   })
+  it('reports a delete that failed, once for each task, until dismissed or a later delete works', async () => {
+    removeFails = true
+    await S.requestArchive(task('clean'))
+    await new Promise((r) => setTimeout(r, 0))
+    S.unarchive(task('clean'))
+    await S.requestArchive(task('clean'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(S.removalFailures.value).toEqual([{ taskId: 'clean', task: 'Task 1', path: '/c/clean', error: 'busy' }])
+    S.dismissRemovalFailure('clean')
+    expect(S.removalFailures.value).toEqual([])
+
+    S.unarchive(task('clean'))
+    await S.requestArchive(task('clean'))
+    await new Promise((r) => setTimeout(r, 0))
+    removeFails = false
+    S.unarchive(task('clean'))
+    await S.requestArchive(task('clean'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(S.removalFailures.value).toEqual([])
+  })
   it('archives immediately while a slow working-copy delete carries on in the background', async () => {
     let finish!: () => void
     const gate = new Promise<void>((r) => { finish = r })

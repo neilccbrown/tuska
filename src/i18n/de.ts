@@ -274,6 +274,7 @@ export const de: Messages = {
   'archive.note': 'Beim Archivieren bleibt das Protokoll erhalten, und die Arbeitskopie bleibt standardmäßig auf der Festplatte. Bei Aufgaben ohne ungesicherte Arbeit wird die Arbeitskopie automatisch gelöscht.',
   'common.cancel': 'Abbrechen',
   'archive.anyway': 'Trotzdem archivieren',
+  'archive.deleteFailed': 'Die Arbeitskopie von {task} konnte nicht gelöscht werden. Sie liegt noch unter {path}\n{error}',
   'archive.problem.uncommitted.one': '1 Datei mit nicht committeten Änderungen (einschließlich neuer, unversionierter Dateien)',
   'archive.problem.uncommitted.many': '{n} Dateien mit nicht committeten Änderungen (einschließlich neuer, unversionierter Dateien)',
   'archive.problem.unpushed.one': '1 Commit, der auf kein Remote gepusht wurde',

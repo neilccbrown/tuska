@@ -2,9 +2,11 @@ import { computed, ref, toRaw, watch } from 'vue'
 import { platform, type CiRun, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
-import { applyAgentEvent, fail, provisionalTitle, clearBackground } from './events'
+import { applyAgentEvent, fail, needsSignIn, provisionalTitle, clearBackground } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
+import { taskLabel } from './taskLabel'
+import type { HarnessId } from '../../electron/agentEvents'
 import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
@@ -21,6 +23,18 @@ export const projects = ref<Project[]>([])
 export const selectedId = ref<string>()
 /** A message to scroll into view in a task (set by project search; ChatView clears it once shown). */
 export const jumpTo = ref<{ taskId: string; index: number; pane?: 'engage' } | null>(null)
+
+/** What the latest finished run showed about its agent's sign-in, which the startup check cannot know has changed. */
+export const runSignIn = ref<{ harness: HarnessId; signedOut: boolean }>()
+
+/** Working copies that could not be deleted, so the user can be told they are still on disk. */
+export const removalFailures = ref<{ taskId: string; task: string; path: string; error: string }[]>([])
+export const dismissRemovalFailure = (taskId: string) => { removalFailures.value = removalFailures.value.filter((f) => f.taskId !== taskId) }
+
+function noteRemovalFailure(task: Task, path: string, e: unknown) {
+  dismissRemovalFailure(task.id) // one notice for each task
+  removalFailures.value.push({ taskId: task.id, task: taskLabel(task), path, error: String((e as Error)?.message ?? e) })
+}
 
 export const selected = computed(() => {
   for (const project of projects.value) {
@@ -355,7 +369,7 @@ function runClone(task: Task, gitUrl: string) {
     (path) => {
       if (!cancelledClones.delete(task.id)) return beginSetup(task, path)
       // Cancelled too late to stop it: the copy is not wanted.
-      platform.removeCheckout(path, true).catch((e) => console.error('Could not delete the cancelled clone', e))
+      platform.removeCheckout(path, true).catch((e) => noteRemovalFailure(task, path, e))
     },
     (e) => {
       if (cancelledClones.delete(task.id)) return
@@ -524,12 +538,12 @@ function recloneRemoved(task: Task, gitUrl: string) {
   runClone(task, gitUrl)
 }
 
-/** Deletes the working copy without holding up the UI. A failure keeps the copy: nothing is lost. */
+/** Deletes the working copy without holding up the UI. A failure is shown to the user. */
 function removeCopyInBackground(task: Task, path: string, force: boolean) {
   const done = platform
     .removeCheckout(path, force)
-    .then(() => { task.checkout = { state: 'removed' } })
-    .catch((e) => console.error('Could not delete the working copy; keeping it', e))
+    .then(() => { task.checkout = { state: 'removed' }; dismissRemovalFailure(task.id) })
+    .catch((e) => noteRemovalFailure(task, path, e)) // the copy is kept: nothing is lost
     .finally(() => { pendingRemovals.delete(task.id) })
   pendingRemovals.set(task.id, done)
 }
@@ -989,6 +1003,11 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
   if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task, (ev as { superseded?: boolean }).superseded === true)
   if (ev.type === 'session') noteInit(ev)
   applyAgentEvent(task, ev)
+  if (type === 'result' || type === 'process_exit') {
+    const last = task.messages[task.messages.length - 1]
+    if (last?.kind === 'error' && needsSignIn(last.text)) runSignIn.value = { harness: harnessOf(task), signedOut: true }
+    else if (ev.type === 'result' && ev.ok) runSignIn.value = { harness: harnessOf(task), signedOut: false }
+  }
   // The agent has stopped and the user is wanted again (not when a queued message will keep it going, or after a deliberate interrupt).
   if ((type === 'result' || type === 'approval_request') && !task.queued?.length) playFinishSound()
   if (type === 'result') {

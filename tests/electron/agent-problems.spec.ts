@@ -2,9 +2,9 @@ import { expect, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { addProject, ask, newTask, openProjectSettings } from '../e2e/helpers'
+import { addProject, ask, newTask } from '../e2e/helpers'
 import { scriptBin } from '../scriptBin'
-import { prependPath, repoWith, test, type World } from './helpers'
+import { prependPath, repoWith, test, useAgentForProject, type World } from './helpers'
 
 // What a person meets when an agent is not there, is not signed in, or is refused. The browser tests fake the answer to
 // "is it there?"; here the real app looks for it and starts it.
@@ -30,15 +30,6 @@ function withoutAgents(world: World) {
     }
     delete env.CLAUDE_BIN
   }
-}
-
-async function useAgentForProject(page: Page, harness: string) {
-  const settings = await openProjectSettings(page)
-  await settings.getByRole('tab', { name: 'AI' }).click()
-  await settings.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
-  await settings.getByRole('combobox', { name: 'Coding agent for new tasks in this project' }).selectOption(harness)
-  await page.keyboard.press('Escape')
-  await expect(settings).toBeHidden()
 }
 
 test('with no agent installed anywhere, the app says so at the start and when a prompt is sent', async ({ world }) => {
@@ -154,10 +145,13 @@ test('a sign-in that expires during a run is explained, and the conversation car
   await ask(page, 'expire-midway', false)
   await expect(page.getByText(/Claude Code is not signed in\. Run/)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('You said: all well')).toBeVisible() // the earlier turn is still there
+  const warning = page.getByTestId('agent-problem-claude')
+  await expect(warning.getByRole('button', { name: 'Sign in (opens a terminal)' })).toBeVisible()
 
   fs.rmSync(flag)
   await ask(page, 'back again')
   await expect(page.getByText('Session was resumed.')).toBeVisible()
+  await expect(warning).toHaveCount(0)
 })
 
 test('a signed-out Codex and a pi with no model are reported, and a Codex prompt shows why it failed', async ({ world }) => {
