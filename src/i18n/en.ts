@@ -83,6 +83,7 @@ export const en = {
   'search.ai.error': 'AI search failed: {error}',
   'settings.project.title': 'Project settings: {project}',
   'settings.tab.ai': 'AI',
+  'settings.revert': 'Revert',
   'settings.footer.global': 'To configure per-project settings, click the cog next to the project name.',
   'settings.footer.project': 'To configure global defaults, use the cog in the bottom left.',
   'settings.ai.agent': 'Coding agent',

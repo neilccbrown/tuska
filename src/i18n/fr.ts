@@ -82,6 +82,7 @@ export const fr: Messages = {
   'search.ai.error': 'Échec de la recherche IA : {error}',
   'settings.project.title': 'Paramètres du projet : {project}',
   'settings.tab.ai': 'IA',
+  'settings.revert': 'Rétablir',
   'settings.footer.global': 'Pour configurer les paramètres d’un projet, cliquez sur la roue dentée à côté du nom du projet.',
   'settings.footer.project': 'Pour configurer les valeurs par défaut globales, utilisez la roue dentée en bas à gauche.',
   'settings.ai.agent': 'Agent de code',

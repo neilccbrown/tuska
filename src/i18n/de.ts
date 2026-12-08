@@ -82,6 +82,7 @@ export const de: Messages = {
   'search.ai.error': 'KI-Suche fehlgeschlagen: {error}',
   'settings.project.title': 'Projekteinstellungen: {project}',
   'settings.tab.ai': 'KI',
+  'settings.revert': 'Zurücksetzen',
   'settings.footer.global': 'Projekteinstellungen finden Sie über das Zahnrad neben dem Projektnamen.',
   'settings.footer.project': 'Globale Standardwerte finden Sie über das Zahnrad unten links.',
   'settings.ai.agent': 'Coding-Agent',

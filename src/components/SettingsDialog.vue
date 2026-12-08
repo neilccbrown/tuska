@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
 import { changeProjectOrigin, gitTargetChanged, projects, setDevCommand, setRunCommand, setUpstreamUrl } from '../model/store'
 import { telemetryEnabled } from '../model/telemetry'
+import { snapshotSettings, type SettingsSnapshot } from '../model/settingsSnapshot'
 import { isValidGitUrl } from '../model/git'
 import { DONE_CHOICES } from '../model/finish'
 import type { HarnessId } from '../../electron/agentEvents'
@@ -94,11 +95,12 @@ const originDraft = ref('')
 const upstreamDraft = ref('')
 const originBusy = ref(false)
 const originMessage = ref<{ kind: 'ok' | 'error'; text: string }>()
-watch(() => [props.open, props.project?.id], () => {
+function resetRemoteDrafts() {
   originDraft.value = props.project?.gitUrl ?? ''
   upstreamDraft.value = props.project?.upstreamUrl ?? ''
   originMessage.value = undefined
-}, { immediate: true })
+}
+watch(() => [props.open, props.project?.id], resetRemoteDrafts, { immediate: true })
 const originTrimmed = computed(() => originDraft.value.trim())
 const originError = computed(() => {
   if (!originTrimmed.value || originTrimmed.value === props.project?.gitUrl) return ''
@@ -113,9 +115,12 @@ function saveUpstream() {
   setUpstreamUrl(props.project.id, upstreamDraft.value)
 }
 async function saveOrigin() {
+  if (!originChanged.value || originError.value) return
+  await changeOrigin(originTrimmed.value)
+}
+async function changeOrigin(url: string) {
   const p = props.project
-  if (!p || !originChanged.value || originError.value || originBusy.value) return
-  const url = originTrimmed.value
+  if (!p || originBusy.value) return
   originBusy.value = true
   originMessage.value = undefined
   try {
@@ -129,6 +134,23 @@ async function saveOrigin() {
     originMessage.value = { kind: 'error', text: t('settings.remotes.unreachable', { message: String(e?.message ?? e) }) }
   } finally {
     originBusy.value = false
+  }
+}
+
+// Revert: back to how things were when the dialog opened.
+const snapshot = shallowRef<SettingsSnapshot>()
+watch(() => [props.open, props.project?.id], () => { snapshot.value = props.open ? snapshotSettings(props.project) : undefined }, { immediate: true })
+const changed = computed(() => snapshot.value?.changed() ?? false)
+async function revert() {
+  const before = snapshot.value
+  if (!before) return
+  before.revert()
+  resetRemoteDrafts()
+  if (before.gitUrl && props.project && props.project.gitUrl !== before.gitUrl) {
+    // Going back to the old origin is checked like any other change of origin; if that fails, show why.
+    section.value = 'remotes'
+    originDraft.value = before.gitUrl
+    await changeOrigin(before.gitUrl)
   }
 }
 
@@ -401,7 +423,10 @@ watch(() => props.open, (open) => {
       </div>
       <div class="buttons">
         <p class="footer-note hint" data-testid="settings-footer">{{ project ? t('settings.footer.project') : t('settings.footer.global') }}</p>
-        <button autofocus @click="emit('close')">{{ t('common.close') }}</button>
+        <div class="actions">
+          <button type="button" data-testid="settings-revert" :disabled="!changed || originBusy" @click="revert">{{ t('settings.revert') }}</button>
+          <button autofocus @click="emit('close')">{{ t('common.close') }}</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -429,6 +454,7 @@ label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 input:disabled, textarea:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
 input[type='text'], textarea, select { resize: vertical; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.actions { display: flex; gap: 8px; margin-left: auto; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .error { color: var(--c-error); font-size: 0.923rem; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
