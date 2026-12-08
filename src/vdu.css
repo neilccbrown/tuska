@@ -6,7 +6,7 @@
 :root[data-theme='vdu'] {
   color-scheme: dark;
   --bg: #000; --fg: #33ff66; --fg-dim: #22c04a; --on-accent: #000; --border: #147a2e;
-  --bg-hover: #04180a; --bg-selected: #07351a; --danger: #ff5f56;
+  --bg-hover: #04180a; --bg-selected: #07351a; --bg-local: #1f2a22; --danger: #ff5f56;
   --c-idle: #1d9a3c; --c-running: #66ff99; --c-await: #ffb000; --c-await-text: #ffb000; --c-error: #ff5f56; --c-done: #33dd77;
   --vdu-faint: #5c8a68; /* greyed green, 4.5:1 or better on --bg and --bg-hover only */
   --vdu-yellow: #ffee00; /* for what must stand out from the green */
@@ -27,7 +27,7 @@
  * Buttons: a square outlined box with capital letters, shown in inverse video under the pointer or keyboard focus.
  * The :not() list is the buttons that are really list rows, menu items, tabs or bare icons.
  */
-:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']) {
+:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, .commit, [role='menuitem'], [role='tab']) {
   --vdu-button: var(--fg);
   border: 1px solid var(--vdu-button); background: var(--bg); color: var(--vdu-button);
   text-transform: uppercase; letter-spacing: 0.04em; filter: none;
@@ -35,11 +35,11 @@
 /* The main action in a group has a double border. */
 :root[data-theme='vdu'] :is(button.primary, button[type='submit'], .add-project.start) { border: 3px double var(--vdu-button) !important; }
 :root[data-theme='vdu'] button:is(.danger, .deny, .interrupt-btn):not(.task) { --vdu-button: var(--c-error); }
-:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']):is(:hover, :focus-visible, [aria-pressed='true']):not(:disabled) {
+:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, .commit, [role='menuitem'], [role='tab']):is(:hover, :focus-visible, [aria-pressed='true']):not(:disabled) {
   background: var(--vdu-button); color: var(--bg); text-shadow: none;
 }
 /* Text inside an inverted button inverts with it. Not in list rows, which keep their own colours. */
-:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']):is(:hover, :focus-visible):not(:disabled) :is(small, span) { color: inherit; }
+:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, .commit, [role='menuitem'], [role='tab']):is(:hover, :focus-visible):not(:disabled) :is(small, span) { color: inherit; }
 :root[data-theme='vdu'] :is([role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible, [role='tab'][aria-selected='true']) {
   background: var(--fg); color: var(--bg); text-shadow: none;
 }
@@ -61,3 +61,5 @@
 :root[data-theme='vdu'] .project-row .project { color: var(--vdu-yellow); }
 /* Lines added, in the task header and the sidebar rows. */
 :root[data-theme='vdu'] .diffstat .add { color: var(--vdu-yellow); }
+/* Git history: the usual hover colour for an unpushed commit (--border) is too bright behind green text. */
+:root[data-theme='vdu'] .commit.local:not(.picked):hover { background: #2b3a30; }

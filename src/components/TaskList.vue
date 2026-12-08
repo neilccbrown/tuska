@@ -24,6 +24,8 @@ const emit = defineEmits<{
   'remove-project': [projectId: string]
   'show-files': [projectId: string]
   'show-task-files': [taskId: string]
+  'show-history': [projectId: string]
+  'show-task-history': [taskId: string]
   'project-settings': [projectId: string]
   'project-search': [projectId: string]
 }>()
@@ -108,7 +110,7 @@ const menu = ref<{ x: number; y: number; items: MenuItem[] }>()
 function openMenu(e: { clientX: number; clientY: number }, task: Task) {
   const items: MenuItem[] = task.archived
     ? [{ label: t('menu.rename'), onSelect: () => startRename(task) }, { label: t('menu.unarchive'), onSelect: () => emit('unarchive', task) }]
-    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, { label: t('menu.rename'), onSelect: () => startRename(task) }, {
+    : [{ label: t('project.files'), onSelect: () => emit('show-task-files', task.id) }, { label: t('project.history'), onSelect: () => emit('show-task-history', task.id) }, { label: t('menu.rename'), onSelect: () => startRename(task) }, {
         label: t('menu.archive'),
         disabled: isBusy(task) && task.checkout?.state !== 'cloning',
         title: isBusy(task) && task.checkout?.state !== 'cloning' ? t('menu.archive.wait') : undefined,
@@ -117,7 +119,7 @@ function openMenu(e: { clientX: number; clientY: number }, task: Task) {
   menu.value = { x: e.clientX, y: e.clientY, items }
 }
 function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
-  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.search'), onSelect: () => emit('project-search', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.removeProject'), onSelect: () => emit('remove-project', p.id) }] }
+  menu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.newTask'), onSelect: () => emit('add-task', p.id) }, { label: t('project.files'), onSelect: () => emit('show-files', p.id) }, { label: t('project.history'), onSelect: () => emit('show-history', p.id) }, { label: t('project.search'), onSelect: () => emit('project-search', p.id) }, { label: t('project.settings'), onSelect: () => emit('project-settings', p.id) }, { label: t('menu.removeProject'), onSelect: () => emit('remove-project', p.id) }] }
 }
 </script>
 

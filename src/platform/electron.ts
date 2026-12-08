@@ -1,6 +1,6 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -41,6 +41,9 @@ interface ElectronAPI {
   searchProjectContent(req: ContentSearchRequest): Promise<ContentSearchResult>
   readProjectFile(req: { gitUrl: string; path: string }): Promise<FileRead>
   listCheckoutFiles(cwd: string): Promise<string[]>
+  getHistory(source: HistorySource): Promise<History>
+  getCommit(req: HistorySource & { sha: string }): Promise<CommitDetail>
+  summarizeCommit(req: HistorySource & { sha: string; harness: string }): Promise<{ summary: string }>
   searchCheckoutContent(req: { cwd: string; query: string; matchCase: boolean }): Promise<ContentSearchResult>
   readCheckoutFile(req: { cwd: string; path: string }): Promise<FileRead>
   writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
@@ -102,6 +105,9 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     searchProjectContent: (req) => api.searchProjectContent(req),
     readProjectFile: (req) => api.readProjectFile(req),
     listCheckoutFiles: (cwd) => api.listCheckoutFiles(cwd),
+    getHistory: (source) => api.getHistory(source),
+    getCommit: (req) => api.getCommit(req),
+    summarizeCommit: (req) => api.summarizeCommit(req),
     searchCheckoutContent: (req) => api.searchCheckoutContent(req),
     readCheckoutFile: (req) => api.readCheckoutFile(req),
     writeCheckoutFile: (req) => api.writeCheckoutFile(req),

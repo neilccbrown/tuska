@@ -5,6 +5,8 @@ import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
+import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
+import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
 import { planetHeadSha } from './planet'
@@ -148,6 +150,18 @@ handle('checkout:search', (_e, req: { cwd?: unknown; query?: unknown; matchCase?
 handle('checkout:read', (_e, req: { cwd?: unknown; path?: unknown }) => readCheckoutFile(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path))
 handle('checkout:write', (_e, req: { cwd?: unknown; path?: unknown; text?: unknown; baseVersion?: unknown; force?: unknown }) =>
   writeCheckoutFile(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path, req?.text, req?.baseVersion, !!req?.force))
+
+handle('history:list', async (_e, req: { gitUrl?: unknown; cwd?: unknown }) => {
+  if (req?.cwd === undefined) return projectHistory(checkoutsRoot(), String(req?.gitUrl))
+  const cwd = validateCheckout(checkoutsRoot(), req.cwd)
+  await repairSatellite(checkoutsRoot(), cwd) // history needs the shared objects
+  return checkoutHistory(cwd)
+})
+/** The repository to look a listed commit up in. */
+const historyDir = (req: { gitUrl?: unknown; cwd?: unknown }) => (req?.cwd === undefined ? projectDir(checkoutsRoot(), String(req?.gitUrl)) : validateCheckout(checkoutsRoot(), req.cwd))
+handle('history:commit', (_e, req: { gitUrl?: unknown; cwd?: unknown; sha?: unknown }) => commitDetail(historyDir(req), String(req?.sha)))
+handle('history:summary', async (_e, req: { gitUrl?: unknown; cwd?: unknown; sha?: unknown; harness?: unknown }) =>
+  ({ summary: await summarizeCommit(historyDir(req), String(req?.sha), isHarnessId(req?.harness) ? req.harness : 'claude') }))
 
 handle('agent:send', async (_e, req: Record<string, unknown>) => {
   const v = validateSend(checkoutsRoot(), req)

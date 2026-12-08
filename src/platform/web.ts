@@ -158,6 +158,18 @@ export const webPlatform: Platform = {
     await needBackend()
     return (await api<{ files: string[] }>('POST', '/api/checkout-files', JSON.stringify({ cwd }))).files
   },
+  async getHistory(source) {
+    await needBackend()
+    return api('POST', '/api/history', JSON.stringify(source))
+  },
+  async getCommit(req) {
+    await needBackend()
+    return api('POST', '/api/commit', JSON.stringify(req))
+  },
+  async summarizeCommit(req) {
+    await needBackend()
+    return api('POST', '/api/commit-summary', JSON.stringify(req))
+  },
   async searchCheckoutContent(req) {
     await needBackend()
     return api('POST', '/api/checkout-search', JSON.stringify(req))

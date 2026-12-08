@@ -6,6 +6,7 @@ import CiRunBrowser from './components/CiRunBrowser.vue'
 import ChatView from './components/ChatView.vue'
 import EngagePane from './components/EngagePane.vue'
 import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
+import HistoryView from './components/HistoryView.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectSearch from './components/ProjectSearch.vue'
 import type { HitSource } from './model/search'
@@ -89,6 +90,24 @@ function closeFiles() {
   if (filesTarget.value?.taskId) taskFiles.delete(filesTarget.value.taskId)
   filesTarget.value = null
 }
+/** Whose commit history fills the right-hand pane: a project's shared repository, or one task's checkout. */
+const historyTarget = ref<{ projectId: string; taskId?: string } | null>(null)
+const historyProject = computed(() => projects.value.find((p) => p.id === historyTarget.value?.projectId))
+const historyTask = computed(() => historyProject.value?.tasks.find((t) => t.id === historyTarget.value?.taskId))
+async function onShowHistory(projectId: string) {
+  if (!await leaveFile()) return
+  searchProjectId.value = null
+  filesTarget.value = null
+  historyTarget.value = { projectId }
+}
+async function onShowTaskHistory(taskId: string) {
+  const project = projects.value.find((p) => p.tasks.some((t) => t.id === taskId))
+  if (!project || !await leaveFile()) return
+  selectedId.value = taskId
+  searchProjectId.value = null
+  filesTarget.value = null
+  historyTarget.value = { projectId: project.id, taskId }
+}
 /** The project whose conversation search fills the right-hand pane, and what was typed there (kept per project). */
 const searchProjectId = ref<string | null>(null)
 const searchQueries = new Map<string, { query: string; regex: boolean }>()
@@ -96,6 +115,7 @@ const searchProject = computed(() => projects.value.find((p) => p.id === searchP
 async function onProjectSearch(projectId: string) {
   if (!await leaveFile()) return
   filesTarget.value = null
+  historyTarget.value = null
   searchProjectId.value = projectId
 }
 async function onSearchSelect(taskId: string, index?: number, source: HitSource = 'task') {
@@ -114,6 +134,7 @@ async function onSelect(id: string) {
   const projectId = projects.value.find((p) => p.tasks.some((t) => t.id === id))?.id
   const remembered = taskFiles.get(id)
   searchProjectId.value = null
+  historyTarget.value = null
   filesTarget.value = remembered && projectId ? { projectId, taskId: id, path: remembered.path } : null
 }
 async function onAddTask(projectId: string) {
@@ -123,12 +144,13 @@ async function onAddTask(projectId: string) {
   if (document.activeElement?.closest('.side-list')) (document.activeElement as HTMLElement).blur()
 }
 async function onShowFiles(projectId: string) {
-  if (await leaveFile()) { searchProjectId.value = null; filesTarget.value = { projectId } }
+  if (await leaveFile()) { searchProjectId.value = null; historyTarget.value = null; filesTarget.value = { projectId } }
 }
 async function onShowTaskFiles(taskId: string) {
   const project = projects.value.find((p) => p.tasks.some((t) => t.id === taskId))
   if (!project || !await leaveFile()) return
   selectedId.value = taskId
+  historyTarget.value = null
   showTaskFiles(project.id, taskId, taskFiles.get(taskId)?.path)
 }
 /** Edit on a file of the shared repository: a new task (with its own checkout) opens that file for editing. */
@@ -139,7 +161,7 @@ function onEditFile(path: string, line?: number) {
   if (selectedId.value) showTaskFiles(projectId, selectedId.value, path, line)
 }
 
-watch(selectedId, (id) => { searchProjectId.value = null; if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
+watch(selectedId, (id) => { searchProjectId.value = null; if (historyTarget.value && historyTarget.value.taskId !== id) historyTarget.value = null; if (filesTarget.value && filesTarget.value.taskId !== id) filesTarget.value = null }) // selecting another task leaves the file view
 
 // What is wrong with each coding agent in use (not installed, or not signed in), found before a prompt fails.
 const agentProblems = ref<Partial<Record<HarnessId, 'missing' | 'signed-out'>>>({})
@@ -179,7 +201,7 @@ function pickAdjacentTask(step: 1 | -1) {
   void onSelect(ids[i < 0 ? (step === 1 ? 0 : ids.length - 1) : Math.max(0, Math.min(ids.length - 1, i + step))])
 }
 function newTaskHere() {
-  const p = selected.value?.project ?? filesProject.value ?? projects.value[0]
+  const p = selected.value?.project ?? filesProject.value ?? historyProject.value ?? projects.value[0]
   if (p) void onAddTask(p.id)
 }
 function toggleFiles() {
@@ -291,7 +313,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <div class="side">
       <UsageMeter :show-claude="agentProblems.claude !== 'missing'" />
       <div class="side-list" @keydown="onListKey">
-      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @project-search="onProjectSearch" @project-settings="settingsSection = undefined; settingsFor = $event" />
+      <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @show-history="onShowHistory" @show-task-history="onShowTaskHistory" @project-search="onProjectSearch" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template><template v-if="canSignIn(h)"> <button type="button" class="sign-in" @click="signIn">{{ t('agent.signIn') }}</button><template v-if="signInError"> {{ signInError }}</template></template></p>
@@ -318,6 +340,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         @query="(query, regex) => searchQueries.set(searchProject!.id, { query, regex })"
         @select="onSearchSelect"
         @close="searchProjectId = null"
+      />
+      <HistoryView
+        v-else-if="historyProject"
+        :key="`history/${historyProject.id}/${historyTarget?.taskId ?? ''}`"
+        :project="historyProject"
+        :task="historyTask"
+        @close="historyTarget = null"
       />
       <FileBrowser
         v-else-if="filesProject"
@@ -461,13 +490,13 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 <style>
 :root {
   --bg: #fff; --fg: #1f2328; --fg-dim: #59636e; --on-accent: #fff; --border: #d0d7de;
-  --bg-hover: #f3f4f6; --bg-selected: #dbeafe;
+  --bg-hover: #f3f4f6; --bg-selected: #dbeafe; --bg-local: #e6e8eb;
   --c-idle: #8c959f; --c-running: #0969da; --c-await: #bf8700; --c-await-text: #8c5e00; --c-error: #cf222e; --c-done: #1a7f37;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #0d1117; --fg: #e6edf3; --fg-dim: #8b949e; --on-accent: #0d1117; --border: #30363d;
-  --bg-hover: #161b22; --bg-selected: #15263f; --danger: #f85149;
+  --bg-hover: #161b22; --bg-selected: #15263f; --bg-local: #262b33; --danger: #f85149;
   --c-idle: #6e7681; --c-running: #4493f8; --c-await: #d29922; --c-await-text: #d29922; --c-error: #f85149; --c-done: #3fb950;
 }
 html { font-size: 15.6px; } /* the one place the base font size is set; every other size is in rem */

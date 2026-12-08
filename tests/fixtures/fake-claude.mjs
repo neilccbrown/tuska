@@ -30,6 +30,7 @@
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
  *                  and whether a tool was running; "progress-fail" in the log makes it fail
  *   "--output-format text" with <search_query> (AI search) - names the digest messages containing the query's first word ("<task>.<message> | why"), else NONE; "search-fail" in the prompt makes it fail
+ *   "--output-format text" with <commit_diff> (the History view's "AI summary") - names the commit's subject and how many files the diff touches; "commit-summary-fail" in the prompt makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
  *   "unfinished" - reports state incomplete
  * Like the real instruction, title/description are given only when the system prompt asks for them (the task has no title yet).
@@ -95,6 +96,12 @@ process.stdin.on('end', async () => {
       const q = (/<search_query>\n([^\n]*)/.exec(prompt)?.[1] ?? '').split(' ')[0].toLowerCase()
       const lines = (prompt.split('<candidates>\n')[1] ?? '').split('\n').filter((l) => /^\d+[ep]?\d*\.\d+ /.test(l) && l.toLowerCase().includes(q))
       process.stdout.write(lines.length ? lines.map((l) => `${l.split(' ')[0]} | fake match for ${q}`).join('\n') + '\n' : 'NONE\n')
+      return
+    }
+    if (prompt.includes('<commit_diff>')) {
+      if (/commit-summary-fail/.test(prompt)) { process.stderr.write('boom'); process.exit(1) }
+      const subject = /<commit_message>\n([^\n]*)/.exec(prompt)?.[1] ?? ''
+      process.stdout.write(`Fake summary of **${subject}**, touching ${prompt.match(/^diff --git /gm)?.length ?? 0} file(s).\n`)
       return
     }
     if (prompt.includes('<activity_log>')) {

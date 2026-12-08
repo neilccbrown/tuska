@@ -17,6 +17,9 @@
  *   POST /api/checkout-file-write { cwd, path, text, baseVersion, force? } -> { ok, version } | { ok: false, conflict: true } (the only way files are edited; only ever in a checkout, never the planet)
  *   POST /api/open-folder { cwd } -> 204 (shows a task's checkout in the system file manager)
  *   POST /api/open-terminal { cwd, command? } -> 204 (opens a terminal in a task's checkout: the configured command, else the system's standard terminal)
+ *   POST /api/history { gitUrl } | { cwd } -> { commits, truncated } (the newest commits of the project's planet, updated first, or of a task's checkout)
+ *   POST /api/commit { gitUrl | cwd, sha } -> { subject, body, files, truncated } (one of those commits: its message and what it changed)
+ *   POST /api/commit-summary { gitUrl | cwd, sha, harness? } -> { summary } (asks a throwaway tool-less run of the coding agent what the commit changed)
  *   POST /api/probe { gitUrl } -> { webApp?, devCommands, planetCreated }
  *   POST /api/discard-planet { gitUrl } -> { removed }
  *   POST /api/project-files { gitUrl } -> { files } (updates the project's planet from its remote, then lists the files committed there)
@@ -56,6 +59,8 @@ import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approva
 import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
+import { checkoutHistory, commitDetail, projectDir, projectHistory } from '../electron/history'
+import { summarizeCommit } from '../electron/commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
@@ -182,6 +187,19 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/checkout-files') {
     const { cwd } = JSON.parse(await readBody(req))
     return json(res, 200, { files: await listCheckoutFiles(validateCheckout(CHECKOUTS, cwd)) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/history') {
+    const { gitUrl, cwd } = JSON.parse(await readBody(req))
+    if (cwd === undefined) return json(res, 200, await projectHistory(CHECKOUTS, String(gitUrl)))
+    const dir = validateCheckout(CHECKOUTS, cwd)
+    await repairSatellite(CHECKOUTS, dir) // history needs the shared objects
+    return json(res, 200, await checkoutHistory(dir))
+  }
+  if (req.method === 'POST' && (url.pathname === '/api/commit' || url.pathname === '/api/commit-summary')) {
+    const { gitUrl, cwd, sha, harness } = JSON.parse(await readBody(req))
+    const dir = cwd === undefined ? projectDir(CHECKOUTS, String(gitUrl)) : validateCheckout(CHECKOUTS, cwd)
+    if (url.pathname === '/api/commit') return json(res, 200, await commitDetail(dir, String(sha)))
+    return json(res, 200, { summary: await summarizeCommit(dir, String(sha), isHarnessId(harness) ? harness : 'claude') })
   }
   if (req.method === 'POST' && url.pathname === '/api/checkout-search') {
     const { cwd, query, matchCase } = JSON.parse(await readBody(req))

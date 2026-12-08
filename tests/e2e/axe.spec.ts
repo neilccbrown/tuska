@@ -35,6 +35,22 @@ for (const theme of ['light', 'dark', 'vdu'] as const) {
       await expectNoViolations(page, 'CI run picker')
     })
 
+    test('the history view with a commit picked', async ({ page }) => {
+      const base = { parents: [], author: 'Ada', date: new Date().toISOString(), refs: [] }
+      const commits = [{ ...base, sha: 'b'.repeat(40), subject: 'Not pushed', localOnly: true }, { ...base, sha: 'a'.repeat(40), subject: 'init' }]
+      await page.route('**/api/history', (route) => route.fulfill({ json: { commits, truncated: false } }))
+      await page.route('**/api/commit', (route) => route.fulfill({ json: { subject: 'init', body: 'The message.', files: [{ status: 'A', path: 'README.md' }], truncated: false } }))
+      await page.route('**/api/commit-summary', (route) => route.fulfill({ json: { summary: 'A summary with `code`.' } }))
+      await page.locator('.project-row').first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Git history…' }).click()
+      await page.getByRole('button', { name: /init/ }).click()
+      await expect(page.getByTestId('commit-detail')).toContainText('README.md')
+      await expectNoViolations(page, 'history view')
+      await page.getByRole('button', { name: 'AI summary' }).click()
+      await expect(page.getByRole('region', { name: 'AI summary' })).toBeVisible()
+      await expectNoViolations(page, 'history view with a summary')
+    })
+
     test('a conversation with a permission request', async ({ page }) => {
       await ask(page, 'approval please', false)
       await expect(page.locator('.item.approval .ask')).toContainText('needs your permission')

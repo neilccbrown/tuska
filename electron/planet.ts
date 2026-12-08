@@ -44,10 +44,10 @@ export function isInsidePlanets(root: string, p: string): boolean {
 
 const ENV = { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' }
 
-/** Runs git and returns stdout; rejects with git's message. */
-export function git(cwd: string, args: string[], timeout = 30000): Promise<string> {
+/** Runs git (feeding it `input`, if given) and returns stdout; rejects with git's message. */
+export function git(cwd: string, args: string[], timeout = 30000, input?: string): Promise<string> {
   try { assertGitSafe(args) } catch (e) { return Promise.reject(e) }
-  return gitUnchecked(cwd, args, timeout)
+  return gitUnchecked(cwd, args, timeout, input)
 }
 
 /** Like `git`, for the one or two places that must run a destructive command, having already established it is wanted. */
@@ -55,11 +55,39 @@ export function gitDestructive(cwd: string, args: string[], timeout = 30000): Pr
   return gitUnchecked(cwd, args, timeout)
 }
 
-function gitUnchecked(cwd: string, args: string[], timeout: number): Promise<string> {
-  return new Promise((resolve, reject) =>
-    execFile('git', args, { cwd, timeout, env: ENV, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) =>
-      err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout)),
-  )
+function gitUnchecked(cwd: string, args: string[], timeout: number, input?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile('git', args, { cwd, timeout, env: ENV, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) =>
+      err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout))
+    if (input !== undefined) {
+      child.stdin?.on('error', () => {}) // git may exit before reading it all; the exit status says why
+      child.stdin?.end(input)
+    }
+  })
+}
+
+/** Like `git`, but keeps only the first `max` characters of what it prints, however much that is. */
+export function gitStart(cwd: string, args: string[], max: number, timeout = 30000): Promise<{ text: string; truncated: boolean }> {
+  return new Promise((resolve, reject) => {
+    try { assertGitSafe(args) } catch (e) { return reject(e) }
+    const child = spawn('git', args, { cwd, env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
+    let text = ''
+    let err = ''
+    let truncated = false
+    const timer = setTimeout(() => child.kill(), timeout)
+    child.stdout.setEncoding('utf8').on('data', (d: string) => {
+      if (truncated) return
+      text += d
+      if (text.length > max) { truncated = true; text = text.slice(0, max); child.kill() }
+    })
+    child.stderr.on('data', (d: Buffer) => { err = (err + d.toString()).slice(-1000) })
+    child.on('error', (e) => { clearTimeout(timer); reject(e) })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (truncated || code === 0) resolve({ text, truncated })
+      else reject(new Error(err.trim() || `git ${args[0]} failed`))
+    })
+  })
 }
 
 /** Runs a long git command (clone/fetch), reporting each progress line git prints. Rejects with git's fatal message. */

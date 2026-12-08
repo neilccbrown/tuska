@@ -212,6 +212,29 @@ export interface DogfoodResult {
 }
 
 export interface ContentSearchRequest { gitUrl: string; query: string; matchCase: boolean }
+/** Whose history: a project's shared repository, or a task's own checkout. */
+export type HistorySource = { gitUrl: string } | { cwd: string }
+export interface Commit {
+  sha: string
+  parents: string[]
+  author: string
+  /** Commit date, ISO 8601. */
+  date: string
+  subject: string
+  refs: { name: string; kind: 'branch' | 'remote' | 'tag' | 'head'; current?: boolean }[]
+  /** On a local branch (or HEAD) but on no remote branch: not pushed. */
+  localOnly?: boolean
+}
+export interface History { commits: Commit[]; /** True if there are older commits than these. */ truncated: boolean }
+export interface CommitDetail {
+  subject: string
+  /** The rest of the commit message, after the subject. */
+  body: string
+  /** `status` is git's letter (A, M, D, R, C, T); `from` is where a renamed or copied file came from. */
+  files: { status: string; path: string; from?: string }[]
+  truncated: boolean
+}
+
 export interface ContentSearchResult {
   matches: { path: string; line: number; text: string }[]
   /** True if there were more matches than were returned. */
@@ -322,6 +345,12 @@ export interface Platform {
   readProjectFile(req: { gitUrl: string; path: string }): Promise<FileRead>
   /** The files in a task's checkout: tracked ones plus new ones that aren't ignored. */
   listCheckoutFiles(cwd: string): Promise<string[]>
+  /** The newest commits: of the project's shared repository (updated from the remote first), or of a task's checkout. */
+  getHistory(source: HistorySource): Promise<History>
+  /** The message and changed files of a commit that getHistory listed. */
+  getCommit(req: HistorySource & { sha: string }): Promise<CommitDetail>
+  /** Asks a throwaway, tool-less run of the coding agent what that commit changed. */
+  summarizeCommit(req: HistorySource & { sha: string; harness: string }): Promise<{ summary: string }>
   /** Finds literal text in a task's checkout, including uncommitted edits. */
   searchCheckoutContent(req: { cwd: string; query: string; matchCase: boolean }): Promise<ContentSearchResult>
   /** One file in a task's checkout, as it is on disk now. */

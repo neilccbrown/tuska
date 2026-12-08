@@ -123,3 +123,12 @@ project's own scripts, and remembers the answer on the project; editing the proj
 Items the interface used to hide (the "session started" line, `ToolSearch` calls) are now shown folded like every
 other low-value item. A separate "show N hidden" switch was a second, easily overlooked way of seeing the same
 information. There are now two display modes, *shown* and *collapsed*, and everything is reachable by clicking.
+
+## 6. The commit graph is our own code
+
+The History view draws its lines and dots with a small lane layout (`src/model/gitGraph.ts`) and one SVG per row,
+rather than a library. When this was decided (December 2026) there was no maintained Vue component; the React ones
+would have meant shipping React as well; GitKraken's renderer is under a paid licence; and the one suitable web
+component (`@web-git-graph/web`) was very new, had one author and could not be translated. The first version is
+deliberately small: the latest 200 commits, no paging, search or virtual scrolling. If those are wanted, look at the
+libraries again before building them.
