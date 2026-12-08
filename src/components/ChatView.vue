@@ -465,7 +465,7 @@ code { font-size: 0.846rem; }
 .progress-btn, .interrupt-btn { padding: 0 8px; font-size: 0.846rem; }
 .interrupt-btn { background: #f4b6c8; color: #6b1230; }
 .queued { position: relative; align-self: flex-end; max-width: 80%; opacity: .55; }
-:root[data-theme='dark'] .queued { opacity: .65; }
+:root:is([data-theme='dark'], [data-theme='vdu']) .queued { opacity: .65; }
 .queued-bubble { background: var(--bg-selected); padding: 8px 28px 8px 12px; border-radius: 10px; }
 .queued-cancel { position: absolute; top: 3px; right: 5px; width: 18px; height: 18px; padding: 0; border-radius: 9px; line-height: 16px; font-size: 14px; background: transparent; color: var(--fg); }
 .queued-cancel:hover { background: var(--bg-hover); }

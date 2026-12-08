@@ -129,7 +129,7 @@ export function buildReport(projectCount: number, now = Date.now()): { report: C
   const c = counters
   return {
     report: {
-      id: randomId(), start: c.since, end: day(now), lang: locale.value, theme: theme.value, projects: projectCount,
+      id: randomId(), start: c.since, end: day(now), lang: locale.value, theme: theme.value === 'light' ? 'light' : 'dark', projects: projectCount,
       sessions: c.sessions, activeMinutes: c.activeMinutes, tasksCreated: c.tasksCreated, tasksWebApp: c.tasksWebApp,
       archived: { ...c.archived }, messagesPerTask: c.messagesPerTask.slice(-MAX_LIST), taskMinutes: c.taskMinutes.slice(-MAX_LIST),
       contribute: c.contribute, engage: { ...c.engage }, runs: c.runs, features: { ...c.features },

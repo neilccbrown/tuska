@@ -13,7 +13,7 @@ async function expectNoViolations(page: Page, what: string, onlyRule?: string) {
   expect(lines, `${what}: accessibility violations`).toEqual([])
 }
 
-for (const theme of ['light', 'dark'] as const) {
+for (const theme of ['light', 'dark', 'vdu'] as const) {
   test.describe(`${theme} theme`, () => {
     test.beforeEach(async ({ page, request }) => {
       await freshApp(page, request)
@@ -82,8 +82,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expectNoViolations(page, 'file browser')
     })
 
-    // Dark only: the light theme's regular-expression colour does not pass.
-    if (theme === 'dark') test('code and Markdown in the file editor', async ({ page }) => {
+    // Not light: the light theme's regular-expression colour does not pass.
+    if (theme !== 'light') test('code and Markdown in the file editor', async ({ page }) => {
       const files: Record<string, string> = {
         'app.ts': '// a comment\nimport fs from "node:fs"\nexport class A { size = 42; ok = true; read(p: string) { return fs.readFileSync(p, "utf8") + /x+/.source } }\n',
         'notes.md': '# One\n\n### Three\n\n#### Four\n\n[a link](https://example.com) and `code`\n\n> quoted\n',
@@ -107,12 +107,11 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-// axe only judges what is on screen, and not icons. This checks the dark palette itself, every colour on every
-// background it can land on. Dark only, apart from the text amber: other light colours do not all pass.
+// axe only judges what is on screen, and not icons. This checks the dark and VDU palettes themselves, every colour on every
+// background it can land on. Not light, apart from the text amber: other light colours do not all pass.
 test('theme colours contrast on every background', async ({ page, request }) => {
   await freshApp(page, request)
   const failures = await page.evaluate(() => {
-    document.documentElement.setAttribute('data-theme', 'dark')
     const style = getComputedStyle(document.documentElement)
     const luminance = (name: string) => {
       const hex = style.getPropertyValue(name).trim().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, '#$1$1$2$2$3$3')
@@ -126,12 +125,18 @@ test('theme colours contrast on every background', async ({ page, request }) => 
       const ratio = (hi! + 0.05) / (lo! + 0.05)
       if (ratio < min) found.push(`${fg} on ${bg}: ${ratio.toFixed(2)}, needs ${min}`)
     }
-    for (const bg of ['--bg', '--bg-hover', '--bg-selected']) {
-      for (const fg of ['--fg', '--fg-dim', '--c-running', '--c-await', '--c-await-text', '--c-error', '--c-done']) need(fg, bg, 4.5)
-      need('--c-idle', bg, 3) // icons only
+    for (const theme of ['dark', 'vdu']) {
+      document.documentElement.setAttribute('data-theme', theme)
+      for (const bg of ['--bg', '--bg-hover', '--bg-selected']) {
+        for (const fg of ['--fg', '--fg-dim', '--c-running', '--c-await', '--c-await-text', '--c-error', '--c-done']) need(fg, bg, 4.5)
+        need('--c-idle', bg, 3) // icons only
+      }
+      // Text on filled buttons, and the symbols inside status icons.
+      for (const bg of ['--c-running', '--c-await', '--c-error', '--c-done']) need('--on-accent', bg, 4.5)
     }
-    // Text on filled buttons, and the symbols inside status icons.
-    for (const bg of ['--c-running', '--c-await', '--c-error', '--c-done']) need('--on-accent', bg, 4.5)
+    // VDU mode has a fainter colour for dialog hints and placeholders.
+    document.documentElement.setAttribute('data-theme', 'vdu')
+    for (const bg of ['--bg', '--bg-hover']) need('--vdu-faint', bg, 4.5)
     document.documentElement.setAttribute('data-theme', 'light')
     for (const bg of ['--bg', '--bg-hover', '--bg-selected']) need('--c-await-text', bg, 4.5)
     return found

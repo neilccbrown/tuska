@@ -36,6 +36,7 @@ export const fr: Messages = {
   'settings.appearance': 'Apparence',
   'settings.light': 'Mode clair',
   'settings.dark': 'Mode sombre',
+  'settings.vdu': 'Mode VDU',
   'settings.sound': 'Son',
   'settings.sound.label': 'Jouer un son quand l’agent m’attend',
   'settings.sound.hint': 'Un court signal sonore quand une tâche se termine ou attend votre réponse. Désactivé par défaut.',

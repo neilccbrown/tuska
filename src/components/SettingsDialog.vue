@@ -215,6 +215,7 @@ watch(() => props.open, (open) => {
             <legend>{{ t('settings.appearance') }}</legend>
             <label><input v-model="theme" type="radio" name="theme" value="light"> {{ t('settings.light') }}</label>
             <label><input v-model="theme" type="radio" name="theme" value="dark"> {{ t('settings.dark') }}</label>
+            <label><input v-model="theme" type="radio" name="theme" value="vdu"> {{ t('settings.vdu') }}</label>
           </fieldset>
           <fieldset v-if="section === 'interface'">
             <legend>{{ t('settings.language') }}</legend>

@@ -46,6 +46,37 @@ test('the interface tab switches between light (default) and dark mode live and 
   expect(await bg()).toBe('rgb(255, 255, 255)')
 })
 
+test('VDU mode is green monospace on black, with square buttons, and is remembered', async ({ page }) => {
+  const html = page.locator('html')
+  const style = (selector: string) => page.locator(selector).first().evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { color: s.color, background: s.backgroundColor, font: s.fontFamily, radius: s.borderRadius, caps: s.textTransform }
+  })
+  const open = () => page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+
+  await open()
+  await dialog.getByRole('radio', { name: 'VDU mode' }).check()
+  await expect(html).toHaveAttribute('data-theme', 'vdu')
+  expect((await style('dialog[open] .hint')).color).toBe('rgb(92, 138, 104)') // clearly dimmer than the main green
+  await dialog.getByRole('tab', { name: 'Prompts' }).click()
+  expect(await dialog.locator('textarea').first().evaluate((el) => getComputedStyle(el, '::placeholder').color)).toBe('rgb(92, 138, 104)')
+  expect(await style('body')).toMatchObject({ color: 'rgb(51, 255, 102)', background: 'rgb(0, 0, 0)' })
+  expect((await style('body')).font).toContain('monospace')
+  await page.keyboard.press('Escape')
+  expect((await style('.brand-name')).font).toContain('Courier')
+  expect(await style('.add-project.start')).toMatchObject({ color: 'rgb(51, 255, 102)', background: 'rgb(0, 0, 0)', radius: '0px', caps: 'uppercase' })
+
+  await page.reload()
+  await expect(html).toHaveAttribute('data-theme', 'vdu')
+
+  await open()
+  await expect(dialog.getByRole('radio', { name: 'VDU mode' })).toBeChecked()
+  await dialog.getByRole('radio', { name: 'Light mode' }).check()
+  await page.keyboard.press('Escape')
+  expect(await style('.add-project.start')).toMatchObject({ caps: 'none', radius: '4px' })
+})
+
 test('in the project dialog, AI dropdowns look disabled and show the global default until overridden', async ({ page }) => {
   await addProject(page)
   await newTask(page)

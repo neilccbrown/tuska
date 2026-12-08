@@ -38,11 +38,28 @@ const headings = syntaxHighlighting(HighlightStyle.define([
 ]))
 
 const isDark = () => document.documentElement.dataset.theme === 'dark'
+const isVdu = () => document.documentElement.dataset.theme === 'vdu'
+
+/** VDU mode keeps code green, telling syntax apart by brightness, weight and slant. */
+const vduHighlight = HighlightStyle.define([
+  { tag: tags.comment, color: 'var(--fg-dim)', fontStyle: 'italic' },
+  { tag: [tags.keyword, tags.tagName, tags.strong], color: 'var(--c-running)', fontWeight: 'bold' },
+  { tag: [tags.string, tags.regexp, tags.number, tags.bool], color: '#b8ffcc' },
+  { tag: tags.emphasis, fontStyle: 'italic' },
+  { tag: [tags.link, tags.url], textDecoration: 'underline' },
+  { tag: tags.invalid, color: 'var(--c-error)' },
+])
+const vduTheme = EditorView.theme({
+  '.cm-gutters': { backgroundColor: 'var(--bg)', color: 'var(--fg-dim)', borderColor: 'var(--border)' },
+  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--bg-hover)' },
+  '.cm-cursor': { borderLeft: '0.6em solid color-mix(in srgb, var(--fg) 70%, transparent)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--bg-selected)' },
+}, { dark: true })
 
 /** One highlight style at a time: the light default would otherwise override One Dark's colours and be unreadable. */
-const lightHighlight = () => isDark() ? [] : syntaxHighlighting(defaultHighlightStyle)
+const lightHighlight = () => isDark() ? [] : syntaxHighlighting(isVdu() ? vduHighlight : defaultHighlightStyle)
 // One Dark's grey gutter leaves the line numbers short of 4.5:1, so it takes the app's backgrounds instead.
-const darkTheme = () => isDark()
+const darkTheme = () => isVdu() ? vduTheme : isDark()
   ? [EditorView.theme({ '.cm-gutters': { backgroundColor: 'var(--bg)' }, '.cm-activeLineGutter': { backgroundColor: 'var(--bg-hover)' } }), oneDark]
   : []
 

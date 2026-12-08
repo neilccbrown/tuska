@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import './vdu.css'
 
 import './model/settings'
 import { init } from './model/store'

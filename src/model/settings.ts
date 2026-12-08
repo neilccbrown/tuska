@@ -2,12 +2,15 @@ import { ref, watch } from 'vue'
 import { isHarnessId, type HarnessId } from '../../electron/agentEvents'
 import { ENGAGE_INSTRUCTIONS, type EngageStarter } from './engage'
 
-export type Theme = 'light' | 'dark'
+export type Theme = 'light' | 'dark' | 'vdu'
 
 const THEME_KEY = 'tuska.theme'
 
 function load(): Theme {
-  try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light' } catch { return 'light' }
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    return saved === 'dark' || saved === 'vdu' ? saved : 'light'
+  } catch { return 'light' }
 }
 
 /** The colour theme. Light is the default; changing it restyles the running app via `data-theme` on <html>. */

@@ -36,6 +36,7 @@ export const de: Messages = {
   'settings.appearance': 'Darstellung',
   'settings.light': 'Heller Modus',
   'settings.dark': 'Dunkler Modus',
+  'settings.vdu': 'VDU-Modus',
   'settings.sound': 'Ton',
   'settings.sound.label': 'Einen Ton abspielen, wenn der Agent auf mich wartet',
   'settings.sound.hint': 'Ein kurzer Signalton, wenn eine Aufgabe fertig ist oder deine Antwort braucht. Standardmäßig aus.',

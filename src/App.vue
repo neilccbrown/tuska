@@ -407,6 +407,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           <div class="first-run-theme">
             <label><input v-model="theme" type="radio" name="first-theme" value="light"> {{ t('settings.light') }}</label>
             <label><input v-model="theme" type="radio" name="first-theme" value="dark"> {{ t('settings.dark') }}</label>
+            <label><input v-model="theme" type="radio" name="first-theme" value="vdu"> {{ t('settings.vdu') }}</label>
           </div>
         </div>
       </div>

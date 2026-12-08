@@ -1,0 +1,57 @@
+/*
+ * The "VDU" theme (experimental): a green-phosphor terminal. Everything for it lives here, apart from the editor's
+ * syntax colours (CodeEditor.vue) and the few rules it shares with dark mode. Selectors start with
+ * `:root[data-theme='vdu']`, which also outweighs the components' scoped styles.
+ */
+:root[data-theme='vdu'] {
+  color-scheme: dark;
+  --bg: #000; --fg: #33ff66; --fg-dim: #22c04a; --on-accent: #000; --border: #147a2e;
+  --bg-hover: #04180a; --bg-selected: #07351a; --danger: #ff5f56;
+  --c-idle: #1d9a3c; --c-running: #66ff99; --c-await: #ffb000; --c-await-text: #ffb000; --c-error: #ff5f56; --c-done: #33dd77;
+  --vdu-faint: #5c8a68; /* greyed green, 4.5:1 or better on --bg and --bg-hover only */
+  --vdu-font: ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', 'Courier New', monospace;
+  accent-color: var(--fg);
+}
+/* !important: many components name their own font, in `font` shorthands this has to beat. */
+:root[data-theme='vdu'] *, :root[data-theme='vdu'] *::before, :root[data-theme='vdu'] *::after { font-family: var(--vdu-font) !important; border-radius: 0 !important; }
+:root[data-theme='vdu'] body, :root[data-theme='vdu'] dialog { text-shadow: 0 0 5px color-mix(in srgb, currentColor 55%, transparent); }
+:root[data-theme='vdu'] ::selection { background: var(--fg); color: var(--bg); text-shadow: none; }
+:root[data-theme='vdu'] a { color: var(--fg); text-decoration: underline; }
+:root[data-theme='vdu'] dialog { border: 3px double var(--fg); background: var(--bg); color: var(--fg); }
+:root[data-theme='vdu'] .tooltip { border-color: var(--fg); background: var(--bg); }
+:root[data-theme='vdu'] .agent-status .ok { color: var(--c-done); }
+:root[data-theme='vdu'] .agent-status .warn { color: var(--c-error); }
+
+/*
+ * Buttons: a square outlined box with capital letters, shown in inverse video under the pointer or keyboard focus.
+ * The :not() list is the buttons that are really list rows, menu items, tabs or bare icons.
+ */
+:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']) {
+  --vdu-button: var(--fg);
+  border: 1px solid var(--vdu-button); background: var(--bg); color: var(--vdu-button);
+  text-transform: uppercase; letter-spacing: 0.04em; filter: none;
+}
+/* The main action in a group has a double border. */
+:root[data-theme='vdu'] :is(button.primary, button[type='submit'], .add-project.start) { border: 3px double var(--vdu-button) !important; }
+:root[data-theme='vdu'] button:is(.danger, .deny, .interrupt-btn):not(.task) { --vdu-button: var(--c-error); }
+:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']):is(:hover, :focus-visible, [aria-pressed='true']):not(:disabled) {
+  background: var(--vdu-button); color: var(--bg); text-shadow: none;
+}
+:root[data-theme='vdu'] button:is(:hover, :focus-visible):not(:disabled) :is(small, span) { color: inherit; }
+:root[data-theme='vdu'] :is([role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible, [role='tab'][aria-selected='true']) {
+  background: var(--fg); color: var(--bg); text-shadow: none;
+}
+/* The task-type cards are buttons with a sentence in them: capitals for the title only. */
+:root[data-theme='vdu'] .types button span { text-transform: none; letter-spacing: normal; }
+:root[data-theme='vdu'] :is(select, textarea, input:not([type='radio'], [type='checkbox'])) { background: var(--bg); color: var(--fg); border: 1px solid var(--border); }
+/* Menlo and the like hardly look monospaced in a short heading; Courier's slab serifs do. */
+:root[data-theme='vdu'] .brand-name { font-family: 'Courier New', Courier, monospace !important; font-weight: 700; }
+/*
+ * Secondary text in dialogs: greyer and darker than the main green, and without the glow. This can go further than
+ * --fg-dim elsewhere because dialogs never put it on --bg-selected; it must keep 4.5:1 on --bg and --bg-hover.
+ */
+:root[data-theme='vdu'] dialog { --fg-dim: var(--vdu-faint); }
+:root[data-theme='vdu'] dialog :is(.hint, .help, .opt, .step, .detected, .dim) { text-shadow: none; }
+/* Prompt text that is not the user's own: placeholders (the default prompts) and fields locked to the global value. */
+:root[data-theme='vdu'] ::placeholder { color: var(--vdu-faint); opacity: 1; text-shadow: none; }
+:root[data-theme='vdu'] :is(input, textarea, select):disabled { color: var(--vdu-faint); border-style: dashed; opacity: 1; text-shadow: none; }

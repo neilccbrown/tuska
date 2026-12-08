@@ -37,6 +37,7 @@ export const en = {
   'settings.appearance': 'Appearance',
   'settings.light': 'Light mode',
   'settings.dark': 'Dark mode',
+  'settings.vdu': 'VDU mode',
   'settings.sound': 'Sound',
   'settings.sound.label': 'Play a sound when the agent is waiting for me',
   'settings.sound.hint': 'A short chime when a task finishes or needs your answer. Off by default.',
