@@ -11,6 +11,20 @@ describe('safeRm', () => {
     safeRm(d)
     expect(fs.existsSync(d)).toBe(false)
   })
+  // Like git's object files. Windows will not delete a read-only file, elsewhere a read-only folder keeps its contents.
+  it('deletes read-only files and folders, without changing anything a link points to', () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'saferm-linked-'))
+    fs.writeFileSync(path.join(outside, 'kept'), 'x', { mode: 0o444 })
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saferm-'))
+    fs.mkdirSync(path.join(d, 'objects'))
+    fs.writeFileSync(path.join(d, 'objects', 'pack'), 'x', { mode: 0o444 })
+    fs.symlinkSync(outside, path.join(d, 'objects', 'link'), 'junction') // the type matters only on Windows
+    fs.chmodSync(path.join(d, 'objects'), 0o555)
+    safeRm(d)
+    expect(fs.existsSync(d)).toBe(false)
+    expect(fs.statSync(path.join(outside, 'kept')).mode & 0o200).toBe(0) // still read-only
+    safeRm(outside)
+  })
   it('refuses paths outside the allowed folders, relative paths, and the roots themselves', () => {
     expect(() => safeRm(os.homedir())).toThrow(/Refusing/)
     expect(() => safeRm('/')).toThrow(/Refusing/)

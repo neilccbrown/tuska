@@ -46,10 +46,13 @@ test('files in a checkout can be listed, searched, read and saved, but nothing o
 test('archiving a clean task deletes its working copy, including the commits made there', async ({ world }) => {
   test.setTimeout(180_000)
   const { page, cwd } = await taskIn(world)
+  // If the delete fails the app keeps the copy and only logs why, so listen for that.
+  const errors: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   await ask(page, 'push') // commits a file and pushes it, so there are git objects of the checkout's own
   await taskRow(page, 'Task 1').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Archive' }).click()
-  await expect.poll(() => fs.existsSync(cwd), { timeout: 30_000 }).toBe(false)
+  await expect.poll(() => (fs.existsSync(cwd) ? `still there. ${errors.join('\n')}` : 'deleted'), { timeout: 30_000 }).toBe('deleted')
 })
 
 test('a configured terminal command runs in the checkout, with {path} quoted for the system’s shell', async ({ world }) => {

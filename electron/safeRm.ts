@@ -75,10 +75,26 @@ function guard(action: string, target: unknown): string {
   return target
 }
 
+/** Makes everything under `target` writable by its owner. Links (and Windows junctions) are left alone, never followed. */
+function makeWritable(target: string): void {
+  let stat: fs.Stats
+  try { stat = fs.lstatSync(target) } catch { return }
+  if (stat.isSymbolicLink()) return
+  try { fs.chmodSync(target, stat.mode | 0o200) } catch { /* not ours to change: the delete will say so */ }
+  if (stat.isDirectory()) for (const name of fs.readdirSync(target)) makeWritable(path.join(target, name))
+}
+
 /** Deletes `target` (recursively, ignoring a missing one) after checking it is inside an allowed folder. Throws otherwise. */
 export function safeRm(target: string, opts: { recursive?: boolean; force?: boolean } = { recursive: true, force: true }): void {
   guard('delete', target)
-  fs.rmSync(target, opts)
+  try {
+    fs.rmSync(target, opts)
+  } catch {
+    // Git's object files are read-only, and on Windows the rmSync in Electron's Node (unlike plain Node's) will not
+    // delete those. Elsewhere it is a read-only folder that stops it.
+    makeWritable(target)
+    fs.rmSync(target, opts)
+  }
   audit('delete', target, 'ok')
 }
 
