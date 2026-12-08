@@ -32,3 +32,14 @@ test('the header shows lines added/removed against upstream', async ({ page }) =
   await ask(page, 'make it dirty')
   await expect(page.getByTestId('diffstat')).toContainText('+1 -0')
 })
+
+test('VDU mode shows lines added in yellow, in the header and the task row', async ({ page }) => {
+  await ask(page, 'make it dirty')
+  await expect(stat(page)).toBeVisible()
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'vdu'))
+  await taskRow(page, 'Task 1').hover() // hovering the row must not repaint its counts
+  for (const s of [stat(page), page.getByTestId('diffstat')]) {
+    await expect(s.locator('.add')).toHaveCSS('color', 'rgb(255, 238, 0)')
+    await expect(s.locator('.del')).toHaveCSS('color', 'rgb(255, 95, 86)')
+  }
+})

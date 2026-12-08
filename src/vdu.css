@@ -9,6 +9,7 @@
   --bg-hover: #04180a; --bg-selected: #07351a; --danger: #ff5f56;
   --c-idle: #1d9a3c; --c-running: #66ff99; --c-await: #ffb000; --c-await-text: #ffb000; --c-error: #ff5f56; --c-done: #33dd77;
   --vdu-faint: #5c8a68; /* greyed green, 4.5:1 or better on --bg and --bg-hover only */
+  --vdu-yellow: #ffee00; /* for what must stand out from the green */
   --vdu-font: ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', 'Courier New', monospace;
   accent-color: var(--fg);
 }
@@ -37,7 +38,8 @@
 :root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']):is(:hover, :focus-visible, [aria-pressed='true']):not(:disabled) {
   background: var(--vdu-button); color: var(--bg); text-shadow: none;
 }
-:root[data-theme='vdu'] button:is(:hover, :focus-visible):not(:disabled) :is(small, span) { color: inherit; }
+/* Text inside an inverted button inverts with it. Not in list rows, which keep their own colours. */
+:root[data-theme='vdu'] button:not(.task, .project, .add-task, .new-task, .archived-head, .task-head, .hit, .head, .cog, .icon, .queued-cancel, [role='menuitem'], [role='tab']):is(:hover, :focus-visible):not(:disabled) :is(small, span) { color: inherit; }
 :root[data-theme='vdu'] :is([role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible, [role='tab'][aria-selected='true']) {
   background: var(--fg); color: var(--bg); text-shadow: none;
 }
@@ -55,3 +57,7 @@
 /* Prompt text that is not the user's own: placeholders (the default prompts) and fields locked to the global value. */
 :root[data-theme='vdu'] ::placeholder { color: var(--vdu-faint); opacity: 1; text-shadow: none; }
 :root[data-theme='vdu'] :is(input, textarea, select):disabled { color: var(--vdu-faint); border-style: dashed; opacity: 1; text-shadow: none; }
+/* Project names stand out from their tasks. Brighter and yellower than the amber used for "waiting for you". */
+:root[data-theme='vdu'] .project-row .project { color: var(--vdu-yellow); }
+/* Lines added, in the task header and the sidebar rows. */
+:root[data-theme='vdu'] .diffstat .add { color: var(--vdu-yellow); }

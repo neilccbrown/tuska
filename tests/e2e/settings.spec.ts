@@ -77,6 +77,15 @@ test('VDU mode is green monospace on black, with square buttons, and is remember
   expect(await style('.add-project.start')).toMatchObject({ caps: 'none', radius: '4px' })
 })
 
+test('VDU mode shows project names in yellow', async ({ page }) => {
+  await addProject(page)
+  const name = page.locator('.project-row .project').first()
+  await expect(name).not.toHaveCSS('color', 'rgb(255, 238, 0)')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('radio', { name: 'VDU mode' }).check()
+  await expect(name).toHaveCSS('color', 'rgb(255, 238, 0)')
+})
+
 test('in the project dialog, AI dropdowns look disabled and show the global default until overridden', async ({ page }) => {
   await addProject(page)
   await newTask(page)
