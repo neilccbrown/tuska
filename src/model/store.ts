@@ -2,7 +2,7 @@ import { computed, ref, toRaw, watch } from 'vue'
 import { platform, type CiRun, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
-import { applyAgentEvent, fail, provisionalTitle } from './events'
+import { applyAgentEvent, fail, provisionalTitle, clearBackground } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
 import { harnessOf } from './harness'
 import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor } from './settings'
@@ -666,6 +666,7 @@ export function sendEngage(project: Project, task: Task, text?: string) {
   e.messages.push({ kind: 'user', text: prompt })
   e.status = 'running'
   e.reportedState = undefined
+  clearBackground(e)
   e.runStartedAt = e.lastAt = Date.now()
   const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
   e.runModel = ai.model
@@ -916,6 +917,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   task.reportedState = undefined
   task.effortEstimate = undefined
   task.suggestion = undefined
+  clearBackground(task) // the new run replaces any process still around, whose exit is then not reported
   const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
   const claude = harnessOf(task) === 'claude' // the model and effort lists are Claude's; other agents use their own defaults
   task.runModel = ai.model

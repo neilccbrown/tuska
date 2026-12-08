@@ -411,7 +411,47 @@ describe('background work', () => {
     const task = makeTask()
     ;[toolUse('1', 'Bash', { command: 'x', run_in_background: true }), say('<task-meta>{"state":"resolved"}</task-meta>'), result, { type: 'process_exit', code: 0, stderr: '' }].forEach((e) => apply(task, e))
     expect(task.status).toBe('done')
-    expect(task.background).toBeUndefined()
+    expect(task.backgroundCalls).toBeUndefined()
+  })
+
+  // The shape and order of these events are as recorded from the real CLI.
+  const list = (...ids: string[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map((task_id) => ({ task_id, task_type: 'local_bash' })) })
+  const background = (id: string) => toolUse(id, 'Bash', { command: 'x', run_in_background: true })
+
+  it('keeps waiting for the other jobs when one finishes and wakes the agent', () => {
+    const task = makeTask()
+    ;[background('1'), list('a'), background('2'), list('a', 'b'), say('Waiting.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('background')
+    ;[list('b'), say('One done.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('background')
+    ;[list(), say('Both done.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('awaiting-input')
+  })
+
+  it('waits on a command moved to the background for overrunning its time limit', () => {
+    const task = makeTask()
+    ;[toolUse('1', 'Bash', { command: 'make', timeout: 2000 }), list('a'), toolResult('1', 'moved to the background'), say('Waiting.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('background')
+  })
+
+  it('does not wait on a job that finished before the turn did', () => {
+    const task = makeTask()
+    ;[background('1'), list('a'), list(), say('Already done.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('awaiting-input')
+  })
+
+  it('still has a wakeup to wait for after something else woke the agent, until it is stopped', () => {
+    const task = makeTask()
+    ;[toolUse('1', 'Monitor', {}), list('a'), toolUse('2', 'ScheduleWakeup', { delaySeconds: 60 }), say('Waiting.'), result, list(), say('The monitor fired.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('background')
+    ;[toolUse('3', 'ScheduleWakeup', { stop: true }), say('Stopped the loop.'), result].forEach((e) => apply(task, e))
+    expect(task.status).toBe('awaiting-input')
+  })
+
+  it('forgets it all when the process exits', () => {
+    const task = makeTask()
+    ;[list('a'), toolUse('1', 'ScheduleWakeup', { delaySeconds: 60 }), result, { type: 'process_exit', code: 0, stderr: '' }].forEach((e) => apply(task, e))
+    expect(task).toMatchObject({ status: 'awaiting-input', background: undefined, wakeup: undefined })
   })
 })
 

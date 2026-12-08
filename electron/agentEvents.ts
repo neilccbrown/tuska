@@ -106,6 +106,12 @@ export interface ResultEvent {
 /** The harness's guess at what the user will ask next. It arrives after the run's `result`. */
 export interface SuggestionEvent { type: 'suggestion'; text: string }
 
+/**
+ * Everything the harness is now running in the background (commands, sub-agents, monitors), each time that changes: the
+ * whole list, not a difference. Finishing one of these wakes the agent.
+ */
+export interface BackgroundEvent { type: 'background'; ids: string[] }
+
 /** The agent is paused until the user allows or denies an action. Emitted by the ApprovalBroker, whatever the harness. */
 export interface ApprovalRequestEvent {
   type: 'approval_request'
@@ -129,7 +135,7 @@ export interface RemoteUpdatedEvent { type: 'remote_updated'; superseded?: boole
 
 export type AgentEvent =
   | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | AllowanceEvent | ResultEvent
-  | SuggestionEvent | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
+  | SuggestionEvent | BackgroundEvent | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
 
 /** What a backend can do, so the interface can hide what a harness lacks instead of assuming Claude. */
 export interface BackendCapabilities {

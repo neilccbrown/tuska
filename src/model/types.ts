@@ -133,8 +133,12 @@ export interface Task {
   id: string
   name: string
   status: TaskStatus
-  /** Ids of the tool calls this run started that keep working in the background (see `startsBackgroundWork`). */
+  /** What this run has working in the background, as the harness lists it (the `background` event). */
   background?: string[]
+  /** Background tool calls seen but not (yet) listed by the harness, for a version that sends no list (see `startsBackgroundWork`). */
+  backgroundCalls?: string[]
+  /** This run has a wakeup or cron job set, which no list includes. */
+  wakeup?: boolean
   /** Short label shown in the task list; from the agent, or provisionally from the first prompt. */
   title?: string
   /** True while `title` and `description` are only taken from the first prompt; the agent's first reply replaces them, once. */

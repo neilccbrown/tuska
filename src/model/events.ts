@@ -58,11 +58,19 @@ export function extractEffortEstimate(text: string): { text: string; estimate?: 
 
 /**
  * True for a tool call that carries on after it returns, and whose completion makes the harness wake the agent to write
- * more: a background command or sub-agent, a monitor, a scheduled wakeup or a cron job.
+ * more: a background command or sub-agent, or a monitor.
  */
 export function startsBackgroundWork(name: string, input: Record<string, unknown> | undefined): boolean {
   if (name === 'Bash' || name === 'Agent' || name === 'Task') return input?.run_in_background === true
-  return ['Monitor', 'ScheduleWakeup', 'CronCreate'].includes(name)
+  return name === 'Monitor'
+}
+
+/** True if something will wake the agent after its turn ends. */
+const awaitsWork = (task: Task) => !!(task.background?.length || task.backgroundCalls?.length || task.wakeup)
+
+/** Forgets everything the run was waiting on: its process is gone, or being replaced. */
+export function clearBackground(task: Task) {
+  task.background = task.backgroundCalls = task.wakeup = undefined
 }
 
 /** A short label from a prompt, used until the agent supplies a real title. */
@@ -108,12 +116,13 @@ export function fail(task: Task, text: string) {
   task.status = 'error'
 }
 
-/** A new burst of agent output after the turn ended means the background work finished and woke the agent. */
+/** A new burst of agent output after the turn ended means something woke the agent; other things may still be going. */
 function resumeFromBackground(task: Task) {
   if (task.status !== 'background') return
   task.status = 'running'
   task.suggestion = undefined
-  task.background = undefined // the ones still going will be noticed again if the agent starts them anew
+  // Without the harness's list there is no telling which call finished, so assume it was the only one.
+  task.backgroundCalls = undefined
 }
 
 /**
@@ -162,7 +171,9 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       break
     case 'tool_start':
       resumeFromBackground(task)
-      if (startsBackgroundWork(ev.name, ev.input) && !ev.parentId) (task.background ??= []).push(ev.id)
+      if (startsBackgroundWork(ev.name, ev.input) && !ev.parentId) (task.backgroundCalls ??= []).push(ev.id)
+      // A wakeup that fires leaves nothing behind to say so, but then the process soon exits, which settles the task.
+      if ((ev.name === 'ScheduleWakeup' || ev.name === 'CronCreate') && !ev.parentId) task.wakeup = ev.input?.stop === true ? undefined : true
       task.messages.push({ kind: 'tool', id: ev.id, name: ev.name, input: ev.input ?? {}, status: 'running', parentId: ev.parentId })
       break
     case 'tool_end': {
@@ -184,12 +195,17 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
         // The agent's turn is over. If it says the original request is resolved the task is done (the user
         // can still come back with more); otherwise it's waiting for us.
         // Unless background work is pending: the process stays alive and will write more once that finishes.
-        if (task.background?.length) { task.status = 'background'; break } // keep reportedState for when it settles
+        if (awaitsWork(task)) { task.status = 'background'; break } // keep reportedState for when it settles
         task.status = task.reportedState === 'resolved' ? 'done' : 'awaiting-input'
       }
       task.reportedState = undefined
       break
     }
+    case 'background':
+      // The status is left alone: when a job ends, either the agent wakes or its process exits.
+      task.background = ev.ids.length ? ev.ids : undefined
+      task.backgroundCalls = undefined // the list is the better record
+      break
     case 'suggestion':
       if (task.status !== 'running') task.suggestion = ev.text // while running it would be about an earlier reply
       break
@@ -199,7 +215,7 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       break
     case 'process_exit':
       // The process is gone, so whatever it was waiting for can no longer wake it.
-      task.background = undefined
+      clearBackground(task)
       if (task.status === 'background') {
         task.status = task.reportedState === 'resolved' ? 'done' : 'awaiting-input'
         task.reportedState = undefined

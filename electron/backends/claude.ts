@@ -218,6 +218,8 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
   const parentId: string | undefined = ev?.parent_tool_use_id ?? undefined
   switch (ev?.type) {
     case 'system': {
+      // Includes a command moved to the background because it overran its time limit, which no tool call announces.
+      if (ev.subtype === 'background_tasks_changed' && Array.isArray(ev.tasks)) return [{ type: 'background', ids: ev.tasks.map((t: any) => String(t?.task_id)) }]
       if (ev.subtype !== 'init') return []
       const names = Array.isArray(ev.slash_commands) ? ev.slash_commands.filter((n: unknown): n is string => typeof n === 'string') : undefined
       return [{
