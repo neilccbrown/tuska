@@ -58,7 +58,7 @@ Quite possibly.  I designed what I wanted in a few days without looking around a
 
 ## Where and why did the project originate?
 
-I had been finding traditional IDEs to be less useful for me in the age of AI coding.  They didn't suit the workflows I had fallen into (whether or not those workflows are wise...).  I went to [Dagstuhl seminar 26492](https://www.dagstuhl.de/en/seminars/seminar-calendar/seminar-details/26492) and went to a session focused on tool building.  With encouragement from Bonita Sharif, and in discussion with Martin Kropp (and later on, Alexandre Bergel and Fabian Beck) I started creating Tuska.  It only took about two hours until I was "dogfooding" (developing Tuska inside itself) and I think this can be useful for me for now.
+I had been finding traditional IDEs to be less useful for me in the age of AI coding.  They didn't suit the workflows I had fallen into (whether or not those workflows are wise...).  I went to [Dagstuhl seminar 26492](https://www.dagstuhl.de/26492) and went to a session focused on tool building.  With encouragement from Bonita Sharif, and in discussion with Martin Kropp (and later on, Alexandre Bergel and Fabian Beck) I started creating Tuska.  It only took about two hours until I was "dogfooding" (developing Tuska inside itself) and I think this can be useful for me for now.
 
 ## Where did the name Tuska come from?
 
@@ -88,7 +88,7 @@ That said, if there is something you think is sensible, then file an issue and I
 
 ## You're a researcher; is this software research-informed?
 
-Afraid not -- not really.  My research is mainly in programming education, so tools for professionals are outside my expertise.  That said, the idea for the Engage button did arise in discussions with other researchers at [the seminar](https://www.dagstuhl.de/en/seminars/seminar-calendar/seminar-details/26492) and from [this article](https://thelastsoftwareengineer.substack.com/p/productive-friction-keep-learning) by researchers about ways to continue learning in the face of AI.  At the moment this is aimed at professionals, but juniors and seniors might find it useful.  I wouldn't recommend it for students.  My best guess at the moment as to how to learn to program is to first learn to code by writing it directly and then transition to using AI once you are comfortable with manual coding.  As Willingham suggests, ["Students should only use AI for things they already know how to do well."](https://dtwuva.substack.com/p/students-should-only-use-ai-for-things)  
+Afraid not -- not really.  My research is mainly in programming education, so tools for professionals are outside my expertise.  That said, the idea for the Engage button did arise in discussions with other researchers at [the seminar](https://www.dagstuhl.de/26492) and from [this article](https://thelastsoftwareengineer.substack.com/p/productive-friction-keep-learning) by researchers about ways to continue learning in the face of AI.  At the moment this is aimed at professionals, but juniors and seniors might find it useful.  I wouldn't recommend it for students.  My best guess at the moment as to how to learn to program is to first learn to code by writing it directly and then transition to using AI once you are comfortable with manual coding.  As Willingham suggests, ["Students should only use AI for things they already know how to do well."](https://dtwuva.substack.com/p/students-should-only-use-ai-for-things)  
 
 ## Configuration (optional, for power users)
 
