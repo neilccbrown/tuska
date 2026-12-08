@@ -10,7 +10,7 @@ test('offers the predicted next prompt under the placeholder, and Ctrl-Space fil
   const box = prompt(page)
 
   // Nothing to offer before anything has been sent: Ctrl-Space does nothing.
-  await expect(box).toHaveAttribute('placeholder', /^Prompt \([^\n]*\)$/)
+  await expect(box).toHaveAttribute('placeholder', 'Describe what you want done')
   await box.press('Control+Space')
   await expect(box).toHaveValue('')
 

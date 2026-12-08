@@ -20,7 +20,7 @@ import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -119,11 +119,13 @@ const progressPending = computed(() => props.task.messages.some((m) => m.kind ==
 const canEngage = () => !!props.task.type && props.task.checkout?.state === 'ready'
 const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !!draft.value.trim()
 
-// On a task with no type yet the first keystroke turns it into a free text task. The text is read from the box itself:
+// On a task with no type yet the first keystroke turns it into a free text task, and emptying the box again is reported
+// so that an unsent task can offer the type choices once more. The text is read from the box itself:
 // `draft` only catches up when the parent re-renders, and passing on its old value would undo the latest keypress.
 function onInput(e: Event) {
   const { value } = e.target as HTMLTextAreaElement
-  if (!props.task.type && value) emit('freeText', value)
+  if (!value) emit('emptied')
+  else if (!props.task.type) emit('freeText', value)
 }
 function submit() { if (canSend()) emit('send') }
 // "/" command completion: offered while the whole draft is a "/word"; Esc hides it until the draft changes.

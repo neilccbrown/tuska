@@ -407,6 +407,14 @@ export function startFreeText(task: Task, text: string) {
   task.pickingIssue = undefined
 }
 
+/** The user emptied the prompt box: while nothing has been sent, the task goes back to choosing its type. */
+export function emptiedPrompt(task: Task) {
+  if (task.messages.length || task.queued?.length) return
+  task.type = undefined
+  task.draft = ''
+  task.pickingIssue = undefined
+}
+
 /** The prompt text that asks the agent to fix a ticket. Includes the URL so the agent can read the full discussion. */
 export const issuePrompt = (prefix: string, issue: Pick<Issue, 'key' | 'title' | 'url'>) => `${prefix}${issue.key} ${issue.title}\n${issue.url}\n`
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, API, mockClone, freshApp, prompt, clickNewTask } from './helpers'
+import { addProject, API, mockClone, freshApp, prompt, clickNewTask, newTask, ask } from './helpers'
 
 const issue = (n: number, title: string, over = {}) => ({
   id: String(n), key: `#${n}`, title, url: `https://github.com/up/stream/issues/${n}`, state: 'open',
@@ -106,6 +106,36 @@ test('the prompt box does not move when typing turns the new task into a free te
   await prompt(page).fill('h')
   await expect(page.getByRole('button', { name: /Address CI failure/ })).toBeHidden()
   expect(await prompt(page).boundingBox()).toEqual(before)
+})
+
+test('emptying an unsent prompt brings the task choices back', async ({ page }) => {
+  const choice = page.getByRole('button', { name: /Address CI failure/ })
+  await clickNewTask(page)
+  // After typing, deleted with the keyboard.
+  await prompt(page).pressSequentially('hi')
+  await expect(choice).toBeHidden()
+  await prompt(page).press('Backspace')
+  await expect(choice).toBeHidden()
+  await prompt(page).press('Backspace')
+  await expect(choice).toBeVisible()
+  await expect(prompt(page)).toBeFocused()
+  // After picking a choice.
+  await choice.click()
+  await expect(prompt(page)).toHaveValue(/^The CI build is failing/)
+  await prompt(page).fill('')
+  await expect(choice).toBeVisible()
+  // And the box still starts a free text task afterwards.
+  await prompt(page).pressSequentially('again')
+  await expect(choice).toBeHidden()
+  await expect(prompt(page)).toHaveValue('again')
+})
+
+test('emptying the prompt after sending does not bring the task choices back', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'implement the thing')
+  await prompt(page).fill('more')
+  await prompt(page).fill('')
+  await expect(page.getByText('What kind of task is this?')).toHaveCount(0)
 })
 
 test('the choice survives switching to another task and back', async ({ page }) => {

@@ -55,11 +55,11 @@ export const taskRow = (page: Page, name: string) =>
   page.locator(`.task[title="${name}"], .task[title^="${name}: "], .task[data-tip="${name}"], .task[data-tip^="${name}: "]`)
 export const prompt = (page: Page) => page.locator('form.input textarea')
 
-/** On the task-type picker: types into the free text box, which opens the chat, then empties the prompt again. */
+/** On the task-type picker: types into the free text box, which opens the chat. The typed text is left there, as
+ * emptying the box again would bring the picker back. */
 export async function chooseFreeText(page: Page) {
   await prompt(page).fill('x')
-  await expect(prompt(page)).toBeVisible()
-  await prompt(page).fill('')
+  await expect(page.getByText('What kind of task is this?')).toBeHidden()
 }
 
 /** Opens the given project row's right-click menu and chooses New task. */
@@ -75,11 +75,11 @@ export async function clickNewTask(page: Page, which: 'first' | 'last' = 'first'
   await page.getByRole('menuitem', { name: 'New task' }).click()
 }
 
-/** Adds a task, chooses a type, and waits for its checkout to finish cloning. */
+/** Adds a task and, for a type other than free text, chooses it. A free text task is left on the picker with an empty
+ * prompt: typing into it (as `ask` does) is what chooses free text. */
 export async function newTask(page: Page, type = 'Free text prompt') {
   await clickNewTask(page)
-  if (type === 'Free text prompt') await chooseFreeText(page)
-  else await page.getByRole('button', { name: new RegExp(type) }).click()
+  if (type !== 'Free text prompt') await page.getByRole('button', { name: new RegExp(type) }).click()
   await expect(prompt(page)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeDisabled() // empty prompt
 }

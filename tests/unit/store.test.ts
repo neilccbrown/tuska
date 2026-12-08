@@ -979,6 +979,29 @@ describe('choosing a ticket to fix', () => {
     expect(t.type).toBe('prompt')
     expect(t.draft).toBe('hi')
   })
+  it('returns to type selection when the prompt of an unsent task is emptied', () => {
+    const t = S.projects.value[0].tasks[0]
+    for (const type of ['prompt', 'fix-ci', 'fix-issue'] as const) {
+      S.chooseType(t, type)
+      S.emptiedPrompt(t)
+      expect(t.type).toBeUndefined()
+      expect(t.pickingIssue).toBeFalsy()
+      expect(t.draft).toBe('')
+    }
+    S.emptiedPrompt(t) // already there
+    expect(t.type).toBeUndefined()
+  })
+  it('keeps the type when the prompt is emptied after something was sent or queued', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-ci')
+    t.messages.push({ kind: 'user', text: 'go' })
+    S.emptiedPrompt(t)
+    expect(t.type).toBe('fix-ci')
+    t.messages = []
+    t.queued = [{ id: 'q', text: 'later' }]
+    S.emptiedPrompt(t)
+    expect(t.type).toBe('fix-ci')
+  })
 })
 
 describe('auto-fetching the shared history', () => {

@@ -27,7 +27,7 @@ import { defaultHarness, harnessFor, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
-  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, confirmArchive, pickIssue, cancelIssuePicker,
+  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, cancelIssuePicker,
   projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive,
 } from './model/store'
 
@@ -343,6 +343,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           v-model:draft="selected.task.draft"
           @pick="chooseType(selected.task, $event)"
           @free-text="startFreeText(selected.task, $event)"
+          @emptied="emptiedPrompt(selected.task)"
           @edit-file="onShowTaskFiles(selected.task.id)"
           @send="sendPrompt(selected.task)"
           @progress="askProgress(selected.task)"
