@@ -415,6 +415,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
         <p class="empty">{{ t('app.noProjects') }}</p>
         <button class="add-project start" @click="projectDialog = 'new'">{{ t('app.addProject') }}</button>
         <p class="empty hint">{{ t('app.projectExplain') }}</p>
+        <p class="disclaimer" data-testid="disclaimer">{{ t('app.disclaimer') }} <a href="https://code.claude.com/docs/en/sandbox-environments" target="_blank" rel="noopener noreferrer">{{ t('app.sandboxAdvice') }}</a></p>
         <p v-if="agentProblems[defaultHarness] || agentsOk[defaultHarness]" class="agent-status" :class="{ bad: agentProblems[defaultHarness] }" data-testid="agent-status">
           <template v-if="agentProblems[defaultHarness]">
             <span class="warn" aria-hidden="true">&#9650;</span>
@@ -543,6 +544,7 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .first-run-prefs select { font: inherit; }
 .first-run-theme { display: flex; gap: 12px; }
 .empty.hint { max-width: 36em; }
+.disclaimer { max-width: 25em; margin: 12px 0 0; font-size: 0.846rem; color: var(--fg-dim); text-align: center; }
 .add-project.start { margin: 8px 0 0; padding: 5px 14px; color: var(--on-accent); background: var(--c-running); border-color: var(--c-running); }
 .add-project.start:hover, .add-project.start:focus-visible { color: var(--on-accent); background: var(--c-running); filter: brightness(1.12); }
 </style>

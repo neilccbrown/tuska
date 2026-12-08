@@ -11,6 +11,8 @@ test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
 test('starts empty, with an empty URL field in the new-project dialog', async ({ page }) => {
   await expect(page.getByText('To get started, add a new project')).toBeVisible()
+  await expect(page.getByTestId('disclaimer')).toHaveText(/^Warning: .*consider sandboxing them/)
+  await expect(page.getByRole('link', { name: 'Sandboxing advice' })).toHaveAttribute('href', 'https://code.claude.com/docs/en/sandbox-environments')
   await page.getByRole('button', { name: '+ Add project' }).click()
   await expect(page.getByLabel('Origin repository URL')).toHaveValue('')
 })

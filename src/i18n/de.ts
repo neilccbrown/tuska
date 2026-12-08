@@ -288,6 +288,8 @@ export const de: Messages = {
   'app.agent.settings': "KI-Einstellungen öffnen",
   'app.updateTo': 'Auf {version} aktualisieren',
   'app.projectExplain': 'Ein Projekt ist ein Git-Remote-Repository, an dem Sie arbeiten möchten.',
+  'app.disclaimer': 'Warnung: Tuska führt KI-Programmieragenten auf Ihrem Rechner aus, die dort großen Schaden anrichten können. Seien Sie beim Einsatz lokaler KI-Agenten vorsichtig und erwägen Sie, sie in einer Sandbox auszuführen.',
+  'app.sandboxAdvice': 'Tipps zum Sandboxing',
   'app.taskExplain': 'Eine Aufgabe ist eine KI-Sitzung (meist kurzlebig), in der Sie an einem Punkt arbeiten.',
   'app.noTasks': 'Fügen Sie zum Start diesem Projekt eine Aufgabe hinzu',
   'app.noTasksMany': 'Klicken Sie links bei einem Projekt auf „Aufgabe hinzufügen“, um eine neue Aufgabe anzulegen',

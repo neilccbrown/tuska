@@ -289,6 +289,8 @@ export const en = {
   'app.agent.settings': "Open the AI settings",
   'app.updateTo': 'Update to {version}',
   'app.projectExplain': 'A project is a remote Git repository that you want to work on.',
+  'app.disclaimer': 'Warning: Tuska runs AI coding agents on your machine, which can potentially wreak havoc. Exercise caution when using local AI agents and consider sandboxing them.',
+  'app.sandboxAdvice': 'Sandboxing advice',
   'app.taskExplain': 'A task is an AI session (usually short-lived) for working on one item.',
   'app.noTasks': 'To get started, add a task to this project',
   'app.noTasksMany': 'Click add task on the left-hand side for a project to add a new task',

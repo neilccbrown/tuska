@@ -288,6 +288,8 @@ export const fr: Messages = {
   'app.agent.settings': "Ouvrir les réglages de l’IA",
   'app.updateTo': 'Passer à {version}',
   'app.projectExplain': 'Un projet est un dépôt Git distant sur lequel vous souhaitez travailler.',
+  'app.disclaimer': 'Attention : Tuska exécute des agents de programmation IA sur votre machine, où ils peuvent faire des ravages. Soyez prudent avec les agents IA locaux et envisagez de les isoler dans un bac à sable.',
+  'app.sandboxAdvice': 'Conseils sur l’isolation',
   'app.taskExplain': 'Une tâche est une session d’IA (généralement de courte durée) pour travailler sur un point précis.',
   'app.noTasks': 'Pour commencer, ajoutez une tâche à ce projet',
   'app.noTasksMany': 'Cliquez sur « ajouter une tâche » à gauche, sous un projet, pour créer une nouvelle tâche',
