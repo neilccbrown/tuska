@@ -136,11 +136,15 @@ test('the wizard suggests a run command for a runnable project, and the answer i
   await expect(page.getByTestId('run-log')).toContainText('hello from cli-app')
 })
 
-test('the wizard omits the run command when nothing can be guessed', async ({ page }) => {
+test('the wizard still has a run command page, left blank, when nothing can be guessed', async ({ page }) => {
   const dialog = await toStep2(page, FIXTURE_URL)
   await expect(dialog.getByTestId('detected')).toHaveText('No web project detected.')
-  await expect(dialog).toContainText('Step 2 of 2')
-  await expect(dialog.getByRole('button', { name: 'Next >' })).toHaveCount(0)
+  await expect(dialog).toContainText('Step 2 of 3')
+  await dialog.getByRole('button', { name: 'Next >' }).click()
+  await expect(dialog).toContainText('Step 3 of 3')
+  await expect(dialog.getByLabel('Run command')).toHaveValue('')
+  await dialog.getByRole('button', { name: 'Add project' }).click()
+  await expect(dialog).toBeHidden()
 })
 
 test('the wizard’s run command can be blanked, so the first Run asks', async ({ page }) => {
@@ -150,8 +154,9 @@ test('the wizard’s run command can be blanked, so the first Run asks', async (
   await expect(ask(page)).toBeVisible()
 })
 
-test('a web app offers a dev server command in the wizard, and no run command', async ({ page }) => {
+test('a web app offers a dev server command in the wizard, and a blank run command', async ({ page }) => {
   const dialog = await toStep2(page, WEB_URL)
   await expect(dialog.getByLabel('Dev server command')).toBeVisible()
-  await expect(dialog.getByLabel('Run command')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Next >' }).click()
+  await expect(dialog.getByLabel('Run command')).toHaveValue('')
 })

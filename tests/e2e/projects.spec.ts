@@ -32,6 +32,7 @@ test('validates URLs, then clones and adds a project named after the repository'
   await clone.click()
 
   await expect(dialog.getByTestId('detected')).toHaveText('No web project detected.')
+  await dialog.getByRole('button', { name: 'Next >' }).click()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(project(page, 'origin')).toBeVisible()
 })
@@ -65,6 +66,7 @@ test('step two detects a web project, guesses its command, and offers contribute
   await expect(dialog.getByText('Commit and push to origin main, rebasing if necessary')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Edit' })).toHaveCount(0)
   await dialog.getByLabel('Other contribute command').fill('Open a merge request')
+  await dialog.getByRole('button', { name: 'Next >' }).click()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(project(page, 'webapp')).toBeVisible()
 
@@ -103,13 +105,14 @@ test('step two pre-selects pull requests, "pull request created" and the develop
   // Going back and forth keeps what the user changed.
   await dialog.getByRole('radio', { name: 'CI has passed' }).check()
   await dialog.getByRole('textbox', { name: /^Target branch/ }).fill('bad branch')
-  await expect(dialog.getByRole('button', { name: 'Add project' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeDisabled()
   await dialog.getByRole('textbox', { name: /^Target branch/ }).fill('origin/main')
   await dialog.getByRole('button', { name: '< Back' }).click()
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog.getByRole('radio', { name: 'CI has passed' })).toBeChecked()
   await expect(dialog.getByRole('textbox', { name: /^Target branch/ })).toHaveValue('origin/main')
 
+  await dialog.getByRole('button', { name: 'Next >' }).click()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(project(page, 'wizard-suggest')).toBeVisible()
   const settings = await openProjectSettings(page)

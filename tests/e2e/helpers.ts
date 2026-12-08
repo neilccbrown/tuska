@@ -38,12 +38,9 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
   if (doneWhen) await dialog.getByRole('radio', { name: doneWhen }).check()
   // With an upstream the wizard pre-selects a pull request; tests that push by the global prompt need the push preset.
   if (contribute) await dialog.getByRole('radio', { name: contribute }).check()
-  // A third page exists only for a project we could guess a run command for; cleared by default so the first Run asks.
-  const next = dialog.getByRole('button', { name: 'Next >' })
-  if (await next.count()) {
-    await next.click()
-    await dialog.getByLabel('Run command').fill(runCommand)
-  } else expect(runCommand).toBe('')
+  await dialog.getByRole('button', { name: 'Next >' }).click()
+  // Cleared by default (even if one was guessed) so the first Run asks.
+  await dialog.getByLabel('Run command').fill(runCommand)
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 }

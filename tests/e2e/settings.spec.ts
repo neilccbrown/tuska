@@ -243,6 +243,7 @@ test('the new-project wizard offers three ways of being Done, CI passing by defa
   await expect(dialog.getByRole('radio', { name: 'A pull request has been created' })).not.toBeChecked()
   await dialog.getByRole('radio', { name: 'A pull request has been created' }).check()
   await expect(dialog.getByLabel('Dev server command')).toHaveCount(0) // not a web project
+  await dialog.getByRole('button', { name: 'Next >' }).click()
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 

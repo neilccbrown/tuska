@@ -71,8 +71,6 @@ const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.
 const contribute = computed(() => texts.value[choice.value].trim())
 const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
 const canAdd = computed(() => !!contribute.value && !targetError.value)
-/** The run command has a page of its own, which only exists if one could be guessed. */
-const lastStep = computed(() => (detection.value?.runCommands?.length ? 3 : 2))
 
 watch(() => props.open, async (open) => {
   if (open) {
@@ -167,12 +165,12 @@ function cancel() {
 
 async function submit() {
   if (step.value === 1) void clone()
-  else if (step.value < lastStep.value) {
-    if (!canAdd.value) return
+  else if (!canAdd.value) return
+  else if (step.value === 2) {
     step.value = 3
     await nextTick()
     runInput.value?.select()
-  } else if (canAdd.value) emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
+  } else emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
 }
 </script>
 
@@ -256,11 +254,11 @@ async function submit() {
       </template>
 
       <div class="buttons">
-        <span class="step">{{ step === 1 ? t('project.dlg.stepFirst') : t('project.dlg.step', { n: step, total: lastStep }) }}</span>
+        <span class="step">{{ t('project.dlg.step', { n: step }) }}</span>
         <button type="button" @click="cancel">{{ t('common.cancel') }}</button>
         <button v-if="step > 1" type="button" @click="step = step === 3 ? 2 : 1">{{ t('project.back') }}</button>
         <button v-if="step === 1" type="submit" class="primary" :disabled="!urlsOk || cloning">{{ cloning ? t('project.cloningBtn') : t('project.clone') }}</button>
-        <button v-else type="submit" class="primary" :disabled="!canAdd">{{ step < lastStep ? t('project.next') : t('project.add') }}</button>
+        <button v-else type="submit" class="primary" :disabled="!canAdd">{{ step === 2 ? t('project.next') : t('project.add') }}</button>
       </div>
     </form>
   </dialog>
