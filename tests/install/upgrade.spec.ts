@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as current from '../e2e/helpers'
@@ -8,69 +8,109 @@ import { installer } from './installers'
 
 /**
  * TUSKA_INSTALLER          the package just built
- * TUSKA_PREVIOUS_INSTALLER the latest published one
- * TUSKA_EXPECTED_VERSION   the version of the package just built
- * TUSKA_PREVIOUS_TESTS     optional: the e2e helpers as they were for the previous version, whose interface may differ
+ * TUSKA_EXPECTED_VERSION   its version
+ * TUSKA_PREVIOUS_INSTALLER the latest published release
+ * TUSKA_CANDIDATE_INSTALLER the latest published release candidate
+ * TUSKA_PREVIOUS_TESTS, TUSKA_CANDIDATE_TESTS
+ *                          optional: the e2e helpers as they were for those versions, whose interfaces may differ
  */
-const { TUSKA_INSTALLER: next, TUSKA_PREVIOUS_INSTALLER: previous, TUSKA_EXPECTED_VERSION: version, TUSKA_PREVIOUS_TESTS: previousTests } = process.env
+const { TUSKA_INSTALLER: next, TUSKA_EXPECTED_VERSION: version, ...env } = process.env
+const release = { from: env.TUSKA_PREVIOUS_INSTALLER, tests: env.TUSKA_PREVIOUS_TESTS }
+const candidate = { from: env.TUSKA_CANDIDATE_INSTALLER, tests: env.TUSKA_CANDIDATE_TESTS }
+
+const SCENARIOS = [
+  { name: 'from the latest release', ...release, whileRunning: false },
+  { name: 'from the latest release candidate', ...candidate, whileRunning: false },
+  { name: 'while the old version is open', ...release, whileRunning: true },
+]
 
 const versionIn = (file: string) => /^Tuska-(.+?)-(?:linux|windows)-/.exec(path.basename(file))![1]
 
 const appInfo = (page: Page) => page.evaluate(() => (window as unknown as { electronAPI: { getAppInfo(): Promise<{ version: string }> } }).electronAPI.getAppInfo())
 
-test('upgrading from the previous release keeps projects and conversations, and uninstalling keeps them too', async () => {
-  test.skip(!next || !previous, 'needs TUSKA_INSTALLER and TUSKA_PREVIOUS_INSTALLER')
-  // It installs over any real copy and uses the real data folder, as an upgrade would.
-  expect(process.env.CI, 'only for a CI runner').toBeTruthy()
-  const old: typeof current = previousTests ? await import(path.resolve(previousTests, 'helpers.ts')) : current
-  const pkg = installer()
-  const scratch = tempDir()
-  const env = {
-    CLAUDE_BIN: scriptBin(path.resolve('tests/fixtures/fake-claude.mjs')),
-    CLAUDE_CONFIG_DIR: path.join(scratch, 'claude-config'),
-    TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*',
-    TUSKA_ALLOW_LOCAL_GIT: '1',
-  }
-  process.env.TUSKA_ELECTRON_EXE = pkg.exe
-  const open = async () => {
-    const launched = await launchApp(undefined, env)
-    return { ...launched, userData: await launched.app.evaluate(({ app }) => app.getPath('userData')) }
-  }
+const hasExited = (app: ElectronApplication) => app.process().exitCode !== null || app.process().signalCode !== null
 
-  let userData = ''
-  let checkout = ''
-  await test.step(`install ${versionIn(previous!)} and use it`, async () => {
-    pkg.install(previous!)
-    pkg.expectInstalled(versionIn(previous!))
-    const { app, page, userData: dir } = await open()
-    userData = dir
-    await old.addProject(page, repoWith({ 'README.md': 'hello\n' }))
-    await old.newTask(page)
-    await old.ask(page, 'before the upgrade')
-    checkout = await checkoutPath(page)
-    await page.waitForTimeout(2000) // for the state to be saved
-    await closeApp(app)
-  })
+for (const { name, from, tests, whileRunning } of SCENARIOS) {
+  test(`upgrading ${name} keeps projects and conversations, and uninstalling keeps them too`, async () => {
+    test.skip(!next || !from, 'needs TUSKA_INSTALLER and an earlier package')
+    // It installs over any real copy and uses the real data folder, as an upgrade would.
+    expect(process.env.CI, 'only for a CI runner').toBeTruthy()
+    const old: typeof current = tests ? await import(path.resolve(tests, 'helpers.ts')) : current
+    const pkg = installer()
+    const scratch = tempDir()
+    const appEnv = {
+      CLAUDE_BIN: scriptBin(path.resolve('tests/fixtures/fake-claude.mjs')),
+      CLAUDE_CONFIG_DIR: path.join(scratch, 'claude-config'),
+      TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*',
+      TUSKA_ALLOW_LOCAL_GIT: '1',
+    }
+    process.env.TUSKA_ELECTRON_EXE = pkg.exe
+    const apps: ElectronApplication[] = []
+    let installed = false
+    let userData = ''
+    const open = async () => {
+      const launched = await launchApp(undefined, appEnv)
+      apps.push(launched.app)
+      return { ...launched, userData: await launched.app.evaluate(({ app }) => app.getPath('userData')) }
+    }
 
-  await test.step(`upgrade to ${version}`, async () => {
-    pkg.install(next!)
-    pkg.expectInstalled(version!)
-  })
+    try {
+      let checkout = ''
+      let running: { app: ElectronApplication; page: Page } | undefined
+      await test.step(`install ${versionIn(from!)} and use it`, async () => {
+        await pkg.install(from!)
+        installed = true
+        pkg.expectInstalled(versionIn(from!))
+        const { app, page, userData: dir } = await open()
+        userData = dir
+        await old.addProject(page, repoWith({ 'README.md': 'hello\n' }))
+        await old.newTask(page)
+        await old.ask(page, 'before the upgrade')
+        checkout = await checkoutPath(page)
+        await page.waitForTimeout(2000) // for the state to be saved
+        if (whileRunning) running = { app, page }
+        else await closeApp(app)
+      })
 
-  await test.step('carry on where it left off', async () => {
-    const { app, page, userData: dir } = await open()
-    expect((await appInfo(page)).version).toBe(version)
-    expect(dir).toBe(userData)
-    await current.taskRow(page, 'Task 1').click()
-    await expect(page.getByText('You said: before the upgrade')).toBeVisible()
-    expect(fs.existsSync(path.join(checkout, 'README.md'))).toBe(true)
-    await current.ask(page, 'after the upgrade')
-    await expect(page.getByText('Session was resumed.')).toBeVisible()
-    await closeApp(app)
-  })
+      await test.step(`upgrade to ${version}`, async () => {
+        await pkg.install(next!)
+        pkg.expectInstalled(version!)
+      })
 
-  await test.step('uninstall', async () => {
-    await pkg.uninstall()
-    expect(fs.existsSync(path.join(userData, 'state.json'))).toBe(true)
+      if (running) {
+        const { app, page } = running
+        await test.step(pkg.closesRunningApp ? 'the installer closed the old version' : 'the old version carries on until closed', async () => {
+          if (pkg.closesRunningApp) await expect.poll(() => hasExited(app), { timeout: 60_000 }).toBe(true)
+          else {
+            expect((await appInfo(page)).version).toBe(versionIn(from!))
+            await closeApp(app)
+            await expect.poll(() => hasExited(app)).toBe(true)
+          }
+        })
+      }
+
+      await test.step('carry on where it left off', async () => {
+        const { app, page, userData: dir } = await open()
+        expect((await appInfo(page)).version).toBe(version)
+        expect(dir).toBe(userData)
+        await current.taskRow(page, 'Task 1').click()
+        await expect(page.getByText('You said: before the upgrade')).toBeVisible()
+        expect(fs.existsSync(path.join(checkout, 'README.md'))).toBe(true)
+        await current.ask(page, 'after the upgrade')
+        await expect(page.getByText('Session was resumed.')).toBeVisible()
+        await closeApp(app)
+      })
+
+      await test.step('uninstall', async () => {
+        await pkg.uninstall()
+        installed = false
+        expect(fs.existsSync(path.join(userData, 'state.json'))).toBe(true)
+      })
+    } finally {
+      // The next scenario starts from nothing, whatever happened to this one.
+      for (const app of apps) if (!hasExited(app)) await closeApp(app)
+      if (installed) await pkg.uninstall().catch((e) => console.error('Could not uninstall', e))
+      if (userData) fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    }
   })
-})
+}

@@ -1,12 +1,15 @@
 import { expect } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { promisify } from 'node:util'
 
 /** What the tests need of a system's package: the Windows installer, or the .deb. */
 export interface Installer {
   /** Installs over whatever is there, as a person running the download would. */
-  install(file: string): void
+  install(file: string): Promise<void>
+  /** Whether installing closes a copy that is open, or leaves it running on what it had loaded. */
+  closesRunningApp: boolean
   /** The installed program. */
   exe: string
   /** Checks everything the package puts on the system for this version. */
@@ -16,6 +19,10 @@ export interface Installer {
 }
 
 const run = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+
+/** Without blocking: the test must still answer an app it started, which an installer may be asking to close. */
+const runAsync = (command: string, args: string[], opts: { windowsVerbatimArguments?: boolean } = {}) =>
+  promisify(execFile)(command, args, { ...opts, maxBuffer: 16 * 1024 * 1024 })
 
 const powershell = (script: string) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]).trim()
 
@@ -38,9 +45,10 @@ function windows(): Installer {
   let installed = false
   return {
     exe,
-    install(file) {
+    closesRunningApp: true,
+    async install(file) {
       // /D must come last and unquoted, even with spaces in it. Only the first install is told where.
-      execFileSync(path.resolve(file), installed ? ['/S'] : ['/S', `/D=${dir}`], { windowsVerbatimArguments: true, stdio: 'inherit' })
+      await runAsync(path.resolve(file), installed ? ['/S'] : ['/S', `/D=${dir}`], { windowsVerbatimArguments: true })
       installed = true
     },
     expectInstalled(version) {
@@ -68,12 +76,13 @@ function debian(): Installer {
   }
   return {
     exe,
+    closesRunningApp: false,
     // Without --allow-downgrades, so apt refuses if the new version does not sort after the old.
-    install(file) {
+    async install(file) {
       const args = ['apt-get', 'install', '-y', path.resolve(file)]
-      try { run('sudo', args) } catch {
-        run('sudo', ['apt-get', 'update'])
-        run('sudo', args)
+      try { await runAsync('sudo', args) } catch {
+        await runAsync('sudo', ['apt-get', 'update'])
+        await runAsync('sudo', args)
       }
     },
     expectInstalled(version) {

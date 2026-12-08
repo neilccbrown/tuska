@@ -79,26 +79,34 @@ jobs:
           # The packaged app carries the version chosen above rather than package.json's.
           TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
 
-      # Install the latest published release, use it, upgrade it to this build and uninstall. Skipped only while there is
-      # no release to upgrade from.
-      - name: Fetch the previous release
+      # Install an earlier package, use it, upgrade it to this build and uninstall: from the latest release and from the
+      # latest candidate, and with the app open. Skipped only while there is nothing to upgrade from.
+      - name: Fetch the previous release and release candidate
         if: matrix.previous
         run: |
-          tag=$(gh release list --exclude-pre-releases --exclude-drafts --json tagName --jq "[.[].tagName | select(. != \"$GITHUB_REF_NAME\")][0] // empty")
-          if [[ -z "$tag" ]]; then echo "::warning::No earlier release to test upgrading from"; exit 0; fi
-          gh release download "$tag" --pattern "$PATTERN" --dir previous
-          # Its interface is driven by the test helpers written for it.
-          git fetch --depth 1 origin tag "$tag"
-          mkdir -p tests/.tmp/previous
-          for f in helpers env; do git show "$tag:tests/e2e/$f.ts" > "tests/.tmp/previous/$f.ts"; done
-          echo "PREVIOUS_INSTALLER=$(ls previous/*)" >> "$GITHUB_ENV"
+          # fetch <variable prefix> <folder> <whether a pre-release>
+          fetch() {
+            tag=$(gh release list --exclude-drafts --limit 50 --json tagName,isPrerelease \
+              --jq "[.[] | select(.isPrerelease == $3) | .tagName | select(. != \"$GITHUB_REF_NAME\")][0] // empty")
+            if [[ -z "$tag" ]]; then echo "::warning::No earlier $2 to test upgrading from"; return; fi
+            echo "Upgrading from the $2 $tag"
+            gh release download "$tag" --pattern "$PATTERN" --dir "previous/$2"
+            # Its interface is driven by the test helpers written for it.
+            git fetch --depth 1 origin tag "$tag"
+            mkdir -p "tests/.tmp/previous/$2"
+            for f in helpers env; do git show "$tag:tests/e2e/$f.ts" > "tests/.tmp/previous/$2/$f.ts"; done
+            echo "$1_INSTALLER=$(ls previous/$2/*)" >> "$GITHUB_ENV"
+            echo "$1_TESTS=tests/.tmp/previous/$2" >> "$GITHUB_ENV"
+          }
+          fetch PREVIOUS release false
+          fetch CANDIDATE candidate true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PATTERN: ${{ matrix.previous }}
 
       - name: Test installing, upgrading and uninstalling
-        if: matrix.previous && env.PREVIOUS_INSTALLER
+        if: matrix.previous && (env.PREVIOUS_INSTALLER || env.CANDIDATE_INSTALLER)
         run: |
           export TUSKA_INSTALLER=$(ls release/${PATTERN})
           ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npx playwright test -c playwright.install.config.ts
@@ -106,7 +114,9 @@ jobs:
         env:
           PATTERN: ${{ matrix.previous }}
           TUSKA_PREVIOUS_INSTALLER: ${{ env.PREVIOUS_INSTALLER }}
-          TUSKA_PREVIOUS_TESTS: tests/.tmp/previous
+          TUSKA_PREVIOUS_TESTS: ${{ env.PREVIOUS_TESTS }}
+          TUSKA_CANDIDATE_INSTALLER: ${{ env.CANDIDATE_INSTALLER }}
+          TUSKA_CANDIDATE_TESTS: ${{ env.CANDIDATE_TESTS }}
           TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
           TUSKA_ELECTRON_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
 
