@@ -20,8 +20,8 @@ test('after a prompt the meter shows the account’s 5-hour usage, its reset cou
   const five = meter(page).locator('.five')
   await expect(five.locator('.pct')).toHaveText(/^40\/\d+%$/) // the fake account starts at 40%, shown as used/elapsed
   await expect(five.locator('.bars')).toHaveAttribute('aria-valuenow', '40')
-  await expect(five.locator('.bars')).toHaveAttribute('title', /\nresets in 2h/) // window set to reset in 150 minutes
-  await expect(five).not.toContainText('resets in')                 // the countdown lives in the tooltip only
+  await expect(five.locator('.bars')).toHaveAttribute('title', /\nResets in 2h.* at \d{1,2}:\d{2}/) // window set to reset in 150 minutes
+  await expect(five).not.toContainText('Resets in')                 // the countdown lives in the tooltip only
   await expect(five.locator('.track')).toHaveCount(2)               // usage bar above the time bar
   await expect(five.locator('.time .fill')).toHaveCSS('width', /.+/)
   await expect(five.locator('.bars')).toHaveClass(/\bok\b/)          // 40% used after 50% of the time: under pace
@@ -34,8 +34,8 @@ test('shows the 7-day window as well', async ({ page }) => {
   const week = meter(page).locator('.week')
   await expect(week.locator('.pct')).toHaveText(/^32\/\d+%$/)
   await expect(week.locator('.bars')).toHaveAttribute('aria-valuenow', '32')
-  await expect(week.locator('.bars')).toHaveAttribute('title', /\nresets \w{3}/) // absolute end, e.g. "resets Sun, 18:00"
-  await expect(week).not.toContainText('resets')
+  await expect(week.locator('.bars')).toHaveAttribute('title', /\nResets \w{3}/) // absolute end, e.g. "Resets Sun, 18:00"
+  await expect(week).not.toContainText('Resets')
   await expect(week.locator('.track')).toHaveCount(2)
   await expect(week.locator('.bars')).toHaveClass(/\bok\b/) // 32% used after ~57% of the week: under pace
   await expect(week.locator('.rate')).toHaveText(/· \d+%\/d/)

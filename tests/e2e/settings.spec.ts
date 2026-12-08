@@ -351,8 +351,8 @@ test('French also translates the usage meter, New project and the Engage/Upload/
   await page.getByRole('combobox', { name: 'Language' }).selectOption('fr')
   await page.getByRole('dialog', { name: 'Paramètres' }).getByRole('button', { name: 'Fermer' }).click()
 
-  await expect(page.locator('.usage .five .bars')).toHaveAttribute('title', /réinitialisation dans 2h/)
-  await expect(page.locator('.usage .five .bars')).not.toHaveAttribute('title', /resets in/)
+  await expect(page.locator('.usage .five .bars')).toHaveAttribute('title', /Réinitialisation dans 2h.* à \d{1,2}:\d{2}/)
+  await expect(page.locator('.usage .five .bars')).not.toHaveAttribute('title', /Resets in/)
   await expect(page.getByRole('button', { name: '+ Ajouter un projet' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approfondir' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Téléverser' })).toBeVisible()
@@ -372,7 +372,7 @@ test('German is offered in the language picker and translates the main screen', 
   await dialog.getByRole('button', { name: 'Schließen' }).click()
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
-  await expect(page.locator('.usage .five .bars')).toHaveAttribute('title', /Zurücksetzung in 2h/)
+  await expect(page.locator('.usage .five .bars')).toHaveAttribute('title', /Zurücksetzung in 2h.* um \d{1,2}:\d{2}/)
   await expect(page.getByRole('button', { name: '+ Projekt hinzufügen' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Vertiefen' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hochladen' })).toBeVisible()

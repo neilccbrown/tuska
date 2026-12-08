@@ -19,7 +19,11 @@ const fiveExpired = computed(() => windowExpired(five.value, now.value))
 const sevenExpired = computed(() => windowExpired(seven.value, now.value))
 
 const pct = (u: number) => Math.round(u * 100)
-const resetIn = computed(() => (five.value && !fiveExpired.value ? formatDuration(five.value.resetsAt * 1000 - now.value) : undefined))
+/** A short window's reset is given both ways: how long from now, and the time of day. */
+const resetsInAt = (resetsAt: number) => t('usage.resetsInAt', {
+  time: formatDuration(resetsAt * 1000 - now.value),
+  when: new Date(resetsAt * 1000).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' }),
+})
 const rate = computed(() => (fiveExpired.value ? undefined : burnRate(five.value, usage.value.history)))
 /** An even pace uses 20% of the 5-hour window each hour. */
 const fast = computed(() => paceLevel(rate.value) !== undefined)
@@ -53,7 +57,7 @@ const usedTitle = (u: number, el: number, reset: string | undefined) =>
 const fiveTitle = computed(() => {
   if (!five.value) return 'No usage reading yet. It appears after the first prompt runs.'
   if (fiveExpired.value) return 'That 5-hour window has since reset; a new reading arrives with the next prompt.'
-  return usedTitle(pct(five.value.utilization), elapsed.value, resetIn.value ? t('usage.resetsIn', { time: resetIn.value }) : undefined)
+  return usedTitle(pct(five.value.utilization), elapsed.value, resetsInAt(five.value.resetsAt))
 })
 const weekTitle = computed(() => {
   if (!seven.value) return ''
@@ -83,7 +87,9 @@ function rowsFor(a: Allowance, id: string): Row[] {
     const used = expired ? 0 : Math.round(w.utilization * 100)
     const el = w.minutes && w.resetsAt !== undefined && !expired ? Math.round(windowProgress({ utilization: 0, resetsAt: w.resetsAt, at: 0 }, now.value, w.minutes * 60) * 100) : undefined
     const diff = el === undefined ? (used >= 90 ? 4 : 0) : used - el
-    const reset = w.resetsAt !== undefined && !expired ? t('usage.resetsIn', { time: formatDuration(w.resetsAt * 1000 - now.value) }) : undefined
+    const reset = w.resetsAt === undefined || expired ? undefined
+      : w.minutes === 300 ? resetsInAt(w.resetsAt)
+      : t('usage.resetsIn', { time: formatDuration(w.resetsAt * 1000 - now.value) })
     const label = w.label ?? (w.minutes ? windowLabel(w.minutes) : '')
     return {
       key: `${id}${i}`, label, pct: used, elapsed: el, level: diff > 3 ? 'high' : diff >= -3 && used > 0 ? 'mid' : 'ok',

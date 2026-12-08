@@ -144,6 +144,7 @@ export const de: Messages = {
   'usage.sevenDay': 'Nutzung der letzten sieben Tage',
   'usage.resetsIn': 'Zurücksetzung in {time}',
   'usage.resetsAt': 'Zurücksetzung {when}',
+  'usage.resetsInAt': 'Zurücksetzung in {time} um {when}',
   'usage.windowReset': 'Zeitfenster zurückgesetzt, warte auf eine neue Messung',
   'usage.weekWindowReset': 'Zeitfenster zurückgesetzt',
   'usage.noReading': 'noch keine Messung',
