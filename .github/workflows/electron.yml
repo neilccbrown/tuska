@@ -2,7 +2,7 @@ name: Electron
 
 on:
   workflow_dispatch:
-  # Tags are made by `node scripts/release.mjs rc|release`: vYYYY.MMDD.N-rc.M is a candidate, vYYYY.MMDD.N a release.
+  # Tags are made by `node scripts/release.mjs rc|release|promote`: vYYYY.MMDD.N-rc.M is a candidate, vYYYY.MMDD.N a release.
   push:
     tags: ['v*']
 

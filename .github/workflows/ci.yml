@@ -83,7 +83,9 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
       - name: Install Playwright's Chromium
-        run: npx playwright install --with-deps chromium
+        # No --with-deps: it runs apt-get, which can take many minutes when Ubuntu's mirrors are slow, and the runner
+        # image already has the libraries Chromium needs.
+        run: npx playwright install chromium
 
       - name: Browser tests
         run: npx playwright test --shard=${{ matrix.shard }}/4

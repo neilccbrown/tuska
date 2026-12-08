@@ -9,9 +9,10 @@
   with no behaviour worth asserting (typos, copy tweaks, pure renames).
 - **Releases are made by tagging, never by editing `package.json`'s version.** Versions are `YYYY.MMDD.N` (MMDD
   unpadded, N counts releases that day). When asked to "make a release candidate", make sure the work is committed and
-  pushed to `main`, then run `node scripts/release.mjs rc` (add `--dry-run` to preview). When asked to "release this
-  candidate" (or "release rc X"), run `node scripts/release.mjs release [rc-tag]`; it tags the candidate's own commit.
-  Both refuse to tag a commit CI has not passed on, so wait for CI after pushing; don't work around the refusal.
+  pushed to `main`, then run `node scripts/release.mjs rc` (add `--dry-run` to preview). When asked to "make a release",
+  do the same but run `node scripts/release.mjs release`; don't make a candidate first. When asked to "release this
+  candidate" (or "release rc X"), run `node scripts/release.mjs promote [rc-tag]`; it tags the candidate's own commit.
+  All three refuse to tag a commit CI has not passed on, so wait for CI after pushing; don't work around the refusal.
   `node scripts/release.mjs status` shows the latest release and open candidate. Pushing the tag makes
   `.github/workflows/electron.yml` build all platforms and publish a GitHub release (candidates are pre-releases).
   Don't hand-build tags; the script computes the next number.
