@@ -8,7 +8,7 @@ import type { DirectRun } from '../approvals'
 import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
 import { safeRm, safeWrite } from '../safeRm'
-import { devServerEnv } from '../setup'
+import { devServerEnv, stopAgent } from '../setup'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
@@ -212,7 +212,7 @@ export class PiBackend implements AgentBackend {
     const close = () => {
       if (child.stdin.writableEnded) return
       child.stdin.end()
-      killer = setTimeout(() => child.kill('SIGKILL'), KILL_AFTER_MS)
+      killer = setTimeout(() => stopAgent(child, 'SIGKILL'), KILL_AFTER_MS)
     }
     const settle = (error?: string) => {
       if (!state.resultSent) ctx.emit(piResult(state, error ?? state.error))

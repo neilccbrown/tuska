@@ -2,7 +2,8 @@ import { expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { addProject, ask, newTask } from '../e2e/helpers'
-import { checkoutPath, expectGone, lockfile, repoWith, test } from './helpers'
+import { npmBinDir, npmGlobalInstall } from '../npmGlobal'
+import { checkoutPath, expectGone, lockfile, repoWith, test, useAgentForProject } from './helpers'
 
 // The programs the app starts are where Windows, Linux and a packaged build differ most: npm is a .cmd file on Windows,
 // stopping a process tree works differently on each, and the port guard has to be read from outside the app's archive.
@@ -89,3 +90,37 @@ test('a run command shows its output, and Stop and quitting end everything it st
   await app.close()
   for (const pid of second) await expectGone(pid)
 })
+
+// Windows does not stop what a program started when the program is killed, so the app has to.
+for (const agent of ['claude', 'codex']) {
+  test(`interrupting ${agent}, and quitting, also stop the command it is running`, async ({ world }) => {
+    test.setTimeout(240_000)
+    // Installed as with npm, so that the app starts Node itself. The tests' usual launcher on Windows would stop
+    // everything under it of its own accord.
+    const root = path.join(world.scratch, 'npm')
+    npmGlobalInstall(root, agent, `fake-${agent}.mjs`)
+    const bin = path.join(npmBinDir(path.join(root, 'prefix')), process.platform === 'win32' ? `${agent}.cmd` : agent)
+    const pidFile = path.join(world.scratch, 'command.pid')
+    const { app, page } = await world.launch({ [`${agent.toUpperCase()}_BIN`]: bin, FAKE_CLAUDE_COMMAND_PID_FILE: pidFile, CODEX_FAKE_COMMAND_PID_FILE: pidFile })
+    await addProject(page, repoWith({ 'README.md': 'hello\n' }))
+    if (agent !== 'claude') await useAgentForProject(page, agent)
+    await newTask(page)
+
+    const commandStarted = async () => {
+      await expect.poll(() => (fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8')) : 0), { timeout: 30_000 }).toBeGreaterThan(0)
+      const pid = Number(fs.readFileSync(pidFile, 'utf8'))
+      fs.rmSync(pidFile)
+      return pid
+    }
+    await ask(page, 'run-command', false)
+    const first = await commandStarted()
+    await page.getByTestId('interrupt').click()
+    await expectGone(first)
+
+    await ask(page, 'run-command again', false)
+    const second = await commandStarted()
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 }) // "Quit anyway"
+    await app.close()
+    await expectGone(second)
+  })
+}

@@ -26,7 +26,8 @@
  *   "which sandbox" - also reports whether it was started with sandbox settings (--settings) and what they enable
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   FAKE_CLAUDE_SIGNED_OUT=<file> - while that file exists, is signed out (`auth login` removes it)
- *   "expire-midway" (with FAKE_CLAUDE_SIGNED_OUT set) - signs out part-way through the run and fails as the real CLI does
+ *   "run-command" - starts a command that never ends (its id goes in FAKE_CLAUDE_COMMAND_PID_FILE) and waits
+ *   "expire-midway" - fails part-way through as the real CLI does when its sign-in expires (and signs out, if FAKE_CLAUDE_SIGNED_OUT is set)
  *   FAKE_CLAUDE_PID_FILE set - writes its process id there as a run starts (to check the app really stops it)
  *   "--tools" given (the Engage pane's read-only session) - also reports the tools, permission mode and whether an approval tool was wired up
  *   "question"   - reports state needs-input (it is waiting for an answer)
@@ -44,6 +45,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { startCommand } from './run-command.mjs'
 
 const args = process.argv.slice(2)
 // The app's startup check (electron/backends/claude.ts): installed, and signed in. Answer at once rather than waiting for a prompt.
@@ -166,8 +168,8 @@ process.stdin.on('end', async () => {
   toolResult('tool_2', '1\thello')
   rateEvent(turnCost / 2) // a reading part-way through the run, as the real CLI emits one per request
 
-  if (/expire-midway/.test(prompt) && signedOutFile) {
-    fs.writeFileSync(signedOutFile, '')
+  if (/expire-midway/.test(prompt)) {
+    if (signedOutFile) fs.writeFileSync(signedOutFile, '')
     out({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 401 · OAuth token has expired · Please run /login', duration_ms: 1, num_turns: 1, total_cost_usd: total, permission_denials: [] })
     process.exitCode = 1
     return
@@ -210,6 +212,10 @@ process.stdin.on('end', async () => {
     }
   }
 
+  if (/run-command/.test(prompt)) {
+    startCommand(process.env.FAKE_CLAUDE_COMMAND_PID_FILE)
+    await new Promise((r) => setTimeout(r, 60_000))
+  }
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
   if (/glacial/i.test(prompt)) await new Promise((r) => setTimeout(r, 4000))
   if (/endless/i.test(prompt)) await new Promise((r) => setTimeout(r, 20000))

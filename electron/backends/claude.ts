@@ -6,7 +6,7 @@ import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '..
 import { command, desktopClaude, resolveBinary } from '../bin'
 import { readCommandDescriptions, readDefaultEffort } from '../commands'
 import { buildEnv } from '../env'
-import { devServerEnv } from '../setup'
+import { devServerEnv, stopAgent } from '../setup'
 import { runInTerminal } from '../tools'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
@@ -357,6 +357,6 @@ export class ClaudeBackend implements AgentBackend {
 
     // Prompt goes via stdin so it can never be mistaken for a CLI flag.
     child.stdin.end(req.prompt)
-    return { interrupt: () => { child.kill() } }
+    return { interrupt: () => { stopAgent(child) } }
   }
 }

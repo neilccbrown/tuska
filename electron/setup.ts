@@ -199,6 +199,15 @@ export function killTree(child: ChildProcess) {
   } catch { child.kill() }
 }
 
+/**
+ * Stops an agent's CLI. It is asked to stop, and stops the commands it is running itself. Windows has no way to ask: a
+ * killed program is simply gone and what it started carries on, so the whole tree is killed there.
+ */
+export function stopAgent(child: ChildProcess, signal?: NodeJS.Signals) {
+  if (process.platform === 'win32') killTree(child)
+  else child.kill(signal)
+}
+
 function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => void, timeoutMs: number, baseEnv: NodeJS.ProcessEnv): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
     const bin = resolveBinary(plan.manager)

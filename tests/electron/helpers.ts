@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { openProjectSettings } from '../e2e/helpers'
 import { scriptBin } from '../scriptBin'
 import { git, tmpDir } from '../unit/helpers'
 
@@ -36,16 +37,18 @@ function appEnv(extra: Record<string, string>): Record<string, string> {
 }
 
 /**
- * Starts the app with the given user-data folder, so it never touches the developer's real state. Runs the build in this
+ * Starts the app with the given user-data folder, so it never touches the developer's real state (only the installer
+ * tests, on CI, leave it out and use the real one). Runs the build in this
  * checkout, or the packaged or installed app named by TUSKA_ELECTRON_EXE. TUSKA_ELECTRON_SANDBOX=1 leaves Chromium's
  * sandbox on (Playwright otherwise turns it off), as it is for people who install the app.
  */
-export async function launchApp(userData: string, extra: Record<string, string> = {}, edit?: (env: Record<string, string>) => void): Promise<Launched> {
+export async function launchApp(userData: string | undefined, extra: Record<string, string> = {}, edit?: (env: Record<string, string>) => void): Promise<Launched> {
   const exe = process.env.TUSKA_ELECTRON_EXE
   const env = appEnv(extra)
   edit?.(env)
   const app = await electron.launch({
-    ...(exe ? { executablePath: path.resolve(exe), args: [`--user-data-dir=${userData}`] } : { args: ['.', `--user-data-dir=${userData}`] }),
+    ...(exe ? { executablePath: path.resolve(exe) } : {}),
+    args: [...(exe ? [] : ['.']), ...(userData ? [`--user-data-dir=${userData}`] : [])],
     env,
     chromiumSandbox: process.env.TUSKA_ELECTRON_SANDBOX === '1',
   })
@@ -97,6 +100,16 @@ export async function closeApp(app: ElectronApplication) {
     await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 })
     await app.close()
   } catch { /* already gone */ }
+}
+
+/** Overrides the (first) project's coding agent in its settings. */
+export async function useAgentForProject(page: Page, harness: string) {
+  const settings = await openProjectSettings(page)
+  await settings.getByRole('tab', { name: 'AI' }).click()
+  await settings.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
+  await settings.getByRole('combobox', { name: 'Coding agent for new tasks in this project' }).selectOption(harness)
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeHidden()
 }
 
 /** A committed repository holding these files (paths use "/"), as a URL the app can clone. */
