@@ -144,7 +144,7 @@ describe('pipelines as runs', () => {
   it('lets stuck-run and verdict classification apply', () => {
     const now = Date.parse('2026-12-02T12:00:00Z')
     const old = pipelineAsRun(pipe(1, 'pending', { created_at: '2026-08-01T00:00:00Z' }))
-    expect(classifyRuns([old, pipelineAsRun(pipe(2, 'pending', { created_at: '2026-12-02T11:00:00Z' }))], 'queued', now)).toMatchObject({ live: 1, stale: [{ name: 'Pipeline #1 (main)' }] })
+    expect(classifyRuns([old, pipelineAsRun(pipe(2, 'pending', { created_at: '2026-12-02T11:00:00Z' }))], 'queued', now)).toMatchObject({ live: [{ name: 'Pipeline #2', branch: 'main' }], stale: [{ name: 'Pipeline #1 (main)' }] })
     expect(classifyCommitRuns([pipelineAsRun(pipe(1, 'success')), pipelineAsRun(pipe(2, 'failed'))])).toMatchObject({ state: 'failed', failedName: 'Pipeline #2 (main)' })
   })
 })
@@ -216,6 +216,8 @@ describe('GitLab status figures', () => {
     const s = await getGitLabStats('https://gitlab.com/g/p', 'https://gitlab.com/g/p')
     expect(s).toMatchObject({ issues: 7, ciQueued: 1, ciRunning: 1, issuesRepo: 'g/p', ciRepo: 'g/p', authenticated: false, errors: {} })
     expect(s.ciStale).toMatchObject([{ name: 'Pipeline #2 (main)', status: 'queued' }])
+    expect(s.ciLive).toHaveLength(2)
+    expect(s.ciLive).toEqual(expect.arrayContaining([{ name: 'Pipeline #1', status: 'queued', branch: 'main' }, { name: 'Pipeline #3', status: 'in_progress', branch: 'main' }]))
     expect(s.anonymousReason).toMatch(/glab/)
   })
   it('reports a failing figure without losing the others', async () => {

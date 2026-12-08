@@ -438,6 +438,8 @@ export const en = {
   'status.issues.many': '{n} open issues',
   'status.ci.idle': 'CI idle',
   'status.ci.running': 'CI: {n} running',
+  'status.ci.runningList': 'Running: {runs}',
+  'status.ci.queuedList': 'Queued: {runs}',
   'status.ci.passed': 'CI passed on the latest commit',
   'status.ci.failed': 'CI failed on the latest commit',
   'status.ci.failedName': 'CI failed on the latest commit: {name}',

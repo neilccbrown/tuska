@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { ProjectStats } from '../model/store'
 import { t } from '../i18n'
+import { ciTooltip } from '../model/ciTooltip'
 
 const props = defineProps<{ stats?: ProjectStats; supported: boolean }>()
 
@@ -12,6 +13,8 @@ const ci = computed(() => {
   if (!s.ciQueued && !s.ciRunning) return t('status.ci.idle')
   return t('status.ci.running', { n: s.ciQueued ? `${s.ciRunning}+${s.ciQueued}` : s.ciRunning })
 })
+/** What is running and queued; hovering the CI text shows this instead of the line's tooltip. */
+const ciTitle = computed(() => ciTooltip(props.stats?.ciLive))
 /** Whether CI passed on the latest commit: a tick or a cross, or nothing while any CI is running or queued, or the verdict is unknown. */
 const verdict = computed(() => {
   if (props.stats?.ciRunning || props.stats?.ciQueued) return undefined
@@ -42,8 +45,8 @@ const title = computed(() => {
       <a v-if="issues && issuesUrl" class="ci-link" :href="issuesUrl" target="_blank" rel="noopener noreferrer">{{ issues }}</a>
       <span v-else-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
-      <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
-      <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>
+      <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" :title="ciTitle" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
+      <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :title="ciTitle"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>
       <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? t('status.partial') : t('status.unavailable') }}</span>
     </template>
   </div>

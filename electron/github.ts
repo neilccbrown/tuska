@@ -16,6 +16,8 @@ export interface RepoStats {
   authenticated?: boolean
   /** When `authenticated` is false: why the user's `gh` login was not used. */
   anonymousReason?: string
+  /** The runs counted in ciQueued and ciRunning. */
+  ciLive?: LiveRun[]
   /** Which host the figures came from, e.g. "GitHub" (set by forge.ts). */
   forge?: string
   /** The page listing the CI runs (set by forge.ts). */
@@ -26,6 +28,12 @@ export interface RepoStats {
   ciStale?: StaleRun[]
   /** CI's verdict on the planet's latest commit, when the caller supplied that commit. */
   ciLatest?: CommitCi
+}
+
+export interface LiveRun {
+  name: string
+  status: 'queued' | 'in_progress'
+  branch?: string
 }
 
 export interface StaleRun {
@@ -39,14 +47,14 @@ export interface StaleRun {
 export const STALE_AFTER_MS = 24 * 60 * 60 * 1000
 
 /** Splits workflow runs into live ones (counted) and stuck ones (reported separately). */
-export function classifyRuns(runs: any[], status: StaleRun['status'], now = Date.now()): { live: number; stale: StaleRun[] } {
-  let live = 0
+export function classifyRuns(runs: any[], status: StaleRun['status'], now = Date.now()): { live: LiveRun[]; stale: StaleRun[] } {
+  const live: LiveRun[] = []
   const stale: StaleRun[] = []
   for (const r of runs) {
     const created = Date.parse(r.created_at)
     if (Number.isFinite(created) && now - created > STALE_AFTER_MS) {
       stale.push({ name: String(r.name ?? r.display_title ?? 'workflow'), status, createdAt: String(r.created_at), url: String(r.html_url ?? '') })
-    } else live++
+    } else live.push({ name: String(r.label ?? r.name ?? r.display_title ?? 'workflow'), status, ...(r.head_branch ? { branch: String(r.head_branch) } : {}) })
   }
   return { live, stale }
 }
@@ -165,7 +173,8 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
         if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
         const { live, stale } = classifyRuns(body.workflow_runs, status)
         if (stale.length) stats.ciStale = [...(stats.ciStale ?? []), ...stale]
-        return live
+        if (live.length) stats.ciLive = [...(stats.ciLive ?? []), ...live]
+        return live.length
       }))
     ci('ciQueued', 'queued')
     ci('ciRunning', 'in_progress')

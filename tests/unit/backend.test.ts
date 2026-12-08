@@ -233,21 +233,21 @@ describe('CI run classification (stuck runs are not "queued")', () => {
   const run = (created: string, name = 'CI') => ({ name, created_at: created, html_url: `https://x/${name}` })
 
   it('counts recent runs as live', () => {
-    expect(classifyRuns([run('2026-12-02T11:00:00Z'), run('2026-12-01T13:00:00Z')], 'queued', now)).toEqual({ live: 2, stale: [] })
+    expect(classifyRuns([run('2026-12-02T11:00:00Z'), run('2026-12-01T13:00:00Z')], 'queued', now)).toMatchObject({ live: { length: 2 }, stale: [] })
   })
   it('reports runs older than a day as stale instead of counting them', () => {
     const r = classifyRuns([run('2026-08-06T21:25:34Z', 'Deploy to GitHub Pages'), run('2026-12-02T11:59:00Z')], 'queued', now)
-    expect(r.live).toBe(1)
+    expect(r.live).toHaveLength(1)
     expect(r.stale).toEqual([{ name: 'Deploy to GitHub Pages', status: 'queued', createdAt: '2026-08-06T21:25:34Z', url: 'https://x/Deploy to GitHub Pages' }])
   })
   it('treats the 24 hour boundary as live up to, and stale after, exactly a day', () => {
-    expect(classifyRuns([run('2026-12-01T12:00:00Z')], 'queued', now).live).toBe(1)
+    expect(classifyRuns([run('2026-12-01T12:00:00Z')], 'queued', now).live).toHaveLength(1)
     expect(classifyRuns([run('2026-12-01T11:59:59Z')], 'queued', now).stale).toHaveLength(1)
   })
   it('counts a run with an unreadable date rather than hiding it', () => {
-    expect(classifyRuns([{ name: 'x', created_at: 'nonsense' }], 'in_progress', now)).toEqual({ live: 1, stale: [] })
+    expect(classifyRuns([{ name: 'x', created_at: 'nonsense' }], 'in_progress', now)).toMatchObject({ live: { length: 1 }, stale: [] })
   })
-  it('handles no runs', () => expect(classifyRuns([], 'queued', now)).toEqual({ live: 0, stale: [] }))
+  it('handles no runs', () => expect(classifyRuns([], 'queued', now)).toEqual({ live: [], stale: [] }))
 })
 
 describe('agent permission mode', () => {

@@ -61,7 +61,7 @@ const checkShas = (shas: unknown) => { if (!Array.isArray(shas) || shas.length >
 function mergeStats(parts: RepoStats[]): RepoStats {
   const out: RepoStats = { errors: {} }
   for (const p of parts) {
-    for (const k of ['issues', 'ciQueued', 'ciRunning', 'issuesRepo', 'ciRepo', 'ciLatest', 'ciLink', 'issuesLink'] as const) if (p[k] !== undefined) (out as any)[k] = p[k]
+    for (const k of ['issues', 'ciQueued', 'ciRunning', 'ciLive', 'issuesRepo', 'ciRepo', 'ciLatest', 'ciLink', 'issuesLink'] as const) if (p[k] !== undefined) (out as any)[k] = p[k]
     Object.assign(out.errors, p.errors)
     if (p.ciStale) out.ciStale = [...(out.ciStale ?? []), ...p.ciStale]
   }

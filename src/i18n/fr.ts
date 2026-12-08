@@ -437,6 +437,8 @@ export const fr: Messages = {
   'status.issues.many': '{n} tickets ouverts',
   'status.ci.idle': 'CI inactive',
   'status.ci.running': 'CI : {n} en cours',
+  'status.ci.runningList': 'En cours : {runs}',
+  'status.ci.queuedList': 'En attente : {runs}',
   'status.ci.passed': 'La CI a réussi sur le dernier commit',
   'status.ci.failed': 'La CI a échoué sur le dernier commit',
   'status.ci.failedName': 'La CI a échoué sur le dernier commit : {name}',

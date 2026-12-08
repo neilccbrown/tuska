@@ -111,6 +111,8 @@ export interface RepoStats {
   errors: Partial<Record<'issues' | 'ciQueued' | 'ciRunning' | 'ciLatest', string>>
   issuesRepo?: string
   ciRepo?: string
+  /** The runs counted in ciQueued and ciRunning. */
+  ciLive?: { name: string; status: 'queued' | 'in_progress'; branch?: string }[]
   /** True if fetched with the user's own login (`gh` / `glab`); false if anonymously (tightly rate-limited). */
   authenticated?: boolean
   /** When `authenticated` is false: why the user's login was not used. */

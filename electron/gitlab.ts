@@ -89,6 +89,8 @@ export function pipelineAsRun(p: any): any {
   return {
     id: p?.id,
     name: `Pipeline #${p?.id}${p?.ref ? ` (${p.ref})` : ''}`,
+    // The name without the branch, for where the branch is shown separately.
+    label: `Pipeline #${p?.id}`,
     status: finished ? 'completed' : p?.status === 'running' ? 'in_progress' : 'queued',
     conclusion: finished ? FINISHED[p.status] : null,
     created_at: p?.created_at,
@@ -129,7 +131,8 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
       job(key, glGet(ciRepo, `${projectApi(ciRepo)}/pipelines`, { status: gitlabStatus, per_page: '100' }, via).then((body) => {
         const { live, stale } = classifyRuns(pipelines(body), status)
         if (stale.length) stats.ciStale = [...(stats.ciStale ?? []), ...stale]
-        return live
+        if (live.length) stats.ciLive = [...(stats.ciLive ?? []), ...live]
+        return live.length
       }))
     ci('ciQueued', 'pending', 'queued')
     ci('ciRunning', 'running', 'in_progress')
