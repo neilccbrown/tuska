@@ -26,6 +26,7 @@
  *   "which sandbox" - also reports whether it was started with sandbox settings (--settings) and what they enable
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
  *   FAKE_CLAUDE_SIGNED_OUT=<file> - while that file exists, is signed out (`auth login` removes it)
+ *   "expire-midway" (with FAKE_CLAUDE_SIGNED_OUT set) - signs out part-way through the run and fails as the real CLI does
  *   FAKE_CLAUDE_PID_FILE set - writes its process id there as a run starts (to check the app really stops it)
  *   "--tools" given (the Engage pane's read-only session) - also reports the tools, permission mode and whether an approval tool was wired up
  *   "question"   - reports state needs-input (it is waiting for an answer)
@@ -164,6 +165,13 @@ process.stdin.on('end', async () => {
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
   rateEvent(turnCost / 2) // a reading part-way through the run, as the real CLI emits one per request
+
+  if (/expire-midway/.test(prompt) && signedOutFile) {
+    fs.writeFileSync(signedOutFile, '')
+    out({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 401 · OAuth token has expired · Please run /login', duration_ms: 1, num_turns: 1, total_cost_usd: total, permission_denials: [] })
+    process.exitCode = 1
+    return
+  }
 
   if (/\b(push|commit)\b/i.test(prompt)) {
     const sh = (cmd) => execSync(cmd, { cwd, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 'f', GIT_AUTHOR_EMAIL: 'f@f', GIT_COMMITTER_NAME: 'f', GIT_COMMITTER_EMAIL: 'f@f' } })

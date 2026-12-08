@@ -1,5 +1,4 @@
 import { expect, type Page } from '@playwright/test'
-import fs from 'node:fs'
 import path from 'node:path'
 import { addProject, ask, newTask } from '../e2e/helpers'
 import { npmBinDir, npmGlobalInstall } from '../npmGlobal'
@@ -36,14 +35,11 @@ test('agents installed with npm are found on the PATH and run', async ({ world }
   await ask(page, 'hello from the path')
 })
 
-// The Copilot SDK is a library inside the app's own archive, which runs a script with the app's executable standing in
-// for Node. Neither happens when running from source with the tests' other agents.
-test('the packaged Copilot SDK loads and can start a Copilot script', async ({ world }) => {
-  const marker = path.join(world.scratch, 'copilot-started.json')
-  const cli = path.join(world.scratch, 'copilot.js')
-  fs.writeFileSync(cli, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, JSON.stringify({ node: process.versions.node }))\nprocess.exit(1)\n`)
-  const { page } = await world.launch({ COPILOT_CLI_PATH: cli })
-
-  expect(await checkAgent(page, 'copilot')).toEqual({ ok: false, problem: 'missing' }) // it exits at once
-  expect(JSON.parse(fs.readFileSync(marker, 'utf8')).node).toMatch(/^\d+\./)
-})
+// The Copilot SDK is a library inside the app's own archive, which runs the CLI's script with the app's executable
+// standing in for Node.
+for (const signedOut of [false, true]) {
+  test(`the Copilot CLI is started and reported as ${signedOut ? 'signed out' : 'signed in'}`, async ({ world }) => {
+    const { page } = await world.launch({ COPILOT_CLI_PATH: path.resolve('tests/fixtures/fake-copilot.js'), ...(signedOut ? { COPILOT_FAKE_SIGNED_OUT: '1' } : {}) })
+    expect(await checkAgent(page, 'copilot')).toEqual(signedOut ? { ok: false, problem: 'signed-out' } : { ok: true })
+  })
+}

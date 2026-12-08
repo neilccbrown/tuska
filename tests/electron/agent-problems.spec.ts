@@ -11,6 +11,7 @@ import { prependPath, repoWith, test, type World } from './helpers'
 
 const mac = process.platform === 'darwin'
 const AGENTS = ['claude', 'codex', 'pi', 'copilot']
+const TERMINALS = ['x-terminal-emulator', 'gnome-terminal', 'konsole', 'xfce4-terminal', 'xterm']
 
 const checkAgent = (page: Page, harness: string) =>
   page.evaluate((h) => (window as unknown as { electronAPI: { checkAgent(h: string): Promise<unknown> } }).electronAPI.checkAgent(h), harness)
@@ -91,7 +92,6 @@ test('a signed-out Claude Code is reported, a prompt explains why it failed, and
 })
 
 test('the Sign in button opens a terminal that runs `claude auth login`', async ({ world }) => {
-  test.skip(mac, 'it would open Terminal itself, which cannot be stood in for')
   const flag = path.join(world.scratch, 'signed-out')
   fs.writeFileSync(flag, '')
   // Somewhere with a space in its path, to be sure the terminal is given it whole.
@@ -101,7 +101,10 @@ test('the Sign in button opens a terminal that runs `claude auth login`', async 
   else fs.symlinkSync(fake, claude)
   const bin = path.join(world.scratch, 'bin')
   fs.mkdirSync(bin)
+  // Stand-ins for the terminal, which run what they are given. Windows uses its own console.
   if (process.platform === 'linux') fs.writeFileSync(path.join(bin, 'x-terminal-emulator'), '#!/bin/sh\nshift # -e\nexec "$@"\n', { mode: 0o755 })
+  // macOS: `open -a Terminal <script>`.
+  if (mac) fs.writeFileSync(path.join(bin, 'open'), '#!/bin/sh\n[ "$1 $2" = "-a Terminal" ] && exec /bin/sh "$3"\n', { mode: 0o755 })
   const { page } = await world.launch({ CLAUDE_BIN: claude, FAKE_CLAUDE_SIGNED_OUT: flag }, (env) => prependPath(env, bin))
   try {
     await page.getByTestId('agent-status').getByRole('button', { name: 'Sign in (opens a terminal)' }).click()
@@ -115,6 +118,46 @@ test('the Sign in button opens a terminal that runs `claude auth login`', async 
       execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -like '*${path.basename(world.scratch)}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`])
     }
   }
+})
+
+/** A folder to use as the whole PATH: everything that is on it now except the terminals. */
+function pathWithoutTerminals(world: World, current: string): string {
+  const only = path.join(world.scratch, 'no-terminals')
+  fs.mkdirSync(only)
+  for (const dir of current.split(path.delimiter)) {
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (TERMINALS.includes(name)) continue
+      try { fs.symlinkSync(path.join(dir, name), path.join(only, name)) } catch { /* an earlier folder had it */ }
+    }
+  }
+  return only
+}
+
+test('on Linux with no terminal to open, the Sign in button says so', async ({ world }) => {
+  test.skip(process.platform !== 'linux', 'macOS and Windows always have their own terminal')
+  const flag = path.join(world.scratch, 'signed-out')
+  fs.writeFileSync(flag, '')
+  const { page } = await world.launch({ FAKE_CLAUDE_SIGNED_OUT: flag }, (env) => { env.PATH = pathWithoutTerminals(world, env.PATH) })
+  const status = page.getByTestId('agent-status')
+  await status.getByRole('button', { name: 'Sign in (opens a terminal)' }).click()
+  await expect(status).toContainText(/Could not open a terminal.*No terminal found/)
+})
+
+test('a sign-in that expires during a run is explained, and the conversation carries on after signing in again', async ({ world }) => {
+  test.setTimeout(180_000)
+  const flag = path.join(world.scratch, 'signed-out') // not there yet: signed in
+  const { page } = await world.launch({ FAKE_CLAUDE_SIGNED_OUT: flag })
+  await addProject(page, repoWith({ 'README.md': 'hello\n' }))
+  await newTask(page)
+  await ask(page, 'all well')
+
+  await ask(page, 'expire-midway', false)
+  await expect(page.getByText(/Claude Code is not signed in\. Run/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('You said: all well')).toBeVisible() // the earlier turn is still there
+
+  fs.rmSync(flag)
+  await ask(page, 'back again')
+  await expect(page.getByText('Session was resumed.')).toBeVisible()
 })
 
 test('a signed-out Codex and a pi with no model are reported, and a Codex prompt shows why it failed', async ({ world }) => {
@@ -134,6 +177,17 @@ test('a signed-out Codex and a pi with no model are reported, and a Codex prompt
   await newTask(page)
   await ask(page, 'signed-out', false) // the fake's word for failing as a signed-out run does
   await expect(page.locator('.item').filter({ hasText: 'Not logged in' }).first()).toBeVisible({ timeout: 30_000 })
+})
+
+test('a prompt for a signed-out Copilot says to sign in', async ({ world }) => {
+  test.setTimeout(180_000)
+  const { page } = await world.launch({ COPILOT_CLI_PATH: path.resolve('tests/fixtures/fake-copilot.js'), COPILOT_FAKE_SIGNED_OUT: '1' })
+  await addProject(page, repoWith({ 'README.md': 'hello\n' }))
+  await useAgentForProject(page, 'copilot')
+  await expect(page.getByTestId('agent-problem-copilot')).toContainText('Copilot is not signed in')
+  await newTask(page)
+  await ask(page, 'anyone signed in', false)
+  await expect(page.locator('.item').filter({ hasText: 'GitHub Copilot is not signed in. Fake Copilot has nobody signed in.' })).toBeVisible({ timeout: 30_000 })
 })
 
 test('a denied action is not run, and the transcript says it was refused', async ({ world }) => {
