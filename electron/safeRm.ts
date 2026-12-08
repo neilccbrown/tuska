@@ -7,10 +7,11 @@ import path from 'node:path'
  * strictly inside the app's own data folder or the system temp folder. Resolves symlinks first, so a link inside an
  * allowed folder cannot be used to reach outside it.
  */
-const roots = new Set<string>([
-  path.resolve(process.env.TUSKA_DATA ?? path.join(os.homedir(), '.tuska-dev')),
-  path.resolve(os.tmpdir()),
-])
+const roots = new Set<string>([path.resolve(os.tmpdir())])
+// Inside a Tuska task, ~/.tuska-dev belongs to the Tuska that started the task, so it is not ours to delete from.
+// (The dev backend's own folder there is allowed by setAuditLog.)
+const dataDir = process.env.TUSKA_DATA || (process.env.TUSKA_PORT ? undefined : path.join(os.homedir(), '.tuska-dev'))
+if (dataDir) roots.add(path.resolve(dataDir))
 
 /** Adds a folder the app owns (e.g. Electron's userData) to the places deletion is allowed. */
 export function allowDeleteRoot(dir: string): void {

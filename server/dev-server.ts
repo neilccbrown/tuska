@@ -51,7 +51,6 @@
  */
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
-import os from 'node:os'
 import path from 'node:path'
 import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
@@ -71,10 +70,11 @@ import { killSetups, setupCheckout } from '../electron/setup'
 import { openFile, openFolder, openTerminal } from '../electron/tools'
 import { loadState, saveState } from '../electron/state'
 import { sendTelemetry } from '../electron/telemetry'
+import { devDataDir } from './dataDir'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
 const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
-const DATA_DIR = process.env.TUSKA_DATA ?? path.join(os.homedir(), '.tuska-dev')
+const DATA_DIR = devDataDir(fileURLToPath(new URL('..', import.meta.url)))
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
 setAuditLog(path.join(DATA_DIR, 'audit.log'))
