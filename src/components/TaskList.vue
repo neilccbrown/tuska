@@ -130,6 +130,8 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
           {{ p.name }}
         </button>
         <a v-if="githubWebUrl(p.gitUrl)" class="add-task web" data-testid="project-web-link" :href="githubWebUrl(p.gitUrl)" target="_blank" rel="noopener noreferrer" :title="tr('project.web')" :aria-label="tr('project.web.aria', { project: p.name })"><ExternalLinkIcon /></a>
+        <!-- The rest of the row still collapses the project; the name button is the one for keyboards. -->
+        <span class="spacer" aria-hidden="true" @click="toggleProject(p.id)"></span>
         <button class="add-task search" data-testid="project-search-button" :title="t('project.search')" :aria-label="t('project.search.aria', { project: p.name })" @click="emit('project-search', p.id)"><SearchIcon /></button>
         <button class="add-task" :title="t('project.settings')" :aria-label="t('project.settings.aria', { project: p.name })" @click="emit('project-settings', p.id)"><CogIcon /></button>
       </div>
@@ -202,13 +204,14 @@ button { all: unset; box-sizing: border-box; display: flex; align-items: center;
 section + section { margin-top: 15px; }
 .project-row { display: flex; align-items: center; }
 .project-row:hover { background: var(--bg-hover); }
-.project { flex: 1; min-width: 0; padding: 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
+.project { width: auto; min-width: 0; padding: 6px 4px 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
 .add-task { width: 24px; height: 24px; margin-right: 8px; flex: none; justify-content: center; border-radius: 4px; font-size: 1.231rem; color: color-mix(in srgb, var(--fg-dim) 55%, var(--bg)); }
 :root:is([data-theme='dark'], [data-theme='vdu']) .add-task { color: color-mix(in srgb, var(--fg-dim) 70%, var(--bg)); }
 .project-row:hover .add-task { color: var(--fg-dim); }
 .project-row .add-task:focus-visible { color: var(--fg); }
-.add-task.search, .add-task.web { margin-right: 2px; }
-.add-task.web { display: flex; align-items: center; }
+.spacer { flex: 1; align-self: stretch; cursor: pointer; }
+.add-task.search { margin-right: 2px; }
+.add-task.web { display: flex; align-items: center; margin-right: 0; }
 .add-task.web svg { width: 15px; height: 15px; }
 .project-row .add-task:hover { background: var(--border); color: var(--fg); }
 .new-task-item { padding: 4px 10px 4px 30px; }

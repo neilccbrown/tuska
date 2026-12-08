@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExternalLinkIcon from './ExternalLinkIcon.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { doneWhenFor } from '../model/finish'
@@ -286,7 +287,7 @@ const diff = computed(() => {
           <button type="button" class="dev-btn" data-testid="view-folder" :title="t('chat.viewFolder.title')" @click="viewFolder(task.checkout.path)">{{ t('chat.viewFolder') }}</button>
           <button type="button" class="dev-btn" data-testid="open-terminal" :title="t('chat.openTerminal.title')" @click="openTerminal(task.checkout.path)">{{ t('chat.openTerminal') }}</button>
           <span v-if="toolError" class="tool-error" role="alert" data-testid="tool-error">{{ toolError }}</span>
-          <template v-if="task.devPort">{{ t('chat.devServer') }}<a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="t('chat.port.title', { port: task.devPort })"><code>:{{ task.devPort }}</code></a>
+          <template v-if="task.devPort">{{ t('chat.devServer') }}<a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="t('chat.port.title', { port: task.devPort })"><code>:{{ task.devPort }}</code><ExternalLinkIcon class="external" /></a>
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
             <button v-if="devLive" type="button" class="dev-btn" @click="emit('stopDev')">{{ t('chat.dev.stop') }}</button>
             <button v-else-if="!task.awaitingDevCommand && !task.archived" type="button" class="dev-btn" @click="emit('startDev')">{{ t('chat.dev.start') }}</button>
@@ -440,6 +441,7 @@ code { font-size: 0.846rem; }
 .tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
 .port { color: var(--c-running); text-decoration: none; }
 .port:hover { text-decoration: underline; }
+.port .external { margin-left: 3px; vertical-align: -1px; }
 .setup-warning { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--c-await); border-radius: 6px; background: color-mix(in srgb, var(--c-await) 12%, transparent); font-size: 0.923rem; overflow-wrap: anywhere; }
 .setup-warning .dim, .dev-ask .dim { color: var(--fg-dim); }
 .dev-status { margin-left: 4px; }
