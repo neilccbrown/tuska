@@ -2,6 +2,7 @@
 import CogIcon from './components/CogIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
+import CiRunBrowser from './components/CiRunBrowser.vue'
 import ChatView from './components/ChatView.vue'
 import EngagePane from './components/EngagePane.vue'
 import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
@@ -27,7 +28,7 @@ import { defaultHarness, harnessFor, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
-  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, cancelIssuePicker,
+  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRun, cancelPicker,
   projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive,
 } from './model/store'
 
@@ -35,6 +36,12 @@ import {
 const issueSources = (p: { gitUrl: string; upstreamUrl?: string }) =>
   p.upstreamUrl && p.upstreamUrl !== p.gitUrl
     ? [{ label: 'Upstream', url: p.upstreamUrl }, { label: 'Origin', url: p.gitUrl }]
+    : [{ label: 'Origin', url: p.gitUrl }]
+
+/** Where to look for CI runs: origin first (where the user's own pushes run), then upstream. */
+const ciSources = (p: { gitUrl: string; upstreamUrl?: string }) =>
+  p.upstreamUrl && p.upstreamUrl !== p.gitUrl
+    ? [{ label: 'Origin', url: p.gitUrl }, { label: 'Upstream', url: p.upstreamUrl }]
     : [{ label: 'Origin', url: p.gitUrl }]
 
 /** null = closed; 'new' = adding; otherwise the id of the project being edited. */
@@ -331,7 +338,15 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           :sources="issueSources(selected.project)"
           :project-name="selected.project.name"
           @pick="pickIssue(selected.task, $event)"
-          @cancel="cancelIssuePicker(selected.task)"
+          @cancel="cancelPicker(selected.task)"
+        />
+        <CiRunBrowser
+          v-else-if="selected.task.type === 'fix-ci' && selected.task.pickingCiRun"
+          :key="`ci-${selected.task.id}`"
+          :sources="ciSources(selected.project)"
+          :project-name="selected.project.name"
+          @pick="pickCiRun(selected.task, $event)"
+          @cancel="cancelPicker(selected.task)"
         />
         <ChatView
           v-else

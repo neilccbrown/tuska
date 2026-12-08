@@ -210,6 +210,13 @@ come from [`electron/issues.ts`](../electron/issues.ts), where each tracker is o
 the interface and append it to `trackers` (`supports` may be async, as GitLab's is, because it may need to ask the host). A GitHub page can't be embedded in the app (it forbids framing, and the
 browser build couldn't script it anyway), hence our own list.
 
+## CI run browser
+
+Choosing "Address CI failure" opens the recent CI runs, newest first, in the right pane: origin's, with upstream's below
+when the project has one. Each run shows whether it passed, and failed ones have "Fix this one", which puts the run's
+name, branch, commit and URL in the prompt box for the user to review and send. Runs come from `listCiRuns` in
+[`electron/forge.ts`](../electron/forge.ts) (`POST /api/ci-runs` in the dev backend).
+
 ## Security model
 
 - The browser dev backend binds to `127.0.0.1`, rejects unexpected `Host` and `Origin` headers, and requires a custom

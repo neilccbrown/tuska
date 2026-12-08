@@ -968,10 +968,27 @@ describe('choosing a ticket to fix', () => {
   it('returns to type selection when the browser is cancelled', () => {
     const t = S.projects.value[0].tasks[0]
     S.chooseType(t, 'fix-issue')
-    S.cancelIssuePicker(t)
+    S.cancelPicker(t)
     expect(t.pickingIssue).toBeFalsy()
     expect(t.type).toBeUndefined()
     expect(t.draft).toBe('')
+  })
+  it('opens the CI browser for a fix-CI task, and cancelling it returns to type selection', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-ci')
+    expect(t.pickingCiRun).toBe(true)
+    expect(t.pickingIssue).toBeFalsy()
+    S.cancelPicker(t)
+    expect(t.pickingCiRun).toBeFalsy()
+    expect(t.type).toBeUndefined()
+  })
+  it('names a picked run that has no title, branch or commit by workflow and link alone', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-ci')
+    S.pickCiRun(t, { id: '1', name: 'Tests', url: 'https://x/1', state: 'failed', createdAt: '' })
+    expect(t.pickingCiRun).toBeFalsy()
+    expect(t.draft).toMatch(/Failing run or log: "Tests"\nhttps:\/\/x\/1\n$/)
+    expect(sent).toEqual([])
   })
   it('starts a free text task from text typed into the picker', () => {
     const t = S.projects.value[0].tasks[0]
@@ -986,6 +1003,7 @@ describe('choosing a ticket to fix', () => {
       S.emptiedPrompt(t)
       expect(t.type).toBeUndefined()
       expect(t.pickingIssue).toBeFalsy()
+      expect(t.pickingCiRun).toBeFalsy()
       expect(t.draft).toBe('')
     }
     S.emptiedPrompt(t) // already there

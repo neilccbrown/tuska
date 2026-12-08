@@ -6,19 +6,6 @@ test.beforeEach(async ({ page, request }) => {
   await addProject(page)
 })
 
-test('each task type pre-fills the prompt differently', async ({ page }) => {
-  const cases: [string, RegExp | string][] = [
-    ['Address CI failure', /^The CI build is failing/],
-  ]
-  for (const [label, expected] of cases) {
-    await clickNewTask(page)
-    await page.getByRole('button', { name: new RegExp(label) }).click()
-    if (typeof expected === 'string') await expect(prompt(page)).toHaveValue(expected)
-    else await expect(prompt(page)).toHaveValue(expected)
-  }
-  await expect(page.locator('.task')).toHaveCount(1)
-})
-
 test('a new task clones the project and shows progress until it is ready', async ({ page }) => {
   await clickNewTask(page)
   // The header's buttons don't wait for a task type to be chosen.

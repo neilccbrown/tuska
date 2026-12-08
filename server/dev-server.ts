@@ -28,6 +28,7 @@
  *   POST /api/commits-prs { prUrl, shas } -> { [sha]: { url, number } | null } (the pull request each commit is part of)
  *   POST /api/default-branch-ci { ciUrl, shas } -> { ci, contained } | null (CI on the default branch's head, and which of `shas` it includes)
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
+ *   POST /api/ci-runs { ciUrl, page? } -> CiRunList (recent CI runs, to pick a failed one to fix)
  *   POST /api/issues { repoUrl, search?, state?, page? } -> IssueList (tracker-neutral issues; see electron/issues.ts)
  *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
  *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
@@ -57,7 +58,7 @@ import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
-import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from '../electron/forge'
+import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
 import { askAiSearch, validateAiSearch } from '../electron/aiSearch'
@@ -317,6 +318,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const { taskId } = JSON.parse(await readBody(req))
     if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
     return json(res, 200, { interrupted: runner.interrupt(String(taskId)) })
+  }
+  if (req.method === 'POST' && url.pathname === '/api/ci-runs') {
+    return json(res, 200, await listCiRuns(JSON.parse(await readBody(req))))
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))

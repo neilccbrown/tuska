@@ -1,5 +1,5 @@
 import { computed, ref, toRaw, watch } from 'vue'
-import { platform, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type CiRun, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, provisionalTitle } from './events'
@@ -398,6 +398,7 @@ export function chooseType(task: Task, type: TaskTypeId) {
   task.type = type
   task.draft = taskTypeById(type).promptPrefix
   task.pickingIssue = type === 'fix-issue' || undefined
+  task.pickingCiRun = type === 'fix-ci' || undefined
 }
 
 /** Free text typed straight into the type picker: the task becomes a plain prompt task with that text as its draft. */
@@ -405,6 +406,7 @@ export function startFreeText(task: Task, text: string) {
   task.type = 'prompt'
   task.draft = text
   task.pickingIssue = undefined
+  task.pickingCiRun = undefined
 }
 
 /** The user emptied the prompt box: while nothing has been sent, the task goes back to choosing its type. */
@@ -413,6 +415,7 @@ export function emptiedPrompt(task: Task) {
   task.type = undefined
   task.draft = ''
   task.pickingIssue = undefined
+  task.pickingCiRun = undefined
 }
 
 /** The prompt text that asks the agent to fix a ticket. Includes the URL so the agent can read the full discussion. */
@@ -425,9 +428,18 @@ export function pickIssue(task: Task, issue: Issue) {
   task.pickingIssue = undefined
 }
 
-/** The user backed out of the issue browser: back to choosing the task type. */
-export function cancelIssuePicker(task: Task) {
+/** The user picked a run in the CI browser: name it in the prompt box (to review and send) and open the chat. */
+export function pickCiRun(task: Task, run: CiRun) {
+  const where = [run.branch ? `on branch ${run.branch}` : '', run.sha ? `at commit ${run.sha.slice(0, 7)}` : ''].filter(Boolean).join(' ')
+  const title = run.title && run.title !== run.name ? `: ${run.title}` : ''
+  task.draft = `${taskTypeById('fix-ci').promptPrefix}"${run.name}"${where ? ` ${where}` : ''}${title}\n${run.url}\n`
+  task.pickingCiRun = undefined
+}
+
+/** The user backed out of the issue or CI browser: back to choosing the task type. */
+export function cancelPicker(task: Task) {
   task.pickingIssue = undefined
+  task.pickingCiRun = undefined
   task.type = undefined
   task.draft = ''
 }

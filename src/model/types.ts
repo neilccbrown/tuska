@@ -171,6 +171,8 @@ export interface Task {
   type?: TaskTypeId
   /** True while a "fix ticket" task is still choosing its ticket from the issue browser (before the chat opens). */
   pickingIssue?: boolean
+  /** True while a "fix CI" task is still choosing the failed run to fix. */
+  pickingCiRun?: boolean
   /** How the checkout was prepared (dependencies installed, ...). */
   setup?: TaskSetup
   /** This task's own dev-server port, unique across all projects and tasks. Web apps only. */

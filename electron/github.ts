@@ -326,6 +326,65 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.gh }
 }
 
+/** One CI run as listed for the user to pick from. */
+export interface CiRun {
+  id: string
+  /** The workflow (GitHub) or pipeline (GitLab). */
+  name: string
+  /** What the run was for, usually the commit or pull request title. */
+  title?: string
+  url: string
+  state: 'passed' | 'failed' | 'pending' | 'cancelled' | 'skipped'
+  branch?: string
+  sha?: string
+  createdAt: string
+}
+
+export interface CiRunList {
+  /** Which host answered, e.g. "GitHub" (set by forge.ts). */
+  forge?: string
+  /** Display name of the project, e.g. "owner/repo". */
+  project: string
+  runs: CiRun[]
+  hasMore: boolean
+  /** False if answered through the (heavily rate-limited) anonymous API. */
+  authenticated?: boolean
+  /** The command that signs in to this host. */
+  signIn?: string
+}
+
+export const CI_PAGE_SIZE = 20
+
+/** Converts GitHub-shaped workflow runs into `CiRun`s, skipping entries without an id or a web link. */
+export function mapCiRuns(runs: any[]): CiRun[] {
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+  return runs.flatMap((r) => {
+    if (!r || r.id === undefined || typeof r.html_url !== 'string' || !/^https?:\/\//.test(r.html_url)) return []
+    const state: CiRun['state'] = r.status !== 'completed' ? 'pending'
+      : r.conclusion === 'success' ? 'passed'
+      : r.conclusion === 'cancelled' ? 'cancelled'
+      : OK_CONCLUSIONS.includes(r.conclusion) ? 'skipped'
+      : 'failed'
+    return [{ id: String(r.id), name: text(r.name) ?? text(r.display_title) ?? 'workflow', title: text(r.display_title), url: r.html_url, state, branch: text(r.head_branch), sha: text(r.head_sha), createdAt: String(r.created_at ?? '') }]
+  })
+}
+
+/** The most recent workflow runs of `ciUrl`'s repo, newest first. */
+export async function listCiRuns(ciUrl: string, page: number): Promise<CiRunList> {
+  const repo = parseGitHubRepo(ciUrl)
+  if (!repo) throw new Error('Not a GitHub repository')
+  const via = { gh: false }
+  const body = await ghGet(`repos/${repo.owner}/${repo.repo}/actions/runs`, { per_page: String(CI_PAGE_SIZE), page: String(page) }, via)
+  if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
+  return {
+    project: `${repo.owner}/${repo.repo}`,
+    runs: mapCiRuns(body.workflow_runs),
+    hasMore: typeof body.total_count === 'number' && page * CI_PAGE_SIZE < body.total_count,
+    authenticated: via.gh,
+    signIn: 'gh auth login',
+  }
+}
+
 /** A pull (or merge) request that contains a commit. */
 export interface CommitPr {
   url: string

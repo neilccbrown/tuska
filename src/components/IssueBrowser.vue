@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { platform, type Issue, type IssueList } from '../platform'
 import ExternalLinkIcon from './ExternalLinkIcon.vue'
+import { ago } from '../model/ago'
 
 /** Repositories whose tickets can be browsed, default first (upstream when the project has one, else origin). */
 const props = defineProps<{ sources: { label: string; url: string }[]; projectName: string }>()
@@ -47,16 +48,6 @@ watch([state, sourceIndex], () => load(true))
 onMounted(() => load(true))
 onUnmounted(() => { clearTimeout(timer); generation++ })
 
-const ago = (iso: string) => {
-  const ms = Date.parse(iso)
-  if (!Number.isFinite(ms)) return ''
-  const d = Math.max(0, Math.floor((Date.now() - ms) / 60000))
-  const rtf = new Intl.RelativeTimeFormat(locale.value, { style: 'narrow' }) // "5m ago" in English, in the current language otherwise
-  if (d < 60) return rtf.format(-d, 'minute')
-  if (d < 1440) return rtf.format(-Math.floor(d / 60), 'hour')
-  if (d < 43200) return rtf.format(-Math.floor(d / 1440), 'day')
-  return new Date(ms).toLocaleDateString(locale.value)
-}
 const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColor: `#${c}` } : {})
 </script>
 
@@ -84,6 +75,7 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
     <div class="list" role="list">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div v-for="i in issues" :key="i.id" class="issue" role="listitem">
+        <button class="fix" @click="emit('pick', i)">{{ t('issues.fix') }}</button>
         <div class="main">
           <a :href="i.url" target="_blank" rel="noopener noreferrer" class="title">
             <span class="key">{{ i.key }}</span> {{ i.title }}&nbsp;<ExternalLinkIcon class="external" />
@@ -94,7 +86,6 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
             <span>{{ i.author ? `${i.author} · ` : '' }}{{ t('issues.updated', { ago: ago(i.updatedAt) }) }}<template v-if="i.comments"> · {{ t('issues.comments', { n: i.comments }) }}</template></span>
           </div>
         </div>
-        <button class="fix" @click="emit('pick', i)">{{ t('issues.fix') }}</button>
       </div>
       <p v-if="loading" class="empty">{{ t('common.loading') }}</p>
       <p v-else-if="!error && !issues.length" class="empty">{{ t('issues.none') }}</p>

@@ -129,6 +129,30 @@ export interface RepoStats {
   ciLatest?: CommitCi
 }
 
+/** One CI run, in a shape that does not depend on which host it came from. */
+export interface CiRun {
+  id: string
+  /** The workflow (GitHub) or pipeline (GitLab). */
+  name: string
+  /** What the run was for, usually the commit or pull request title. */
+  title?: string
+  url: string
+  state: 'passed' | 'failed' | 'pending' | 'cancelled' | 'skipped'
+  branch?: string
+  sha?: string
+  createdAt: string
+}
+
+export interface CiRunList {
+  forge?: string
+  project: string
+  runs: CiRun[]
+  hasMore: boolean
+  authenticated?: boolean
+  /** The command that signs in to this host, e.g. "gh auth login". */
+  signIn?: string
+}
+
 /** A ticket from an issue tracker, in a shape that does not depend on which tracker it came from. */
 export interface Issue {
   id: string
@@ -274,6 +298,8 @@ export interface Platform {
   getCommitsPrs(req: { prUrl?: string; shas: string[] }): Promise<Record<string, CommitPr | null>>
   /** CI on the CI repo's default branch head, and which of `shas` that head includes (none unless it passed). Undefined when there is nothing to look at. */
   getDefaultBranchCi(req: { ciUrl?: string; shas: string[] }): Promise<DefaultBranchCi | undefined>
+  /** Lists the CI repo's most recent runs, newest first (rejects if its host isn't supported or can't be reached). */
+  listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
   /** A one-line, high-level account of what a shell command was for, from a small tool-less Claude run. Costs a model call, so only ask when the user wants to see it. */

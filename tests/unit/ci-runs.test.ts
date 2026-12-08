@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../electron/agent', () => ({ resolveBinary: () => undefined }))
+
+import { listCiRuns } from '../../electron/forge'
+import { CI_PAGE_SIZE, mapCiRuns } from '../../electron/github'
+import { pipelineAsRun } from '../../electron/gitlab'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const raw = (over = {}) => ({ id: 1, name: 'Tests', display_title: 'Change', html_url: 'https://github.com/o/r/actions/runs/1', status: 'completed', conclusion: 'success', head_branch: 'main', head_sha: 'abc', created_at: '2026-01-01T00:00:00Z', ...over })
+
+describe('listing CI runs', () => {
+  it('maps each status and conclusion to a state', () => {
+    const states = [{}, { conclusion: 'failure' }, { conclusion: 'timed_out' }, { conclusion: 'cancelled' }, { conclusion: 'skipped' }, { conclusion: 'neutral' }, { status: 'queued', conclusion: null }, { status: 'in_progress', conclusion: null }]
+    expect(mapCiRuns(states.map((s) => raw(s))).map((r) => r.state)).toEqual(['passed', 'failed', 'failed', 'cancelled', 'skipped', 'skipped', 'pending', 'pending'])
+  })
+  it('skips entries without an id or a web link', () => {
+    expect(mapCiRuns([null, raw({ id: undefined }), raw({ html_url: 'javascript:alert(1)' }), raw({ html_url: undefined })])).toEqual([])
+  })
+  it('keeps the id of a GitLab pipeline', () => {
+    expect(mapCiRuns([pipelineAsRun({ id: 9, status: 'failed', ref: 'main', sha: 'abc', web_url: 'https://gitlab.com/g/p/-/pipelines/9' })])[0]).toMatchObject({ id: '9', name: 'Pipeline #9 (main)', state: 'failed' })
+  })
+  it('asks GitHub for the requested page and says whether there are more', async () => {
+    const fetch = vi.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => ({ total_count: CI_PAGE_SIZE * 2 + 1, workflow_runs: [raw()] }) }))
+    vi.stubGlobal('fetch', fetch)
+    const list = await listCiRuns({ ciUrl: 'https://github.com/o/ci-list.git', page: 2 })
+    expect(list).toMatchObject({ forge: 'GitHub', project: 'o/ci-list', hasMore: true, authenticated: false })
+    expect(list.runs).toHaveLength(1)
+    const url = new URL(fetch.mock.calls[0][0])
+    expect(url.pathname).toBe('/repos/o/ci-list/actions/runs')
+    expect(url.searchParams.get('page')).toBe('2')
+  })
+  it('rejects bad requests', async () => {
+    for (const bad of [undefined, {}, { ciUrl: ' ' }, { ciUrl: 'https://github.com/o/r', page: 0 }, { ciUrl: 'https://github.com/o/r', page: 1.5 }]) {
+      await expect(listCiRuns(bad)).rejects.toThrow()
+    }
+  })
+})

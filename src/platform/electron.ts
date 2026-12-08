@@ -1,6 +1,6 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -31,6 +31,7 @@ interface ElectronAPI {
   openCheckoutFile(req: { cwd: string; path: string }): Promise<void>
   openFolder(cwd: string): Promise<void>
   openTerminal(cwd: string, command?: string): Promise<void>
+  listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   listIssues(req: IssueQuery): Promise<IssueList>
   askProgress(req: { context: string; elapsedSeconds: number; harness: string }): Promise<{ answer: string }>
   askAiSearch(req: { query: string; digest: string; harness: string }): Promise<{ answer: string }>
@@ -91,6 +92,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     openCheckoutFile: (req) => api.openCheckoutFile(req),
     openFolder: (cwd) => api.openFolder(cwd),
     openTerminal: (cwd, command) => api.openTerminal(cwd, command),
+    listCiRuns: (req) => api.listCiRuns(req),
     listIssues: (req) => api.listIssues(req),
     askProgress: (req) => api.askProgress(req),
     askAiSearch: (req) => api.askAiSearch(req),

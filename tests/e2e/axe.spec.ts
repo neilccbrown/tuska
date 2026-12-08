@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, taskRow } from './helpers'
+import { addProject, ask, clickNewTask, freshApp, newTask, taskRow } from './helpers'
 
 /** Runs axe on the page as it is, and fails with a readable list of what it found. */
 async function expectNoViolations(page: Page, what: string, onlyRule?: string) {
@@ -24,6 +24,15 @@ for (const theme of ['light', 'dark'] as const) {
 
     test('a new task with the task-type picker', async ({ page }) => {
       await expectNoViolations(page, 'new task')
+    })
+
+    test('the CI run picker', async ({ page }) => {
+      const runs = ['failed', 'passed', 'pending', 'cancelled', 'skipped'].map((state, i) => ({ id: String(i), name: 'Tests', title: `Run ${state}`, url: 'https://github.com/o/r/actions/runs/1', state, branch: 'main', createdAt: new Date().toISOString() }))
+      await page.route('**/api/ci-runs', (route) => route.fulfill({ json: { forge: 'GitHub', project: 'o/r', runs, hasMore: true, authenticated: false } }))
+      await clickNewTask(page)
+      await page.getByRole('button', { name: /Address CI failure/ }).click()
+      await expect(page.getByText('Run failed')).toBeVisible()
+      await expectNoViolations(page, 'CI run picker')
     })
 
     test('a conversation with a permission request', async ({ page }) => {

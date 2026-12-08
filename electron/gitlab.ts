@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process'
 import { resolveBinary } from './agent'
 import { buildEnv } from './env'
 import { parseRemote, type Remote } from './detect'
-import { classifyCommitRuns, classifyRuns, firstPr, type CommitCi, type CommitPr, type DefaultBranchCi, type RepoStats, type StaleRun } from './github'
+import { CI_PAGE_SIZE, classifyCommitRuns, classifyRuns, firstPr, mapCiRuns, type CiRunList, type CommitCi, type CommitPr, type DefaultBranchCi, type RepoStats, type StaleRun } from './github'
 
 /** A GitLab project: where its API is, and its "group/subgroup/project" path. */
 export type GitLabRepo = Remote
@@ -87,6 +87,7 @@ const FINISHED: Record<string, string | null> = { success: 'success', failed: 'f
 export function pipelineAsRun(p: any): any {
   const finished = typeof p?.status === 'string' && p.status in FINISHED
   return {
+    id: p?.id,
     name: `Pipeline #${p?.id}${p?.ref ? ` (${p.ref})` : ''}`,
     status: finished ? 'completed' : p?.status === 'running' ? 'in_progress' : 'queued',
     conclusion: finished ? FINISHED[p.status] : null,
@@ -140,6 +141,22 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     if (!via.glab && via.why) stats.anonymousReason = via.why
   }
   return stats
+}
+
+/** The most recent pipelines of `ciUrl`'s project, newest first. */
+export async function listCiRuns(ciUrl: string, page: number): Promise<CiRunList> {
+  const repo = parseGitLabRepo(ciUrl)
+  if (!repo) throw new Error('Not a GitLab repository')
+  const via = { glab: false }
+  const body = await glGet(repo, `${projectApi(repo)}/pipelines`, { per_page: String(CI_PAGE_SIZE), page: String(page) }, via)
+  return {
+    project: repo.path,
+    runs: mapCiRuns(pipelines(body)),
+    // The total is in a response header, which the CLI does not show; a full page may be followed by another.
+    hasMore: body.length >= CI_PAGE_SIZE,
+    authenticated: via.glab,
+    signIn: `glab auth login --hostname ${repo.host}`,
+  }
 }
 
 const SHA = /^[0-9a-f]{7,64}$/i

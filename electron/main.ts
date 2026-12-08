@@ -6,7 +6,7 @@ import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
-import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats } from './forge'
+import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
@@ -193,6 +193,8 @@ handle('repo:remove', (_e, cwd: string, force?: boolean) => removeCheckout(check
 
 handle('repo:stats', async (_e, req: { issuesUrl?: string; ciUrl?: string }) =>
   getRepoStats(req?.issuesUrl, req?.ciUrl, req?.ciUrl ? await planetHeadSha(checkoutsRoot(), String(req.ciUrl)) : undefined))
+
+handle('repo:ci-runs', (_e, req: unknown) => listCiRuns(req))
 
 handle('repo:commit-ci', (_e, req: { ciUrl?: string; sha?: unknown }) => getCommitCi(req?.ciUrl, req?.sha))
 

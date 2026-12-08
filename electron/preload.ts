@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openFolder: (cwd: string) => ipcRenderer.invoke('checkout:open-folder', cwd),
   openTerminal: (cwd: string, command?: string) => ipcRenderer.invoke('checkout:open-terminal', cwd, command),
   listIssues: (req: unknown) => ipcRenderer.invoke('issues:list', req),
+  listCiRuns: (req: unknown) => ipcRenderer.invoke('repo:ci-runs', req),
   reportBusyAgents: (n: number) => ipcRenderer.invoke('app:busy-agents', n),
   sendTelemetry: (report: unknown) => ipcRenderer.invoke('telemetry:send', report),
   loadState: () => ipcRenderer.invoke('state:load'),

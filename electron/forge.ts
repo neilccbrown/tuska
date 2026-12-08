@@ -3,10 +3,10 @@
  * exported here find the host a URL belongs to (see detect.ts) and hand the work to it, so callers (the IPC handlers,
  * the dev backend) never need to know which hosts exist. To add a host, implement `Forge` and list it in `forges`.
  */
-import { detectForge, type ForgeId } from './detect'
+import { detectForge, features, type ForgeId } from './detect'
 import * as github from './github'
 import * as gitlab from './gitlab'
-import type { CommitCi, CommitPr, DefaultBranchCi, RepoStats } from './github'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, RepoStats } from './github'
 import { parseGitLabRepo } from './gitlab'
 
 export interface Forge {
@@ -17,6 +17,7 @@ export interface Forge {
   /** The page listing a project's open issues. */
   issuesLink(url: string, repoName: string): string | undefined
   getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats>
+  listCiRuns(ciUrl: string, page: number): Promise<CiRunList>
   getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi>
   getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>>
   getDefaultBranchCi(ciUrl: string | undefined, shas: unknown): Promise<DefaultBranchCi | undefined>
@@ -94,6 +95,18 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
     if (ciForge) parts.push(tag(ciForge, ciForge.getRepoStats(undefined, ciUrl, latestSha), true, ciUrl, false, undefined))
   }
   return mergeStats(await Promise.all(parts))
+}
+
+/** Validates a request from the renderer (untrusted input) and lists a project's recent CI runs. */
+export async function listCiRuns(req: unknown): Promise<CiRunList> {
+  const q = (req ?? {}) as Record<string, unknown>
+  if (typeof q.ciUrl !== 'string' || !q.ciUrl.trim()) throw new Error('No repository URL')
+  const page = q.page === undefined ? 1 : q.page
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 100) throw new Error('Bad page number')
+  const ciUrl = q.ciUrl.trim()
+  const f = await forgeFor(ciUrl)
+  if (!f) throw new Error('Listing CI runs is not supported for this repository yet (only GitHub' + (features.gitlab ? ' and GitLab' : '') + ' for now).')
+  return { ...(await f.listCiRuns(ciUrl, page)), forge: f.name }
 }
 
 /** CI's verdict on one commit in `ciUrl`'s project. Where there is no known host there is no CI we can see ('none'). */

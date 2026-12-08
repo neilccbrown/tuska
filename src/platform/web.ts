@@ -214,6 +214,10 @@ export const webPlatform: Platform = {
     await needBackend()
     await api('POST', '/api/open-terminal', JSON.stringify({ cwd, command }))
   },
+  async listCiRuns(req) {
+    await needBackend()
+    return api('POST', '/api/ci-runs', JSON.stringify(req))
+  },
   async listIssues(req) {
     await needBackend()
     return api('POST', '/api/issues', JSON.stringify(req))
