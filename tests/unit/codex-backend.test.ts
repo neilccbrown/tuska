@@ -185,7 +185,7 @@ describe('CodexBackend (with the fake codex)', () => {
     expect(second).toContain('Session was resumed')
     expect(second).toContain('Command: exec resume --json')
     expect(second).toContain('C flag: none')
-    expect(fs.realpathSync(second.match(/Cwd: (.*)/)![1])).toBe(fs.realpathSync(cwd)) // resumed where it was started
+    expect(fs.realpathSync.native(second.match(/Cwd: (.*)/)![1])).toBe(fs.realpathSync.native(cwd)) // resumed where it was started
     expect(second).toContain('sandbox_mode: "workspace-write"')
   })
   it('gives it Codex’s sign-in variables and the port, and none of the other agents’ credentials', async () => {

@@ -124,7 +124,7 @@ describe('AgentRunner (with the fake claude)', () => {
     const text = (evs: any[]) => evs.find((e) => e.type === 'text').text
     expect(text(first)).toContain('Session was new')
     expect(text(second)).toContain('Session was resumed')
-    expect(first.find((e) => e.type === 'session').cwd).toBe(fs.realpathSync(cwd))
+    expect(first.find((e) => e.type === 'session').cwd).toBe(fs.realpathSync.native(cwd))
     expect(first.at(-1)).toMatchObject({ type: 'process_exit', code: 0 })
     // the fake mimics Claude's cumulative total vs. per-prompt figure
     const cost = (evs: any[]) => evs.find((e) => e.type === 'result')

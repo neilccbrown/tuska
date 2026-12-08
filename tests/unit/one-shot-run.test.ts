@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CODEX_MISSING } from '../../electron/backends/codex'
@@ -26,7 +27,7 @@ describe('a one-shot prompt on Codex', () => {
   it('never asks for approval and runs in the temp folder, not a checkout', async () => {
     const text = await runHarnessText('codex', 'which args', 'haiku', 'testing')
     expect(text).toMatch(/approval_policy: "never"/)
-    expect(text).toMatch(/C flag: \/(private\/)?(var|tmp)/)
+    expect(fs.realpathSync.native(text.match(/C flag: (.*)/)![1])).toBe(fs.realpathSync.native(os.tmpdir()))
   })
 
   it('fails with Codex’s own reason', async () => {

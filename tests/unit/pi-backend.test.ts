@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../../electron/agentEvents'
@@ -146,7 +147,7 @@ describe('PiBackend (with the fake pi)', () => {
     for (const [k, v] of [['PI_BIN', saved.bin], ['PI_FAKE_MODE', saved.mode]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
   })
 
-  const gateDirs = () => fs.readdirSync((process.env.TMPDIR ?? '/tmp')).filter((f) => f.startsWith('tuska-pi-') && fs.existsSync(path.join(process.env.TMPDIR ?? '/tmp', f, 'tuska-gate.js')))
+  const gateDirs = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('tuska-pi-') && fs.existsSync(path.join(os.tmpdir(), f, 'tuska-gate.js')))
 
   /** Runs one prompt; `onEvent` may interrupt it. */
   function go(prompt: string, onEvent?: (e: AgentEvent, interrupt: () => void) => void, over: Record<string, unknown> = {}) {
