@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, cloneRepo, sessionExists, getRepoState, refreshProjectPlanet, permissionMode, remoteRefsSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, cloneRepo, sessionExists, getRepoState, refreshProjectPlanet, permissionMode, pushSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfood'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
@@ -312,16 +312,51 @@ describe('push detection (remote_updated)', () => {
   it('does not report a run that changes nothing', async () => {
     expect(kinds(await eventsFor('look around'))).not.toContain('remote_updated')
   })
-  it('snapshots remote-tracking refs: unchanged by a commit, changed by a push', async () => {
+  /** Reports from a run during which `act` does git things in the checkout. */
+  const eventsDuring = async (act: (cwd: string, elsewhere: () => void) => void) => {
+    const id = Math.random().toString(36).slice(2, 8)
+    // A bare origin of its own: the shared one refuses pushes to the branch it has checked out.
+    const bare = path.join(tmpDir(), 'bare.git')
+    git(root, `clone -q --bare "${origin}" "${bare}"`)
+    const cwd = await cloneRepo(root, 'during' + id, `file://${bare}`)
+    const other = await cloneRepo(root, 'other' + id, `file://${bare}`)
+    /** Someone else pushes to the branch the checkout is on. */
+    const elsewhere = () => { git(other, 'pull -q --ff-only'); fs.writeFileSync(path.join(other, `${id}.txt`), 'x'); git(other, 'add -A'); git(other, 'commit -qm elsewhere'); git(other, 'push -q origin HEAD') }
+    let exit = async () => {}
+    const fake: any = { id: 'claude', label: 'fake', capabilities: {}, check: async () => ({ ok: true }), start: (_req: any, ctx: any) => { exit = () => ctx.exit(0, ''); return { interrupt() {} } } }
+    const evs: any[] = []
+    const runner = new AgentRunner((_id, ev: any) => evs.push(ev), undefined, { backends: { claude: fake } })
+    runner.send('t', { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174000', resume: false, prompt: 'go' })
+    await new Promise((r) => setTimeout(r, 500)) // let the run's "before" snapshot be taken
+    act(cwd, elsewhere)
+    await exit()
+    return kinds(evs)
+  }
+
+  it('does not take a pull that brings in new commits for a push', async () => {
+    expect(await eventsDuring((cwd, elsewhere) => { elsewhere(); git(cwd, 'pull -q --ff-only') })).not.toContain('remote_updated')
+  })
+  it('does not take a fetch for a push', async () => {
+    expect(await eventsDuring((cwd, elsewhere) => { elsewhere(); git(cwd, 'fetch -q') })).not.toContain('remote_updated')
+  })
+  it('still reports a push when a later fetch moves the same branch on', async () => {
+    const evs = await eventsDuring((cwd, elsewhere) => {
+      fs.writeFileSync(path.join(cwd, 'mine.txt'), 'x'); git(cwd, 'add -A'); git(cwd, 'commit -qm mine'); git(cwd, 'push -q origin HEAD')
+      elsewhere()
+      git(cwd, 'fetch -q')
+    })
+    expect(evs).toContain('remote_updated')
+  })
+  it('records pushes only: not commits', async () => {
     const dest = await cloneRepo(root, 'snap1', `file://${origin}`)
-    const before = await remoteRefsSnapshot(dest)
+    expect(await pushSnapshot(dest)).toEqual([])
     fs.writeFileSync(path.join(dest, 'a.txt'), 'a'); git(dest, 'add -A'); git(dest, 'commit -qm a')
-    expect(await remoteRefsSnapshot(dest)).toBe(before)
+    expect(await pushSnapshot(dest)).toEqual([])
     git(dest, 'push -q origin HEAD:refs/heads/snap-branch')
-    expect(await remoteRefsSnapshot(dest)).not.toBe(before)
+    expect(await pushSnapshot(dest)).toHaveLength(1)
   })
   it('gives null (unknown) rather than throwing for a non-repository', async () => {
-    expect(await remoteRefsSnapshot(tmpDir())).toBeNull()
+    expect(await pushSnapshot(tmpDir())).toBeNull()
   })
 })
 

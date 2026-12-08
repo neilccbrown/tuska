@@ -183,12 +183,14 @@ export const git = (cwd: string, args: string[]): Promise<string> =>
   })
 
 /**
- * A fingerprint of the checkout's remote-tracking branches. A push updates these (however it was done: `git push`,
- * `gh pr create`, a script...), while merely committing does not. null if it can't be read.
+ * Every push recorded in the reflogs of the checkout's remote-tracking branches. Git logs each as "update by push"
+ * however it was made (`git push`, `gh pr create`, a script...), so fetching and pulling, which also move these
+ * branches, are not mistaken for one. null if it can't be read.
  */
-export async function remoteRefsSnapshot(cwd: string): Promise<string | null> {
+export async function pushSnapshot(cwd: string): Promise<string[] | null> {
   try {
-    return (await git(cwd, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes'])).split('\n').sort().join('\n')
+    const log = await git(cwd, ['log', '-g', '--date=unix', '--format=%gD %H', '--grep-reflog=^update by push$', '--glob=refs/remotes/*', '--'])
+    return log.split('\n').filter(Boolean)
   } catch {
     return null
   }
@@ -395,7 +397,7 @@ export class AgentRunner {
     previous?.interrupt() // it has answered, so the new prompt need not wait for it
     this.answered.delete(taskId)
 
-    const refsBefore = remoteRefsSnapshot(req.cwd)
+    const pushesBefore = pushSnapshot(req.cwd)
     const runNo = (this.runNumbers.get(taskId) ?? 0) + 1
     this.runNumbers.set(taskId, runNo)
     // Once a newer run has started, nothing more from this one may be taken to be about the task.
@@ -419,11 +421,11 @@ export class AgentRunner {
         // A deliberate stop reports its exit straight away: the run is already over (the CLI may even have reported a
         // result), so the user can send the next prompt, and a slow remote check must not let this exit land on that new run.
         if (deliberate) this.emit(taskId, exit)
-        // If the run changed what the remote has, say so: CI is probably about to start.
-        const [before, after] = await Promise.all([refsBefore, remoteRefsSnapshot(req.cwd)])
-        // The check can be slow (two ls-remotes), so the user may already have sent another prompt: say so, so that the
+        // If the run pushed, say so: CI is probably about to start.
+        const [before, after] = await Promise.all([pushesBefore, pushSnapshot(req.cwd)])
+        // The check can be slow, so the user may already have sent another prompt: say so, so that the
         // late news about the old push is not taken to be about the new run.
-        if (before !== null && after !== null && before !== after) this.emit(taskId, { type: 'remote_updated', ...(superseded() ? { superseded: true } : {}) })
+        if (before && after?.some((push) => !before.includes(push))) this.emit(taskId, { type: 'remote_updated', ...(superseded() ? { superseded: true } : {}) })
         if (!deliberate && !superseded()) this.emit(taskId, exit)
       },
     })

@@ -197,8 +197,8 @@ work to that host's `Forge` (`github.ts` via `gh`; `gitlab.ts` via `glab`, which
 rules (stuck runs, runs superseded by a newer push) classify both. For such remotes, the backend counts open issues (in the upstream repository if there is one, since forks usually have
 none) and queued or running CI runs (on the origin), through `gh` when available. Polling is adaptive
 ([`src/model/polling.ts`](../src/model/polling.ts)): rare when idle, frequent while a run is live or just after the agent
-pushes. A push is detected by comparing the checkout's remote-tracking refs before and after each run, so it works
-however the push was made. Runs queued for over a day are treated as stuck and not counted.
+pushes. A push is detected by a new "update by push" entry in the reflogs of the checkout's remote-tracking refs after a
+run, so it works however the push was made, and fetching or pulling does not count. Runs queued for over a day are treated as stuck and not counted.
 
 ## Issue browser
 
