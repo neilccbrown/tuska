@@ -73,7 +73,7 @@ test('step two detects a web project, guesses its command, and offers contribute
   // The contribute command is saved as the project's Upload prompt, shown in its settings.
   const settings = await openProjectSettings(page)
   await settings.getByRole('tab', { name: 'Prompts' }).click()
-  await expect(settings.getByLabel('Upload button prompt for this project')).toHaveValue('Open a merge request')
+  await expect(settings.getByLabel('Contribute button prompt for this project')).toHaveValue('Open a merge request')
 })
 
 const PLANETS = path.join(DATA_DIR, 'checkouts', '_planets')

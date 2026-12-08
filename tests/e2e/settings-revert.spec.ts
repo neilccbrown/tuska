@@ -22,7 +22,7 @@ test('Revert sits left of Close, is disabled until something changes, and undoes
 
   await dialog.getByRole('radio', { name: 'Dark mode' }).check()
   await dialog.getByRole('tab', { name: 'Prompts' }).click()
-  const upload = dialog.getByLabel('Upload button prompt (all projects)')
+  const upload = dialog.getByLabel('Contribute button prompt (all projects)')
   await upload.fill('Something else')
   await revert.click()
   await expect(revert).toBeDisabled()
