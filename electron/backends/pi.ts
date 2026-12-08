@@ -5,7 +5,7 @@ import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '../agentEvents'
 import type { DirectRun } from '../approvals'
-import { resolveBinary } from '../bin'
+import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
 import { safeRm, safeWrite } from '../safeRm'
 import { devServerEnv } from '../setup'
@@ -172,7 +172,7 @@ export function piArgs(req: SendRequest, gateFile: string): string[] {
 
 const run = (bin: string, args: string[]): Promise<{ err: ExecFileException | null; out: string }> =>
   new Promise((resolve) => {
-    execFile(bin, args, { timeout: 20000, env: { ...piEnv(undefined, undefined), PI_OFFLINE: '1' } }, (err, stdout, stderr) => resolve({ err, out: `${stdout}\n${stderr}` }))
+    execFile(...command(bin, args), { timeout: 20000, env: { ...piEnv(undefined, undefined), PI_OFFLINE: '1' } }, (err, stdout, stderr) => resolve({ err, out: `${stdout}\n${stderr}` }))
   })
 
 /** How long pi has to finish up after being told to stop, before it is killed. */
@@ -199,7 +199,7 @@ export class PiBackend implements AgentBackend {
     const gateFile = path.join(gateDir, 'tuska-gate.js')
     safeWrite(gateFile, GATE_SOURCE)
 
-    const child = spawn(resolvePi() ?? 'pi', piArgs(req, gateFile), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: piEnv(req.devPort, ctx.portGuardPath) })
+    const child = spawn(...command(resolvePi() ?? 'pi', piArgs(req, gateFile)), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: piEnv(req.devPort, ctx.portGuardPath) })
 
     let buf = ''
     let stderr = ''

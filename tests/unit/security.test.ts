@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { isAllowedGitUrl } from '../../electron/gitUrl'
 import { isTrustedFrameUrl, isTrustedSender } from '../../electron/ipcguard'
@@ -58,7 +59,7 @@ describe('saveState permissions', () => {
 
 describe('IPC sender check', () => {
   const index = path.resolve('/app/dist/index.html')
-  const file = 'file:///app/dist/index.html'
+  const file = pathToFileURL(index).href // has a drive letter on Windows
   it('trusts only the built index.html (any hash or query)', () => {
     expect(isTrustedFrameUrl(file, index)).toBe(true)
     expect(isTrustedFrameUrl(`${file}#/x?y=1`, index)).toBe(true)

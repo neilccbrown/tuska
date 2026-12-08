@@ -65,7 +65,7 @@ describe('files in a checkout', () => {
     expect(fs.readFileSync(path.join(sat, 'src/a.txt'), 'utf8')).toBe('mine\n')
   })
 
-  it('keeps the file permissions when saving', () => {
+  it.skipIf(process.platform === 'win32')('keeps the file permissions when saving', () => {
     fs.chmodSync(path.join(sat, 'src/a.txt'), 0o755)
     const before = readCheckoutFile(sat, 'src/a.txt')
     if (before.kind !== 'text') throw new Error('expected text')

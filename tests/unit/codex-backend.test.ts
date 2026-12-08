@@ -6,9 +6,10 @@ import type { AgentEvent } from '../../electron/agentEvents'
 import {
   CODEX_MISSING, CodexBackend, codexArgs, codexEnv, codexSandbox, newCodexState, resolveCodex, translateCodexEvent, unwrapShell,
 } from '../../electron/backends/codex'
+import { scriptBin } from '../scriptBin'
 import { makeRepo, tmpDir } from './helpers'
 
-const FAKE_CODEX = path.resolve('tests/fixtures/fake-codex.mjs')
+const FAKE_CODEX = scriptBin(path.resolve('tests/fixtures/fake-codex.mjs'))
 const THREAD = '01a24533-14a7-78a3-8c62-66b5ffd465b1'
 // The backend reads the account's limits from Codex's session files: keep it away from the real ones.
 process.env.CODEX_HOME = tmpDir('tuska-codex-home-')
@@ -184,7 +185,7 @@ describe('CodexBackend (with the fake codex)', () => {
     expect(second).toContain('Session was resumed')
     expect(second).toContain('Command: exec resume --json')
     expect(second).toContain('C flag: none')
-    expect(fs.realpathSync(second.match(/Cwd: (.*)/)![1])).toBe(fs.realpathSync(cwd)) // resumed where it was started
+    expect(fs.realpathSync.native(second.match(/Cwd: (.*)/)![1])).toBe(fs.realpathSync.native(cwd)) // resumed where it was started
     expect(second).toContain('sandbox_mode: "workspace-write"')
   })
   it('gives it Codex’s sign-in variables and the port, and none of the other agents’ credentials', async () => {

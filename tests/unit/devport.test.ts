@@ -2,9 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentRunner, cloneRepo, validateSend } from '../../electron/agent'
+import { scriptBin } from '../scriptBin'
 import { makeRepo, tmpDir } from './helpers'
 
-const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+const FAKE_CLAUDE = scriptBin(path.resolve('tests/fixtures/fake-claude.mjs'))
 const GUARD = path.resolve('electron/port-guard.cjs')
 let origin: string, root: string, cwd: string
 const savedPort = { PORT: process.env.PORT, TUSKA_PORT: process.env.TUSKA_PORT, NODE_OPTIONS: process.env.NODE_OPTIONS }

@@ -40,7 +40,7 @@ describe('audit log and guarded writes', () => {
     expect(() => safeWrite(path.join(os.homedir(), '.saferm-nope'), 'x')).toThrow(/Refusing/)
     expect(() => safeRename(path.join(d, 'a'), path.join(os.homedir(), '.saferm-nope'))).toThrow(/Refusing/)
     const log = fs.readFileSync(path.join(d, 'audit.log'), 'utf8')
-    expect(log).toMatch(/ok delete .*\/f\n/)
+    expect(log).toMatch(/ok delete .*[\\/]f\n/)
     expect(log).toMatch(/refused delete /)
     expect(log).toMatch(/refused write /)
     safeRm(d)

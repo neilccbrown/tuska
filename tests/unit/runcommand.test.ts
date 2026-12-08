@@ -66,16 +66,16 @@ describe('DevServerRunner as a run-command runner', () => {
 
   it('reports failed with the exit code', async () => {
     const { r, end } = runner()
-    r.start('t1', { cwd, command: 'echo bad >&2; exit 4' })
+    r.start('t1', { cwd, command: `node -e "console.error('bad'); process.exit(4)"` })
     expect(await end()).toMatchObject({ status: 'failed', code: 4 })
   })
 
   it('can be run again after it ends, and can be stopped while running', async () => {
     const { r, events, end } = runner()
-    r.start('t1', { cwd, command: 'true' })
+    r.start('t1', { cwd, command: 'node -e ""' })
     await end()
     events.length = 0
-    r.start('t1', { cwd, command: 'sleep 30' })
+    r.start('t1', { cwd, command: 'node -e "setTimeout(()=>{}, 30000)"' })
     expect(r.runningIds()).toEqual(['t1'])
     r.start('t1', { cwd, command: 'echo second' }) // already running: ignored
     r.stop('t1')
@@ -84,7 +84,7 @@ describe('DevServerRunner as a run-command runner', () => {
 
   it('does not set a port for the command', async () => {
     const { r, end } = runner()
-    r.start('t1', { cwd, command: 'echo "port=[$PORT]"' })
+    r.start('t1', { cwd, command: `node -e "console.log('port=[' + (process.env.PORT || '') + ']')"` })
     expect((await end()).log).toContain('port=[]')
   })
 })

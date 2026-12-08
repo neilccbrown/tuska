@@ -6,9 +6,10 @@ import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfo
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
 import { loadState, saveState } from '../../electron/state'
+import { scriptBin } from '../scriptBin'
 import { git, makeRepo, tmpDir } from './helpers'
 
-const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+const FAKE_CLAUDE = scriptBin(path.resolve('tests/fixtures/fake-claude.mjs'))
 let origin: string, root: string
 
 beforeAll(() => {
@@ -123,7 +124,7 @@ describe('AgentRunner (with the fake claude)', () => {
     const text = (evs: any[]) => evs.find((e) => e.type === 'text').text
     expect(text(first)).toContain('Session was new')
     expect(text(second)).toContain('Session was resumed')
-    expect(first.find((e) => e.type === 'session').cwd).toBe(fs.realpathSync(cwd))
+    expect(first.find((e) => e.type === 'session').cwd).toBe(fs.realpathSync.native(cwd))
     expect(first.at(-1)).toMatchObject({ type: 'process_exit', code: 0 })
     // the fake mimics Claude's cumulative total vs. per-prompt figure
     const cost = (evs: any[]) => evs.find((e) => e.type === 'result')

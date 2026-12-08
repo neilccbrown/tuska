@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../../electron/agentEvents'
@@ -8,9 +9,10 @@ import {
   GATE_SOURCE, PI_MISSING, PiBackend, decideTool, newPiState, piArgs, piEnv, piResult, resolvePi, translatePiEvent, writableInCheckout,
 } from '../../electron/backends/pi'
 import { runHarnessText } from '../../electron/oneShot'
+import { scriptBin } from '../scriptBin'
 import { makeRepo, tmpDir } from './helpers'
 
-const FAKE_PI = path.resolve('tests/fixtures/fake-pi.mjs')
+const FAKE_PI = scriptBin(path.resolve('tests/fixtures/fake-pi.mjs'))
 const SESSION = '01a24533-14a7-78a3-8c62-66b5ffd465b1'
 const req = (over: Record<string, unknown> = {}) => ({ cwd: '/c', sessionId: SESSION, resume: false, prompt: 'hi', ...over }) as any
 
@@ -145,7 +147,7 @@ describe('PiBackend (with the fake pi)', () => {
     for (const [k, v] of [['PI_BIN', saved.bin], ['PI_FAKE_MODE', saved.mode]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
   })
 
-  const gateDirs = () => fs.readdirSync((process.env.TMPDIR ?? '/tmp')).filter((f) => f.startsWith('tuska-pi-') && fs.existsSync(path.join(process.env.TMPDIR ?? '/tmp', f, 'tuska-gate.js')))
+  const gateDirs = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('tuska-pi-') && fs.existsSync(path.join(os.tmpdir(), f, 'tuska-gate.js')))
 
   /** Runs one prompt; `onEvent` may interrupt it. */
   function go(prompt: string, onEvent?: (e: AgentEvent, interrupt: () => void) => void, over: Record<string, unknown> = {}) {

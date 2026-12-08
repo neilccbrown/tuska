@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '../agentEvents'
-import { desktopClaude, resolveBinary } from '../bin'
+import { command, desktopClaude, resolveBinary } from '../bin'
 import { readCommandDescriptions, readDefaultEffort } from '../commands'
 import { buildEnv } from '../env'
 import { devServerEnv } from '../setup'
@@ -42,7 +42,7 @@ export function parseAuthStatus(stdout: string): ClaudeCheck {
 
 function run(bin: string, args: string[]): Promise<{ err: { code?: string | number } | null; stdout: string }> {
   return new Promise((resolve) => {
-    execFile(bin, args, { timeout: 15000, env: agentEnv(undefined, undefined) }, (err, stdout) => resolve({ err, stdout: String(stdout ?? '') }))
+    execFile(...command(bin, args), { timeout: 15000, env: agentEnv(undefined, undefined) }, (err, stdout) => resolve({ err, stdout: String(stdout ?? '') }))
   })
 }
 
@@ -204,7 +204,7 @@ export async function probeClaudeUsage(): Promise<AgentEvent[]> {
   try {
     const bin = resolveClaude()
     const { err, stdout } = await new Promise<{ err: { code?: string | number } | null; stdout: string }>((resolve) => {
-      execFile(bin, ['-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence'], { timeout: 20000, cwd: os.tmpdir(), maxBuffer: 8 * 1024 * 1024, env: agentEnv(undefined, undefined) }, (err, out) => resolve({ err, stdout: String(out ?? '') }))
+      execFile(...command(bin, ['-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence']), { timeout: 20000, cwd: os.tmpdir(), maxBuffer: 8 * 1024 * 1024, env: agentEnv(undefined, undefined) }, (err, out) => resolve({ err, stdout: String(out ?? '') }))
     })
     return err?.code === 'ENOENT' ? [] : quotaFromUsageOutput(stdout)
   } catch { return [] }
@@ -323,7 +323,7 @@ export class ClaudeBackend implements AgentBackend {
     // Without a broker, anything needing approval is simply denied (the headless default).
     const approval = !req.readOnly && ctx.broker?.ready ? ctx.broker.beginRun(ctx.taskId, req.allowRules) : undefined
     if (approval) args.push(...approval.args)
-    const child = spawn(resolveClaude(), args, { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, ctx.portGuardPath) })
+    const child = spawn(...command(resolveClaude(), args), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, ctx.portGuardPath) })
 
     let buf = ''
     let stderr = ''

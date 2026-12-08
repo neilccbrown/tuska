@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { command } from './bin'
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import type { HarnessId } from './agentEvents'
@@ -26,7 +27,7 @@ export function codexAnswer(stdout: string): { text?: string; error?: string } {
 function runCodexText(prompt: string, what: string, timeoutMs: number): Promise<string> {
   const args = ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-s', 'read-only', '-C', os.tmpdir(), '-c', 'approval_policy="never"', '-']
   return new Promise((resolve, reject) => {
-    const child = spawn(resolveCodex() ?? 'codex', args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: codexEnv(undefined, undefined) })
+    const child = spawn(...command(resolveCodex() ?? 'codex', args), { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: codexEnv(undefined, undefined) })
     let out = ''
     let err = ''
     const timer = setTimeout(() => { child.kill(); reject(new Error(`Timed out ${what}`)) }, timeoutMs)
@@ -48,7 +49,7 @@ function runCodexText(prompt: string, what: string, timeoutMs: number): Promise<
 function runPiText(prompt: string, what: string, timeoutMs: number): Promise<string> {
   const args = ['-p', '--no-session', '--no-tools', '--no-mcp', '--no-context-files', '--no-skills', '--no-approve']
   return new Promise((resolve, reject) => {
-    const child = spawn(resolvePi() ?? 'pi', args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: piEnv(undefined, undefined) })
+    const child = spawn(...command(resolvePi() ?? 'pi', args), { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: piEnv(undefined, undefined) })
     let out = ''
     let err = ''
     const timer = setTimeout(() => { child.kill(); reject(new Error(`Timed out ${what}`)) }, timeoutMs)

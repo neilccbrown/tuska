@@ -68,6 +68,7 @@ describe('the desktop app alias on Windows', () => {
     const alias = put(root, 'Microsoft/WindowsApps/claude.exe')
     vi.stubEnv('PATH', path.dirname(alias))
     vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root) // what the home folder comes from on Windows
     vi.stubEnv('APPDATA', path.join(root, 'roaming'))
     vi.stubEnv('LOCALAPPDATA', path.join(root, 'local'))
     vi.stubEnv('CLAUDE_BIN', undefined)

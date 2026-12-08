@@ -1,12 +1,14 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CODEX_MISSING } from '../../electron/backends/codex'
 import { runClaudeText } from '../../electron/claudeText'
 import { runHarnessText } from '../../electron/oneShot'
+import { scriptBin } from '../scriptBin'
 import { tmpDir } from './helpers'
 
-const FAKE_CODEX = path.resolve('tests/fixtures/fake-codex.mjs')
+const FAKE_CODEX = scriptBin(path.resolve('tests/fixtures/fake-codex.mjs'))
 const saved = { codex: process.env.CODEX_BIN, claude: process.env.CLAUDE_BIN, home: process.env.CODEX_HOME }
 let dir: string
 beforeAll(() => { dir = tmpDir('tuska-oneshot-'); process.env.CODEX_HOME = path.join(dir, 'codex-home') })
@@ -25,7 +27,7 @@ describe('a one-shot prompt on Codex', () => {
   it('never asks for approval and runs in the temp folder, not a checkout', async () => {
     const text = await runHarnessText('codex', 'which args', 'haiku', 'testing')
     expect(text).toMatch(/approval_policy: "never"/)
-    expect(text).toMatch(/C flag: \/(private\/)?(var|tmp)/)
+    expect(fs.realpathSync.native(text.match(/C flag: (.*)/)![1])).toBe(fs.realpathSync.native(os.tmpdir()))
   })
 
   it('fails with Codex’s own reason', async () => {
@@ -48,7 +50,7 @@ describe('a one-shot prompt on Claude', () => {
   const script = (name: string, body: string) => {
     const file = path.join(dir, name)
     fs.writeFileSync(file, `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 })
-    return file
+    return scriptBin(file)
   }
 
   it('passes the prompt on stdin with no tools and no saved session, and trims the answer', async () => {

@@ -18,7 +18,7 @@ const isDesktopAlias = (name: string, dir: string) =>
 
 /** Finds an executable by name. */
 export function resolveBinary(name: string): string | undefined {
-  const exts = process.platform === 'win32' ? ['.cmd', '.exe', '.bat', ''] : ['']
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']
   for (const d of searchDirs()) {
     if (isDesktopAlias(name, d)) continue
     for (const ext of exts) {
@@ -26,6 +26,32 @@ export function resolveBinary(name: string): string | undefined {
       if (fs.existsSync(p)) return p
     }
   }
+}
+
+/**
+ * The program or script that a Windows .cmd launcher, as written by npm, pnpm or yarn, goes on to run: the quoted path,
+ * relative to the launcher's own folder, that is handed all the arguments. undefined for anything else.
+ */
+export function shimTarget(bin: string): string | undefined {
+  if (!/\.(cmd|bat)$/i.test(bin)) return
+  let text: string
+  try { text = fs.readFileSync(bin, 'utf8') } catch { return }
+  const found = /"%(?:~dp0|dp0%)\\?([^"%]+)"[ \t]+%\*/.exec(text)
+  return found ? path.join(path.dirname(bin), ...found[1].split('\\')) : undefined
+}
+
+/**
+ * What to spawn to run `bin` with `args`. Node will not start a .cmd file without a shell, and cmd.exe cannot pass on an
+ * argument of several lines (the agents' system prompt), so the launcher is skipped and what it wraps is started instead.
+ */
+export function command(bin: string, args: string[]): [string, string[]] {
+  if (!/\.(cmd|bat)$/i.test(bin) || !fs.existsSync(bin)) return [bin, args]
+  const target = shimTarget(bin)
+  if (!target) throw new Error(`Tuska cannot start ${bin}, a batch file it does not recognise. Point the setting for this agent's path at the program the file runs.`)
+  if (/\.exe$/i.test(target)) return [target, args]
+  // A script: run it with the node beside the launcher if there is one (as the launcher would), else the one on the PATH.
+  const beside = path.join(path.dirname(bin), 'node.exe')
+  return [fs.existsSync(beside) ? beside : resolveBinary('node') ?? 'node', [target, ...args]]
 }
 
 /** A PATH that includes the folder holding `binary` (so scripts it launches, like `node`, are found too). */

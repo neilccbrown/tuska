@@ -260,7 +260,7 @@ describe('what the agent is told and given', () => {
     const guard = path.resolve('electron/port-guard.cjs')
     const env = devServerEnv(5412, guard, {})
     expect(env).toMatchObject({ PORT: '5412', TUSKA_PORT: '5412' })
-    expect(env.NODE_OPTIONS).toBe(`--require "${guard}"`)
+    expect(env.NODE_OPTIONS).toBe(`--require "${guard.replace(/\\/g, '\\\\')}"`) // backslashes are escapes in NODE_OPTIONS
   })
   it('keeps any NODE_OPTIONS the user already had', () => {
     expect(devServerEnv(5412, path.resolve('electron/port-guard.cjs'), { NODE_OPTIONS: '--max-old-space-size=4096' }).NODE_OPTIONS).toMatch(/^--max-old-space-size=4096 --require /)
