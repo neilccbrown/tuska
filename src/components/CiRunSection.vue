@@ -68,8 +68,7 @@ onUnmounted(() => { gone = true })
 </template>
 
 <style scoped>
-section { flex: 1; min-height: 0; overflow: auto; padding: 6px 20px 16px; }
-section + section { border-top: 2px solid var(--border); }
+section { min-height: 0; overflow: auto; padding: 6px 20px 16px; }
 h3 { margin: 4px 0; font-size: 1rem; }
 .repo { color: var(--fg-dim); font-weight: 400; font-size: 0.923rem; }
 button, .fix { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }

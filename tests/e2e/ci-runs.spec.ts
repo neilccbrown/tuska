@@ -60,6 +60,33 @@ test('with an upstream, origin\'s runs are above upstream\'s, and one failing to
   expect((await origin.boundingBox())!.y).toBeLessThan((await upstream.boundingBox())!.y)
 })
 
+test('the divider between origin and upstream can be dragged or moved with the keyboard, and stays put', async ({ page }) => {
+  await mockClone(page)
+  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+  await page.route('**/api/ci-runs', (route) => route.fulfill({ json: list([run(1, 'A run', 'failed')]) }))
+  await openBrowser(page, 'last')
+
+  const origin = page.getByRole('region', { name: 'Origin CI runs' })
+  const divider = page.locator('.ci-runs').getByRole('separator')
+  const height = async () => (await origin.boundingBox())!.height
+  expect((await divider.boundingBox())!.height).toBe(3)
+  const before = await height()
+
+  const box = (await divider.boundingBox())!
+  await page.mouse.move(box.x + 50, box.y + 1)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 50, box.y + 101)
+  await page.mouse.up()
+  expect(Math.abs((await height()) - before - 100)).toBeLessThan(2)
+
+  await divider.press('ArrowUp')
+  expect(Math.abs((await height()) - before - 80)).toBeLessThan(2)
+
+  await page.getByRole('button', { name: 'Cancel and choose a different task type' }).click()
+  await page.getByRole('button', { name: /Address CI failure/ }).click()
+  expect(Math.abs((await height()) - before - 80)).toBeLessThan(2)
+})
+
 test('"Load more" appends the next page without repeating runs', async ({ page }) => {
   await page.route('**/api/ci-runs', (route) => route.fulfill({ json: route.request().postDataJSON().page === 1
     ? list([run(2, 'Second', 'failed')], { hasMore: true })
