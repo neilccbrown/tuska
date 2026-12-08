@@ -2,6 +2,7 @@
 import { locale, t } from '../i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { platform, type Issue, type IssueList } from '../platform'
+import ExternalLinkIcon from './ExternalLinkIcon.vue'
 
 /** Repositories whose tickets can be browsed, default first (upstream when the project has one, else origin). */
 const props = defineProps<{ sources: { label: string; url: string }[]; projectName: string }>()
@@ -85,7 +86,7 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
       <div v-for="i in issues" :key="i.id" class="issue" role="listitem">
         <div class="main">
           <a :href="i.url" target="_blank" rel="noopener noreferrer" class="title">
-            <span class="key">{{ i.key }}</span> {{ i.title }}
+            <span class="key">{{ i.key }}</span> {{ i.title }}&nbsp;<ExternalLinkIcon class="external" />
           </a>
           <div class="meta">
             <span v-if="i.state === 'closed'" class="closed">{{ t('issues.closedBadge') }}</span>
@@ -119,6 +120,7 @@ button:hover { border-color: var(--c-running); }
 .title { color: var(--fg); font-weight: 600; text-decoration: none; }
 .title:hover { color: var(--c-running); text-decoration: underline; }
 .key { color: var(--fg-dim); font-weight: 400; }
+.external { vertical-align: -1px; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; font-size: 0.923rem; color: var(--fg-dim); }
 .label { padding: 0 6px; border: 1px solid var(--border); border-radius: 10px; color: var(--fg); }
 .closed { color: var(--c-error); }
