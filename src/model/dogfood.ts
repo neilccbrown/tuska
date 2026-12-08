@@ -51,7 +51,7 @@ export async function dogfoodUpdate() {
     const r = await platform.dogfoodUpdate!()
     const what = r.updated ? `Updated ${short(r.before)} → ${short(r.after)}${r.installed ? ' (reinstalled dependencies)' : ''}` : `Already up to date at ${short(r.after)}`
     dogfoodState.value = { phase: 'restarting', message: `${what}. Restarting…` }
-    // The page comes back by itself: the event stream reconnects, and Vite reloads the page if the interface changed.
+    // Vite reloads the page once its server is back. Until then, the reconnected event stream says the backend is up.
     const off = platform.onAgentsSync?.(() => {
       off?.()
       dogfoodState.value = { phase: 'idle', message: `${what}. Restarted.` }

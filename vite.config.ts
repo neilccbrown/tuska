@@ -8,9 +8,11 @@ export default defineConfig({
     vue(),
     {
       // Hot reload talks over a websocket to the dev server; the production page may not.
+      // When that socket drops (a dogfood restart), Vite waits for the server in a blob: SharedWorker before reloading
+      // the page. If the worker is blocked the wait never ends, so the page is never reloaded.
       name: 'tuska-dev-csp',
       apply: 'serve',
-      transformIndexHtml: (html) => html.replace("connect-src 'self'", "connect-src 'self' ws://127.0.0.1:* ws://localhost:*"),
+      transformIndexHtml: (html) => html.replace("connect-src 'self'", "worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*"),
     },
   ],
   server: {
