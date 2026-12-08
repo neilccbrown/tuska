@@ -8,9 +8,10 @@ import {
   GATE_SOURCE, PI_MISSING, PiBackend, decideTool, newPiState, piArgs, piEnv, piResult, resolvePi, translatePiEvent, writableInCheckout,
 } from '../../electron/backends/pi'
 import { runHarnessText } from '../../electron/oneShot'
+import { scriptBin } from '../scriptBin'
 import { makeRepo, tmpDir } from './helpers'
 
-const FAKE_PI = path.resolve('tests/fixtures/fake-pi.mjs')
+const FAKE_PI = scriptBin(path.resolve('tests/fixtures/fake-pi.mjs'))
 const SESSION = '01a24533-14a7-78a3-8c62-66b5ffd465b1'
 const req = (over: Record<string, unknown> = {}) => ({ cwd: '/c', sessionId: SESSION, resume: false, prompt: 'hi', ...over }) as any
 

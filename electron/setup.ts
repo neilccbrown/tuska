@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathWith, resolveBinary } from './bin'
@@ -188,11 +188,14 @@ export function killSetups() {
   running.clear()
 }
 
-/** Kills a child and, where possible, everything it started (which would otherwise keep its pipes open). */
+/** Kills a child and everything it started (which would otherwise carry on, keeping its pipes open). */
 export function killTree(child: ChildProcess) {
   try {
-    if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL')
-    else child.kill()
+    if (!child.pid) child.kill()
+    else if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL')
+    // Windows has no process groups, and killing a shell leaves its programs running. Synchronous, so it also works
+    // while quitting. Not once the child has ended: its id may by then belong to something else.
+    else if (child.exitCode === null && child.signalCode === null && spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }).status !== 0) child.kill()
   } catch { child.kill() }
 }
 

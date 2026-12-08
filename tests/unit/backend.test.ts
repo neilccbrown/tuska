@@ -6,9 +6,10 @@ import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfo
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
 import { loadState, saveState } from '../../electron/state'
+import { scriptBin } from '../scriptBin'
 import { git, makeRepo, tmpDir } from './helpers'
 
-const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+const FAKE_CLAUDE = scriptBin(path.resolve('tests/fixtures/fake-claude.mjs'))
 let origin: string, root: string
 
 beforeAll(() => {

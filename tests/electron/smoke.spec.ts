@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { addProject, ask, newTask, taskRow } from '../e2e/helpers'
 import { makeRepo } from '../unit/helpers'
-import { fakeClaudeBin } from './fakeClaude'
+import { scriptBin } from '../scriptBin'
 
 /** Resolved, because the temp folder is a symlink on macOS and a short (8.3) name on Windows CI. */
 const tempDir = (prefix: string) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
@@ -70,7 +70,7 @@ test('a project can be added and a task run, and both are still there after a re
   const scratch = tempDir('tuska-electron-fake-')
   const origin = makeRepo()
   const env = {
-    CLAUDE_BIN: fakeClaudeBin(scratch),
+    CLAUDE_BIN: scriptBin(path.resolve('tests/fixtures/fake-claude.mjs')),
     CLAUDE_CONFIG_DIR: path.join(scratch, 'claude-config'), // never the developer's own
     FAKE_CLAUDE_STATE: path.join(scratch, 'account.json'),
     TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*',

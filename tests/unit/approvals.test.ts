@@ -5,9 +5,10 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { AgentRunner, cloneRepo, validateSend } from '../../electron/agent'
 import { APPROVAL_SERVER, APPROVAL_TOOL, approvalKey, ApprovalBroker, type ApprovalRequest } from '../../electron/approvals'
+import { scriptBin } from '../scriptBin'
 import { makeRepo, tmpDir } from './helpers'
 
-const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
+const FAKE_CLAUDE = scriptBin(path.resolve('tests/fixtures/fake-claude.mjs'))
 
 describe('approvalKey', () => {
   it('ignores the free-text description and key order, but not the command', () => {

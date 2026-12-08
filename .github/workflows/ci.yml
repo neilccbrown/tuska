@@ -63,6 +63,10 @@ jobs:
           # The tests never start Electron, so skip its ~100 MB binary download.
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
+      # Git for Windows turns line endings into CRLF by default; the tests compare file contents exactly.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
       - name: Unit tests
         run: npm test
 

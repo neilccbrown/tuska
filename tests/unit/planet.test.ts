@@ -30,7 +30,7 @@ describe('creating checkouts from a shared planet', () => {
     expect(fs.existsSync(path.join(sat, 'README.md'))).toBe(true)
     expect(out(sat, 'rev-list --count HEAD')).toBe(out(origin, 'rev-list --count HEAD'))
     // The satellite's history is the planet's, reached through a path in a text file:
-    expect(fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').trim()).toBe(path.join(planet, 'objects'))
+    expect(path.normalize(fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').trim())).toBe(path.join(planet, 'objects'))
     expect(out(sat, 'count-objects -v')).toMatch(/^count: 0$/m) // nothing stored locally yet
   })
 
@@ -446,7 +446,7 @@ describe('changing a project\'s origin', () => {
   const mirror = () => { const d = makeRepo(); made.push(d); fs.rmSync(d, { recursive: true, force: true }); git(path.dirname(origin), `clone -q ${origin} ${d}`); return d }
   // (Identical content and timestamps would give the very same root commit, so reword it.)
   const unrelated = () => { const d = makeRepo(); made.push(d); git(d, '-c user.name=t -c user.email=t@t commit -q --amend -m unrelated-root'); return d }
-  const alternates = (sat: string) => fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').split('\n').filter(Boolean)
+  const alternates = (sat: string) => fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').split('\n').filter(Boolean).map((p) => path.normalize(p))
 
   it('accepts the same history under another URL, re-points existing checkouts, and keeps their old planet as a second source', async () => {
     const sat = await cloneRepo(root, 't1', url)

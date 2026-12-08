@@ -130,7 +130,7 @@ describe('runInTerminal', () => {
     expect(calls[0].args.slice(0, 2)).toEqual(['-a', 'Terminal'])
     const script = calls[0].args[2]
     expect(script.endsWith('.command')).toBe(true)
-    expect(fs.statSync(script).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') expect(fs.statSync(script).mode & 0o777).toBe(0o700)
     expect(fs.readFileSync(script, 'utf8')).toBe(`#!/bin/sh\nrm -- '${script}' && rmdir -- '${path.dirname(script)}'\n'/a b/it'\\''s/claude' auth login\n`)
     fs.rmSync(path.dirname(script), { recursive: true })
   })

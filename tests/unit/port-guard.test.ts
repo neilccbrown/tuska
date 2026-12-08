@@ -93,8 +93,10 @@ describe('loaded into a real Node process through NODE_OPTIONS', () => {
   const bin = path.join(root, 'node_modules', 'vite', 'bin'); fs.mkdirSync(bin, { recursive: true })
   const fakeVite = path.join(bin, 'vite.js'); fs.writeFileSync(fakeVite, 'console.log(JSON.stringify(process.argv.slice(2)))')
   const other = path.join(root, 'tool.js'); fs.writeFileSync(other, 'console.log(JSON.stringify(process.argv.slice(2)))')
+  // As devServerEnv writes it: backslashes (Windows paths) are escapes inside NODE_OPTIONS.
+  const requireOption = (guard: string) => `--require "${guard.replace(/\\/g, '\\\\')}"`
   const run = (file: string, args: string[], env: Record<string, string> = {}, guard = GUARD) => {
-    const r = execFileSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH ?? '', NODE_OPTIONS: `--require "${guard}"`, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const r = execFileSync(process.execPath, [file, ...args], { env: { PATH: process.env.PATH ?? '', NODE_OPTIONS: requireOption(guard), ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     return JSON.parse(r.trim().split('\n').pop()!)
   }
 
@@ -121,7 +123,7 @@ describe('loaded into a real Node process through NODE_OPTIONS', () => {
   })
   it('prints a one-line notice naming the old and new port', () => {
     const { spawnSync } = require('node:child_process') as typeof import('node:child_process')
-    const r = spawnSync(process.execPath, [fakeVite, '--port', '8081'], { env: { PATH: process.env.PATH ?? '', NODE_OPTIONS: `--require "${GUARD}"`, TUSKA_PORT: '5412' }, encoding: 'utf8' })
+    const r = spawnSync(process.execPath, [fakeVite, '--port', '8081'], { env: { PATH: process.env.PATH ?? '', NODE_OPTIONS: requireOption(GUARD), TUSKA_PORT: '5412' }, encoding: 'utf8' })
     expect(r.stderr.trim().split('\n')).toEqual(["[tuska] vite will listen on port 5412 (not 8081), this task's own port"])
   })
 })
