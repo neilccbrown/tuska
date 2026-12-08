@@ -1,4 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as current from '../e2e/helpers'
@@ -28,7 +29,7 @@ const versionIn = (file: string) => /^Tuska-(.+?)-(?:linux|windows)-/.exec(path.
 
 const appInfo = (page: Page) => page.evaluate(() => (window as unknown as { electronAPI: { getAppInfo(): Promise<{ version: string }> } }).electronAPI.getAppInfo())
 
-const hasExited = (app: ElectronApplication) => app.process().exitCode !== null || app.process().signalCode !== null
+const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
 
 for (const { name, from, tests, whileRunning } of SCENARIOS) {
   test(`upgrading ${name} keeps projects and conversations, and uninstalling keeps them too`, async () => {
@@ -45,30 +46,33 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
       TUSKA_ALLOW_LOCAL_GIT: '1',
     }
     process.env.TUSKA_ELECTRON_EXE = pkg.exe
-    const apps: ElectronApplication[] = []
+    // The process is kept from the start: Playwright will not hand it out once the app has gone.
+    const apps: { app: ElectronApplication; child: ChildProcess }[] = []
     let installed = false
     let userData = ''
     const open = async () => {
       const launched = await launchApp(undefined, appEnv)
-      apps.push(launched.app)
-      return { ...launched, userData: await launched.app.evaluate(({ app }) => app.getPath('userData')) }
+      const child = launched.app.process()
+      apps.push({ app: launched.app, child })
+      return { ...launched, child, userData: await launched.app.evaluate(({ app }) => app.getPath('userData')) }
     }
 
     try {
       let checkout = ''
-      let running: { app: ElectronApplication; page: Page } | undefined
+      let running: Awaited<ReturnType<typeof open>> | undefined
       await test.step(`install ${versionIn(from!)} and use it`, async () => {
         await pkg.install(from!)
         installed = true
         pkg.expectInstalled(versionIn(from!))
-        const { app, page, userData: dir } = await open()
-        userData = dir
+        const opened = await open()
+        const { app, page } = opened
+        userData = opened.userData
         await old.addProject(page, repoWith({ 'README.md': 'hello\n' }))
         await old.newTask(page)
         await old.ask(page, 'before the upgrade')
         checkout = await checkoutPath(page)
         await page.waitForTimeout(2000) // for the state to be saved
-        if (whileRunning) running = { app, page }
+        if (whileRunning) running = opened
         else await closeApp(app)
       })
 
@@ -78,13 +82,13 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
       })
 
       if (running) {
-        const { app, page } = running
+        const { app, page, child } = running
         await test.step(pkg.closesRunningApp ? 'the installer closed the old version' : 'the old version carries on until closed', async () => {
-          if (pkg.closesRunningApp) await expect.poll(() => hasExited(app), { timeout: 60_000 }).toBe(true)
+          if (pkg.closesRunningApp) await expect.poll(() => hasExited(child), { timeout: 60_000 }).toBe(true)
           else {
             expect((await appInfo(page)).version).toBe(versionIn(from!))
             await closeApp(app)
-            await expect.poll(() => hasExited(app)).toBe(true)
+            await expect.poll(() => hasExited(child)).toBe(true)
           }
         })
       }
@@ -108,7 +112,7 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
       })
     } finally {
       // The next scenario starts from nothing, whatever happened to this one.
-      for (const app of apps) if (!hasExited(app)) await closeApp(app)
+      for (const { app, child } of apps) if (!hasExited(child)) await closeApp(app)
       if (installed) await pkg.uninstall().catch((e) => console.error('Could not uninstall', e))
       if (userData) fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
     }
