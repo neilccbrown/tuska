@@ -36,6 +36,7 @@ export const BROKEN_REPO = path.join(FIXTURES, 'broken-install')
 export const BROKEN_URL = `file://${BROKEN_REPO}`
 export const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
 export const FAKE_CODEX = path.resolve('tests/fixtures/fake-codex.mjs')
+export const FAKE_PI = path.resolve('tests/fixtures/fake-pi.mjs')
 /** Where the fake claude keeps its account-wide 5-hour meter (see FAKE_CLAUDE_STATE in playwright.config.ts). */
 export const FAKE_ACCOUNT = path.join(TMP, 'fake-account.json')
 /** Dogfood tests: the "app's own repo" is a clone of DOGFOOD_ORIGIN; the restart "supervisor" is just a file the test looks for. */

@@ -72,6 +72,15 @@ hides what an agent lacks (the model and effort choices are Claude's, so they ar
   latter removing the sandbox. The app's instructions go in as `developer_instructions`, which a resumed thread keeps from
   when it was made. It reports no usage meter or cost, and its tool calls are named as Claude's are.
 
+- **Pi** (`electron/backends/pi.ts`): one `pi --mode rpc` process per prompt, with the app's session id passed as
+  `--session-id`. pi never asks before running a tool, so the backend writes a small extension to a temporary file and loads
+  it: it passes every tool call back to the app, which allows reads and writes inside the checkout (not into `.git`) and
+  shows the approval card for everything else. The prompt is not sent unless that extension has announced itself. There is
+  no sandbox, so an allowed command can do anything you can. The repository's own `.pi` settings and extensions are not
+  loaded (`--no-approve`); your own are. pi uses whichever model you have set up in it, and reports a dollar cost, which the
+  task list shows as dollars. Anthropic does not allow a Claude subscription to be used from other agents, so use an API key
+  or another provider; `ANTHROPIC_OAUTH_TOKEN` is not passed through to it.
+
 To add another: implement `AgentBackend`, translate its output into the events above, add it to `HARNESSES`, and give
 `AgentRunner.backend` a case for it.
 

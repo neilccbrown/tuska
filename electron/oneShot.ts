@@ -4,6 +4,7 @@ import os from 'node:os'
 import type { HarnessId } from './agentEvents'
 import { CODEX_MISSING, codexEnv, resolveCodex } from './backends/codex'
 import { COPILOT_MISSING, copilotEnv, loadCopilotSdk, resolveCopilot, type CopilotSdk } from './backends/copilot'
+import { PI_MISSING, piEnv, resolvePi } from './backends/pi'
 import { runClaudeText } from './claudeText'
 
 /** The text a Codex `exec --json` run ended with, or why it failed. Pure, so it can be tested without a Codex. */
@@ -38,6 +39,27 @@ function runCodexText(prompt: string, what: string, timeoutMs: number): Promise<
       const a = codexAnswer(out)
       if (code === 0 && a.text) resolve(a.text)
       else reject(new Error(a.error ?? (err.trim() || `Codex exited with code ${code}`)))
+    })
+    child.stdin.end(prompt)
+  })
+}
+
+/** One tool-less, throwaway `pi -p` in the temp folder, with the prompt on stdin. */
+function runPiText(prompt: string, what: string, timeoutMs: number): Promise<string> {
+  const args = ['-p', '--no-session', '--no-tools', '--no-mcp', '--no-context-files', '--no-skills', '--no-approve']
+  return new Promise((resolve, reject) => {
+    const child = spawn(resolvePi() ?? 'pi', args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], env: piEnv(undefined, undefined) })
+    let out = ''
+    let err = ''
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`Timed out ${what}`)) }, timeoutMs)
+    child.stdout.setEncoding('utf8').on('data', (c: string) => { out += c })
+    child.stderr.on('data', (c: Buffer) => { err = (err + c.toString('utf8')).slice(-1000) })
+    child.stdin.on('error', () => {})
+    child.on('error', (e) => { clearTimeout(timer); reject((e as NodeJS.ErrnoException).code === 'ENOENT' ? new Error(PI_MISSING) : e) })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (code === 0 && out.trim()) resolve(out.trim())
+      else reject(new Error(err.trim() || (code === 0 ? 'pi gave no answer' : `pi exited with code ${code}`)))
     })
     child.stdin.end(prompt)
   })
@@ -95,6 +117,7 @@ export function runHarnessText(harness: HarnessId, prompt: string, claudeModel: 
   switch (harness) {
     case 'codex': return runCodexText(prompt, what, timeoutMs)
     case 'copilot': return runCopilotText(prompt, what, timeoutMs)
+    case 'pi': return runPiText(prompt, what, timeoutMs)
     default: return runClaudeText(prompt, claudeModel, what, timeoutMs)
   }
 }

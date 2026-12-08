@@ -8,6 +8,7 @@ import type { ApprovalBroker } from './approvals'
 import { ClaudeBackend } from './backends/claude'
 import { CodexBackend } from './backends/codex'
 import { CopilotBackend } from './backends/copilot'
+import { PiBackend } from './backends/pi'
 import type { AgentBackend, BackendRun, SendRequest } from './backends/types'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
@@ -382,7 +383,7 @@ export class AgentRunner {
 
   /** The backend for a harness, made on first use (so the Copilot SDK is only loaded by someone who uses it). */
   backend(harness: HarnessId = 'claude'): AgentBackend {
-    return this.backends[harness] ??= this.opts.backends?.[harness] ?? (harness === 'copilot' ? new CopilotBackend() : harness === 'codex' ? new CodexBackend() : new ClaudeBackend())
+    return this.backends[harness] ??= this.opts.backends?.[harness] ?? (harness === 'copilot' ? new CopilotBackend() : harness === 'codex' ? new CodexBackend() : harness === 'pi' ? new PiBackend() : new ClaudeBackend())
   }
 
   /** What every installed harness (or just `only`) says about the account's usage right now, read without spending tokens. Never throws. */

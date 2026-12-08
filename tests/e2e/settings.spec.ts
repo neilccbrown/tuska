@@ -470,7 +470,7 @@ test('a project can use GitHub Copilot instead of Claude Code: new tasks follow 
   await project.getByRole('tab', { name: 'AI' }).click()
   const agent = project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })
   await expect(agent).toHaveValue('claude')
-  await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot'])
+  await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot', 'Pi'])
   await project.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
   await agent.selectOption('copilot')
   await project.getByRole('button', { name: 'Close' }).click()
@@ -493,7 +493,7 @@ test('a project using OpenAI Codex runs its tasks with it, and a later prompt co
   const project = await openProjectSettings(page)
   await project.getByRole('tab', { name: 'AI' }).click()
   const agent = project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' })
-  await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot'])
+  await expect(agent.locator('option')).toHaveText(['Claude Code', 'OpenAI Codex', 'GitHub Copilot', 'Pi'])
   await project.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
   await agent.selectOption('codex')
   await project.getByRole('button', { name: 'Close' }).click()
@@ -510,6 +510,27 @@ test('a project using OpenAI Codex runs its tasks with it, and a later prompt co
 
   await ask(page, 'and again', false)
   await expect(page.getByText('Session was resumed. The request was: and again')).toBeVisible()
+})
+
+test('a project using Pi asks before running a command, shows what it cost in dollars, and continues the same conversation', async ({ page }) => {
+  await addProject(page)
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  await project.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
+  await project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' }).selectOption('pi')
+  await project.getByRole('button', { name: 'Close' }).click()
+
+  await newTask(page)
+  await expect(page.getByTestId('model-select')).toBeHidden()
+  await ask(page, 'run ls', false)
+  await page.getByRole('button', { name: 'Allow once' }).click()
+  await expect(page.getByText('Session was new. The command was allowed. The request was: run ls')).toBeVisible()
+  await expect(page.locator('.item.tool').filter({ hasText: 'Bash' })).toBeVisible()
+  await expect(page.locator('.task .cost')).toHaveText('$0.02') // dollars, not a share of Claude's window
+
+  await ask(page, 'run rm', false)
+  await page.getByRole('button', { name: 'Deny' }).click()
+  await expect(page.getByText('Session was resumed. The command was refused. The request was: run rm')).toBeVisible()
 })
 
 test('the Git tabs set how often the remote is fetched: globally, and per project (0 = off), remembered after a reload', async ({ page }) => {

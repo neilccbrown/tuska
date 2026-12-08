@@ -32,7 +32,7 @@ Below are some questions you might have and their answers.
 ## What features does/will Tuska support?
 
 Tuska currently has quite a limited focus that suits me specifically:
- - A focus on Claude Code CLI.  In theory Copilot and Codex are supported, but I've not tested them.
+ - A focus on Claude Code CLI.  In theory Copilot, Codex and Pi are supported, but I've not tested them with real models.
  - Support only for locally-run agents, not cloud-run.
  - Issues and CI support only support Github, not yet Gitlab or other systems.
  - A focus on projects which use CI for running tests.
@@ -145,7 +145,7 @@ This tool runs AI agents and project scripts **on your computer, with your permi
   calls GitHub (through `gh`, or anonymously). GitLab support exists in the code but is switched off.
 - **AI search.** The project search's *AI* mode, used only when you press Enter or Ask, sends short excerpts of that project's
   conversations, Engage ones included (the task names and the start and end of each, never tool output), to a small tool-less
-  run of the project's own coding agent: `claude` (model `haiku`, override with `TUSKA_SEARCH_MODEL`), or Codex or Copilot
+  run of the project's own coding agent: `claude` (model `haiku`, override with `TUSKA_SEARCH_MODEL`), or Codex, Copilot or Pi
   with their default model, so it needs no Claude installed. The excerpts go wherever that agent's conversations already go.
   The default *Text* mode never leaves your computer.
 - **Anonymous usage statistics, on by default, easy to turn off.** Tuska counts a few things (how many tasks you create

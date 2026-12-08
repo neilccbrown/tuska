@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { costTooltip, taskCost, taskUsageLabel } from '../model/cost'
+import { costTooltip, formatUsd, taskCost, taskUsageLabel } from '../model/cost'
+import { harnessOf } from '../model/harness'
 import { repoStates, usage } from '../model/store'
 import { taskLabel } from '../model/taskLabel'
 import { t } from '../i18n'
@@ -9,9 +10,15 @@ import StatusIcon from './StatusIcon.vue'
 
 const props = defineProps<{ task: Task; selected: boolean }>()
 
-// "~3%" of a 5-hour window once the conversion is calibrated; until then nothing is shown.
+// "~3%" of a 5-hour window once the conversion is calibrated; until then nothing is shown. The window is Claude's, so
+// other agents show the dollars they report instead (and nothing if they report none).
 const cost = computed(() => taskCost(props.task))
-const label = computed(() => taskUsageLabel(cost.value, usage.value))
+const badge = computed(() => {
+  if (!cost.value.prompts) return undefined
+  if (harnessOf(props.task) !== 'claude') return cost.value.usd > 0 ? { text: formatUsd(cost.value.usd), title: costTooltip(cost.value) } : undefined
+  const label = taskUsageLabel(cost.value, usage.value)
+  return label.calibrating ? undefined : { text: label.text, title: costTooltip(cost.value, usage.value) }
+})
 
 const finishTitle = computed(() => {
   const until = t(`done.until.${props.task.finish?.mode ?? 'ci'}`)
@@ -49,7 +56,7 @@ const diffTitle = computed(() => {
     <StatusIcon v-else :status="task.finishCiFailed ? 'error' : task.status" />
     <span class="name">{{ taskLabel(task) }}</span>
     <span v-if="diff" class="diffstat" data-testid="task-diffstat" :title="diffTitle"><span class="add" aria-hidden="true">+{{ diff.added }}</span><span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ diff.added }} lines added, {{ diff.removed }} removed</span></span>
-    <span v-if="cost.prompts && !label.calibrating" class="cost" :title="costTooltip(cost, usage)">{{ label.text }}</span>
+    <span v-if="badge" class="cost" :title="badge.title">{{ badge.text }}</span>
   </button>
 </template>
 

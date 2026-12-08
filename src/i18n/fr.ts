@@ -134,6 +134,8 @@ export const fr: Messages = {
   'agent.signed-out.copilot': "GitHub Copilot n'est pas connecté. Lancez `copilot login` (ou `gh auth login`) dans un terminal, puis redémarrez Tuska.",
   'agent.missing.codex': "La CLI OpenAI Codex est introuvable. Installez-la, ou définissez CODEX_BIN avec son chemin complet, puis redémarrez Tuska.",
   'agent.signed-out.codex': "OpenAI Codex n'est pas connecté. Lancez `codex login` dans un terminal, puis redémarrez Tuska.",
+  'agent.missing.pi': "L'agent de code pi est introuvable. Installez-le, ou définissez PI_BIN avec son chemin complet, puis redémarrez Tuska.",
+  'agent.signed-out.pi': "Aucun modèle n'est configuré dans Pi. Lancez `pi` dans un terminal, utilisez `/login`, puis redémarrez Tuska.",
   'agent.install': "Comment l'installer",
   'usage.fiveHour': 'Utilisation sur cinq heures',
   'usage.sevenDay': 'Utilisation sur sept jours',

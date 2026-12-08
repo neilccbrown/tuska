@@ -135,6 +135,8 @@ export const en = {
   'agent.signed-out.copilot': 'GitHub Copilot is not signed in. Run `copilot login` (or `gh auth login`) in a terminal, then restart Tuska.',
   'agent.missing.codex': 'The OpenAI Codex CLI was not found. Install it, or set CODEX_BIN to its full path, then restart Tuska.',
   'agent.signed-out.codex': 'OpenAI Codex is not signed in. Run `codex login` in a terminal, then restart Tuska.',
+  'agent.missing.pi': 'The pi coding agent was not found. Install it, or set PI_BIN to its full path, then restart Tuska.',
+  'agent.signed-out.pi': 'Pi has no model set up. Run `pi` in a terminal and use `/login`, then restart Tuska.',
   'agent.install': 'How to install it',
   'usage.fiveHour': 'Five-hour usage',
   'usage.sevenDay': 'Seven-day usage',

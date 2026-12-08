@@ -145,13 +145,14 @@ export interface BackendCapabilities {
   approvals: boolean
 }
 
-export type HarnessId = 'claude' | 'copilot' | 'codex'
+export type HarnessId = 'claude' | 'copilot' | 'codex' | 'pi'
 
 /** The coding harnesses the app can drive, with what each can do, where to install its command-line program, and the environment variable that points at it. The backends and the interface both read this. */
 export const HARNESSES: Record<HarnessId, { label: string; capabilities: BackendCapabilities; installUrl: string; binEnv: string }> = {
   claude: { label: 'Claude Code', installUrl: 'https://code.claude.com/docs/en/overview', binEnv: 'CLAUDE_BIN', capabilities: { quota: true, cost: true, effort: true, slashCommands: true, approvals: true } },
   codex: { label: 'OpenAI Codex', installUrl: 'https://developers.openai.com/codex/cli', binEnv: 'CODEX_BIN', capabilities: { quota: true, cost: false, effort: false, slashCommands: false, approvals: false } },
   copilot: { label: 'GitHub Copilot', installUrl: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli', binEnv: 'COPILOT_CLI_PATH', capabilities: { quota: true, cost: false, effort: false, slashCommands: false, approvals: true } },
+  pi: { label: 'Pi', installUrl: 'https://pi.dev', binEnv: 'PI_BIN', capabilities: { quota: false, cost: true, effort: false, slashCommands: false, approvals: true } },
 }
 
 export const isHarnessId = (v: unknown): v is HarnessId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(HARNESSES, v)
