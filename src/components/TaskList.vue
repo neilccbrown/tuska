@@ -8,6 +8,8 @@ import { isBusy } from '../model/taskState'
 import { hasStatus, projectStats } from '../model/store'
 import { renameTask, taskLabel } from '../model/taskLabel'
 import CogIcon from './CogIcon.vue'
+import ExternalLinkIcon from './ExternalLinkIcon.vue'
+import { githubWebUrl } from '../model/git'
 import SearchIcon from './SearchIcon.vue'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
@@ -127,6 +129,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
           <span class="chevron" :class="{ closed: collapsed.has(p.id) }">▾</span>
           {{ p.name }}
         </button>
+        <a v-if="githubWebUrl(p.gitUrl)" class="add-task web" data-testid="project-web-link" :href="githubWebUrl(p.gitUrl)" target="_blank" rel="noopener noreferrer" :title="tr('project.web')" :aria-label="tr('project.web.aria', { project: p.name })"><ExternalLinkIcon /></a>
         <button class="add-task search" data-testid="project-search-button" :title="t('project.search')" :aria-label="t('project.search.aria', { project: p.name })" @click="emit('project-search', p.id)"><SearchIcon /></button>
         <button class="add-task" :title="t('project.settings')" :aria-label="t('project.settings.aria', { project: p.name })" @click="emit('project-settings', p.id)"><CogIcon /></button>
       </div>
@@ -204,7 +207,9 @@ section + section { margin-top: 15px; }
 :root[data-theme='dark'] .add-task { color: color-mix(in srgb, var(--fg-dim) 70%, var(--bg)); }
 .project-row:hover .add-task { color: var(--fg-dim); }
 .project-row .add-task:focus-visible { color: var(--fg); }
-.add-task.search { margin-right: 2px; }
+.add-task.search, .add-task.web { margin-right: 2px; }
+.add-task.web { display: flex; align-items: center; }
+.add-task.web svg { width: 15px; height: 15px; }
 .project-row .add-task:hover { background: var(--border); color: var(--fg); }
 .new-task-item { padding: 4px 10px 4px 30px; }
 .new-task { width: auto; padding: 3px 10px; font-size: 0.846rem; color: var(--fg-dim); border: 1px solid var(--border); border-radius: 4px; }

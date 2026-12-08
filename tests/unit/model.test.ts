@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { costTooltip, formatUsd, taskCost } from '../../src/model/cost'
 import { displayFor } from '../../src/model/display'
-import { isRemoteUrl, isValidGitUrl, projectNameFromUrl } from '../../src/model/git'
+import { githubWebUrl, isRemoteUrl, isValidGitUrl, projectNameFromUrl } from '../../src/model/git'
 import { groupTranscript } from '../../src/model/transcript'
 import type { ChatMessage } from '../../src/model/types'
 import { makeTask } from './helpers'
@@ -67,5 +67,24 @@ describe('display config', () => {
   })
   it('shows conversation text and verification', () => {
     for (const k of ['user', 'assistant', 'verification'] as const) expect(displayFor(text(k))).toBe('shown')
+  })
+})
+
+describe('githubWebUrl', () => {
+  it('gives the repository page for every way of writing a GitHub remote', () => {
+    for (const url of [
+      'https://github.com/o/r', 'https://github.com/o/r.git', 'https://github.com/o/r/', ' http://GitHub.com/o/r.git ',
+      'git@github.com:o/r.git', 'ssh://git@github.com/o/r.git', 'git://github.com/o/r.git',
+    ]) expect(githubWebUrl(url), url).toBe('https://github.com/o/r')
+    expect(githubWebUrl('https://github.com/o/r.js.git')).toBe('https://github.com/o/r.js')
+  })
+  it('drops credentials', () => {
+    expect(githubWebUrl('https://user:secret@github.com/o/r.git')).toBe('https://github.com/o/r')
+  })
+  it('gives nothing for other hosts, local paths and malformed addresses', () => {
+    for (const url of [
+      undefined, '', 'file:///tmp/r', 'https://gitlab.com/o/r.git', 'https://github.com.evil.example/o/r',
+      'https://evil.example/github.com/o/r', 'https://github.com/o', 'https://github.com/o/r/tree/main', 'https://github.com/../r',
+    ]) expect(githubWebUrl(url), String(url)).toBeUndefined()
   })
 })

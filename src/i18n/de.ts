@@ -55,6 +55,8 @@ export const de: Messages = {
   'project.files': 'Dateien…',
   'project.settings': 'Projekteinstellungen…',
   'project.settings.aria': 'Einstellungen für {project}',
+  'project.web': 'Auf GitHub öffnen',
+  'project.web.aria': '{project} auf GitHub öffnen',
   'project.search': 'Unterhaltungen durchsuchen…',
   'project.search.aria': 'Unterhaltungen in {project} durchsuchen',
   'search.title': '{project} durchsuchen',

@@ -56,6 +56,8 @@ export const en = {
   'project.files': 'Files…',
   'project.settings': 'Project settings…',
   'project.settings.aria': 'Settings for {project}',
+  'project.web': 'Open on GitHub',
+  'project.web.aria': 'Open {project} on GitHub',
   'project.search': 'Search conversations…',
   'project.search.aria': 'Search conversations in {project}',
   'search.title': 'Search {project}',

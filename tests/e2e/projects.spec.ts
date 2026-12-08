@@ -405,3 +405,23 @@ test('hovering the CI status lists what is running and queued, with branches', a
   await expect(page.locator('.status a', { hasText: 'CI: 2+1 running' })).toHaveAttribute('title', 'Running: Tests, Build @ main\nQueued: Lint @ dev')
   await expect(page.locator('.status')).toHaveAttribute('title', /Issues: me\/fork/) // the rest of the line keeps its own
 })
+
+test('a GitHub project has a link, left of search, to its origin repository page', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) => route.fulfill({ json: { errors: {} } }))
+  await mockClone(page)
+  await addProject(page, 'git@github.com:me/fork.git', 'https://github.com/up/stream.git')
+  const link = page.getByRole('link', { name: 'Open fork on GitHub' })
+  await expect(link).toHaveAttribute('href', 'https://github.com/me/fork') // origin, not upstream
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /noopener/)
+  const left = (await link.boundingBox())!
+  const search = (await page.getByTestId('project-search-button').boundingBox())!
+  expect(left.x + left.width).toBeLessThanOrEqual(search.x)
+  expect(Math.abs(left.y - search.y)).toBeLessThan(1)
+})
+
+test('a project whose origin is not on GitHub has no repository page link', async ({ page }) => {
+  await addProject(page, FIXTURE_URL)
+  await expect(project(page, 'origin')).toBeVisible()
+  await expect(page.getByTestId('project-web-link')).toHaveCount(0)
+})

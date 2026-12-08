@@ -55,6 +55,8 @@ export const fr: Messages = {
   'project.files': 'Fichiers…',
   'project.settings': 'Paramètres du projet…',
   'project.settings.aria': 'Paramètres de {project}',
+  'project.web': 'Ouvrir sur GitHub',
+  'project.web.aria': 'Ouvrir {project} sur GitHub',
   'project.search': 'Rechercher dans les conversations…',
   'project.search.aria': 'Rechercher dans les conversations de {project}',
   'search.title': 'Rechercher dans {project}',

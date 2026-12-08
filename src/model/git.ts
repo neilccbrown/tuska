@@ -18,6 +18,17 @@ export function isRemoteUrl(url: string | undefined): boolean {
   return /^(?:https?|ssh):\/\/[^\s/]+\/[^\s/]+\/\S+$/i.test(u) || /^[\w.-]+@[\w.-]+:(?!\/\/)[^\s/]+\/\S+$/.test(u)
 }
 
+/**
+ * The GitHub web page of a remote, or undefined if it is not a GitHub repository. Built from the owner and name alone,
+ * so credentials written into the remote URL never end up in a link.
+ */
+export function githubWebUrl(url: string | undefined): string | undefined {
+  const m = /^(?:(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?github\.com\/|git@github\.com:\/?)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(url?.trim() ?? '')
+  // "." and ".." would walk the address somewhere else.
+  if (!m || [m[1], m[2]].some((s) => s === '.' || s === '..')) return undefined
+  return `https://github.com/${m[1]}/${m[2]}`
+}
+
 /** Derives a display name from a Git URL, e.g. ".../Strype.git" -> "Strype". */
 export function projectNameFromUrl(url: string): string {
   const last = url.replace(/\/+$/, '').split(/[/:]/).pop() ?? url
