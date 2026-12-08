@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
-import { resolveBinary } from '../bin'
+import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
 import { devServerEnv } from '../setup'
 import { systemPromptFor } from './prompt'
@@ -63,7 +63,7 @@ export function codexArgs(req: SendRequest, env: NodeJS.ProcessEnv = process.env
 
 function run(bin: string, args: string[]): Promise<{ err: { code?: string | number } | null }> {
   return new Promise((resolve) => {
-    execFile(bin, args, { timeout: 15000, env: codexEnv(undefined, undefined) }, (err) => resolve({ err }))
+    execFile(...command(bin, args), { timeout: 15000, env: codexEnv(undefined, undefined) }, (err) => resolve({ err }))
   })
 }
 
@@ -205,7 +205,7 @@ export function probeCodexUsage(timeoutMs = 20000): Promise<AgentEvent[]> {
     }
     const timer = setTimeout(() => finish([]), timeoutMs)
     try {
-      child = spawn(resolveCodex() ?? 'codex', ['app-server', '--listen', 'stdio://'], { stdio: ['pipe', 'pipe', 'ignore'], env: codexEnv(undefined, undefined) })
+      child = spawn(...command(resolveCodex() ?? 'codex', ['app-server', '--listen', 'stdio://']), { stdio: ['pipe', 'pipe', 'ignore'], env: codexEnv(undefined, undefined) })
       child.on('error', () => finish([]))
       child.on('close', () => finish([]))
       child.stdin?.on('error', () => { /* exited early */ })
@@ -284,7 +284,7 @@ export class CodexBackend implements AgentBackend {
 
   start(req: SendRequest, ctx: BackendContext): BackendRun {
     const state = newCodexState()
-    const child = spawn(resolveCodex() ?? 'codex', codexArgs(req), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: codexEnv(req.devPort, ctx.portGuardPath) })
+    const child = spawn(...command(resolveCodex() ?? 'codex', codexArgs(req)), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: codexEnv(req.devPort, ctx.portGuardPath) })
 
     let buf = ''
     let stderr = ''

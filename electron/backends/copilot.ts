@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
-import { resolveBinary } from '../bin'
+import { resolveBinary, shimTarget } from '../bin'
 import type { DirectRun } from '../approvals'
 import { buildEnv } from '../env'
 import { devServerEnv } from '../setup'
@@ -40,7 +40,8 @@ export const loadCopilotSdk = async (): Promise<CopilotSdk> => (await import('@m
  * in which case the SDK looks for a runtime of its own, which exists only in a development checkout.
  */
 export function resolveCopilot(env: NodeJS.ProcessEnv = process.env, find: (name: string) => string | undefined = resolveBinary): string | undefined {
-  return env.COPILOT_CLI_PATH || find('copilot')
+  const cli = env.COPILOT_CLI_PATH || find('copilot')
+  return cli && (shimTarget(cli) ?? cli) // the SDK cannot start a Windows .cmd launcher, but does run the script inside
 }
 
 /** How the SDK words its failure to find a runtime to start (a missing path, platform package or file). */
