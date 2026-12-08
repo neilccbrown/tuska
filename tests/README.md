@@ -26,6 +26,18 @@ file) and the store's archive and project-status flows with a stubbed platform.
   instead (e.g. on CI): `npx playwright install chromium` then `PW_CHANNEL= npm run test:e2e`.
 * Tests share one backend, so they run serially (`workers: 1`); each starts from a wiped state file.
 
+## Electron tests (`tests/electron`)
+`npm run test:electron` (after `npm run build` and `npm run build:electron`) drives the real app: the preload bridge, the
+IPC handlers and the processes the main process starts, which the browser tests replace with the dev server. It covers
+what differs between systems and in a packaged build: npm and agent `.cmd` launchers, the port guard, stopping process
+trees, quitting, paths with spaces, deleting checkouts, and agents that are missing, signed out or refused. Each test has its
+own user-data folder and a fake Claude.
+
+`TUSKA_ELECTRON_EXE` points the same tests at a packaged or installed app, and `TUSKA_ELECTRON_SANDBOX=1` leaves
+Chromium's sandbox on. The Electron workflow (run by hand, or by a release tag) runs them from source and packaged on
+Linux (x64 and ARM), macOS and Windows, then again against the installed `.deb`, the AppImage and the app as installed
+by the Windows installer.
+
 ## Setup and dev-server port tests
 `tests/unit/setup.test.ts` runs **real `npm`** against small fixture repositories whose dependencies are local `file:`
 packages, so installs work offline. The e2e fixtures (`webapp`, `webapp-two`, `broken-install`, built by

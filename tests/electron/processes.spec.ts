@@ -1,0 +1,91 @@
+import { expect } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { addProject, ask, newTask } from '../e2e/helpers'
+import { checkoutPath, expectGone, lockfile, repoWith, test } from './helpers'
+
+// The programs the app starts are where Windows, Linux and a packaged build differ most: npm is a .cmd file on Windows,
+// stopping a process tree works differently on each, and the port guard has to be read from outside the app's archive.
+
+/** Stands in for Vite: serves its own process id on whichever port it is told. */
+const FAKE_VITE = `#!/usr/bin/env node
+const http = require('node:http')
+const port = Number(process.argv[process.argv.indexOf('--port') + 1])
+http.createServer((q, s) => s.end(String(process.pid))).listen(port, '127.0.0.1', () => console.log('listening on ' + port))
+`
+
+const webRepo = () => repoWith({
+  'package.json': JSON.stringify({ name: 'webapp', version: '1.0.0', private: true, devDependencies: { vite: 'file:./fake-vite' }, scripts: { dev: 'vite --port 8081' } }),
+  'fake-vite/package.json': JSON.stringify({ name: 'vite', version: '1.0.0', bin: { vite: 'bin/vite.js' } }),
+  'fake-vite/bin/vite.js': FAKE_VITE,
+}, (dir) => {
+  fs.chmodSync(path.join(dir, 'fake-vite/bin/vite.js'), 0o755)
+  lockfile(dir)
+})
+
+/** The process id the dev server on `port` answers with, or 0 if nothing answers. */
+const serving = (port: number) => fetch(`http://127.0.0.1:${port}/`).then(async (r) => Number(await r.text()), () => 0)
+const waitForServer = async (port: number) => {
+  await expect.poll(() => serving(port), { timeout: 30_000 }).toBeGreaterThan(0)
+  return serving(port)
+}
+
+test('a web task installs, runs its dev server on its own port despite a hard-coded one, and stops it on request and on quit', async ({ world }) => {
+  test.setTimeout(240_000)
+  const { app, page } = await world.launch()
+  await addProject(page, webRepo(), undefined, 'npm run dev')
+  await newTask(page)
+  const checkout = await checkoutPath(page)
+  expect(fs.existsSync(path.join(checkout, 'node_modules', 'vite', 'package.json'))).toBe(true)
+  const port = Number((await page.locator('.meta .port').textContent())!.replace(':', ''))
+  expect(port).not.toBe(8081)
+
+  await expect(page.getByTestId('dev-status')).toHaveText('running', { timeout: 60_000 })
+  const first = await waitForServer(port)
+
+  // The agent is given the same port, and the guard that moves its dev servers there.
+  await ask(page, 'which port', false)
+  await expect(page.getByText(`PORT=${port} TUSKA_PORT=${port} guard=loaded`)).toBeVisible({ timeout: 30_000 })
+
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByTestId('dev-status')).toHaveText('stopped')
+  await expectGone(first)
+  expect(await serving(port)).toBe(0)
+
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  const second = await waitForServer(port)
+  await app.close()
+  await expectGone(second)
+})
+
+/** A program that starts another, prints both ids and never ends by itself. */
+const ENDLESS = `
+const { spawn } = require('node:child_process')
+const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' })
+console.log('pids ' + process.pid + ' ' + child.pid)
+setInterval(() => {}, 1000)
+`
+
+test('a run command shows its output, and Stop and quitting end everything it started', async ({ world }) => {
+  test.setTimeout(180_000)
+  const { app, page } = await world.launch()
+  await addProject(page, repoWith({ 'endless.js': ENDLESS }), undefined, '', undefined, undefined, 'node endless.js')
+  await newTask(page)
+  await checkoutPath(page)
+
+  const log = page.getByTestId('run-log')
+  const startedPids = async () => {
+    await expect(log).toContainText(/pids \d+ \d+/, { timeout: 30_000 })
+    return /pids (\d+) (\d+)/.exec((await log.textContent())!)!.slice(1).map(Number)
+  }
+  await page.getByTestId('run-button').click()
+  const first = await startedPids()
+  await page.getByTestId('run-stop').click()
+  for (const pid of first) await expectGone(pid)
+
+  await page.getByTestId('run-button').click()
+  await expect(log).not.toContainText(`pids ${first[0]} `)
+  const second = await startedPids()
+  await app.close()
+  for (const pid of second) await expectGone(pid)
+})

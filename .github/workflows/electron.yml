@@ -21,7 +21,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   package:
-    name: Package and smoke-test (${{ matrix.os }})
+    name: Package and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Smoke-test running from source
+      - name: Test running from source
         # Linux runners have no display: give Electron a virtual one.
         run: npm run build && npm run build:electron && ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
         shell: bash
@@ -63,12 +63,45 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Smoke-test the packaged app
+      - name: Test the packaged app
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
         shell: bash
         env:
           TUSKA_ELECTRON_EXE: ${{ matrix.exe }}
           # On a tag build the packaged app carries the tag's version rather than package.json's.
+          TUSKA_EXPECTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+      # Then each download as people would use it. The Windows installer and the .deb put the app somewhere else, and the
+      # AppImage runs it from a read-only copy with its own environment.
+      - name: Test the app as installed by the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\Tuska installed here"
+          $setup = (Get-Item release\*-setup.exe).FullName
+          # /D must come last and unquoted, even with spaces in it.
+          Start-Process -FilePath $setup -ArgumentList '/S', "/D=$dir" -Wait
+          if (-not (Test-Path "$dir\Tuska.exe")) { throw "The installer did not put Tuska.exe in $dir" }
+          $env:TUSKA_ELECTRON_EXE = "$dir\Tuska.exe"
+          npm run test:electron
+        env:
+          TUSKA_EXPECTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+      - name: Test the installed .deb
+        if: runner.os == 'Linux'
+        # With Chromium's sandbox on, as for a real user: the package's install script is what makes that work.
+        run: |
+          sudo apt-get install -y ./release/*.deb || { sudo apt-get update && sudo apt-get install -y ./release/*.deb; }
+          TUSKA_ELECTRON_EXE=/opt/Tuska/tuska TUSKA_ELECTRON_SANDBOX=1 xvfb-run -a npm run test:electron
+        env:
+          TUSKA_EXPECTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+      - name: Test the AppImage
+        if: runner.os == 'Linux'
+        # The runners lack FUSE 2, which an AppImage needs to mount itself, so it unpacks itself instead.
+        run: TUSKA_ELECTRON_EXE="$(ls release/*.AppImage)" xvfb-run -a npm run test:electron
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
           TUSKA_EXPECTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
       - uses: actions/upload-artifact@v4

@@ -1,7 +1,5 @@
-import { execFileSync, execSync } from 'node:child_process'
-import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentRunner, checkClaude, validateSend, cloneRepo } from '../../electron/agent'
 import { CodexBackend } from '../../electron/backends/codex'
@@ -9,7 +7,7 @@ import { resolveCopilot } from '../../electron/backends/copilot'
 import { PiBackend } from '../../electron/backends/pi'
 import { runClaudeText } from '../../electron/claudeText'
 import { runHarnessText } from '../../electron/oneShot'
-import { scriptBin } from '../scriptBin'
+import { npmBinDir, npmGlobalInstall } from '../npmGlobal'
 import { makeRepo, tmpDir } from './helpers'
 
 // The agents installed the way many people install them, with `npm install -g`, and found on the PATH. On Windows npm puts a
@@ -18,21 +16,9 @@ describe('agents installed with npm', () => {
   const saved = { ...process.env }
   const root = tmpDir('tuska-npm-')
   const prefix = path.join(root, 'prefix')
-  const binDir = process.platform === 'win32' ? prefix : path.join(prefix, 'bin')
+  const binDir = npmBinDir(prefix)
 
-  /** Packs and globally installs a package whose command `name` runs `fixture`. */
-  function install(name: string, fixture: string, native = false) {
-    const dir = path.join(root, name)
-    fs.mkdirSync(dir, { recursive: true })
-    const script = path.join(dir, 'cli.mjs')
-    fs.writeFileSync(script, `#!/usr/bin/env node\nimport ${JSON.stringify(pathToFileURL(path.resolve('tests/fixtures', fixture)).href)}\n`, { mode: 0o755 })
-    let bin = 'cli.mjs'
-    // Claude Code's package holds a native program rather than a script.
-    if (native && process.platform === 'win32') { bin = `${name}.exe`; fs.copyFileSync(scriptBin(path.resolve('tests/fixtures', fixture)), path.join(dir, bin)) }
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: `tuska-fake-${name}`, version: '1.0.0', bin: { [name]: bin } }))
-    const tarball = execSync('npm pack --silent', { cwd: dir, encoding: 'utf8' }).trim()
-    execSync(`npm install --global --offline --no-audit --no-fund --prefix "${prefix}" "${path.join(dir, tarball)}"`, { stdio: 'pipe' })
-  }
+  const install = (name: string, fixture: string, native = false) => npmGlobalInstall(root, name, fixture, native)
 
   beforeAll(() => {
     install('claude', 'fake-claude.mjs', true)
