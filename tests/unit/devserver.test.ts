@@ -30,7 +30,7 @@ function runner() {
   const events: { id: string; ev: DevServerEvent }[] = []
   const r = new DevServerRunner((id, ev) => events.push({ id, ev }), { portGuardPath: GUARD })
   runners.push(r)
-  const next = (status: DevServerEvent['status']) => waitFor(() => events.find((e) => e.ev.status === status)?.ev, `a ${status} event`)
+  const next = (status: DevServerEvent['status'], ms?: number) => waitFor(() => events.find((e) => e.ev.status === status)?.ev, `a ${status} event`, ms)
   return { r, events, next }
 }
 async function waitFor<T>(f: () => T | undefined, what: string, ms = 10000): Promise<T> {
@@ -106,11 +106,12 @@ require('node:http').createServer((q, s) => s.end('vite on ' + process.argv[i + 
     expect((await next('failed')).log.join('\n')).toMatch(/not found|not recognized/i)
   })
 
-  it('stops everything the command started, not just the shell', async () => {
+  // npx alone can take many seconds to start on a busy Windows runner, hence the longer limits.
+  it('stops everything the command started, not just the shell', { timeout: 60000 }, async () => {
     const port = await freePort()
     const { r, next } = runner()
     r.start('t1', { cwd, port, command: 'npx --no-install node serve.mjs || node serve.mjs' }) // a wrapper process, then the real server
-    await next('running')
+    await next('running', 40000)
     r.killAll()
     await next('stopped')
     await closed(port)
