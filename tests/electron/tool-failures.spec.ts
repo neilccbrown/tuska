@@ -97,7 +97,8 @@ test('a checkout deleted by hand does not crash the app, and the failure is expl
   await newTask(page)
   await ask(page, 'first')
   const checkout = await checkoutPath(page)
-  fs.rmSync(checkout, { recursive: true, force: true })
+  // Windows keeps a folder locked for a moment after the program that used it has finished.
+  fs.rmSync(checkout, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
   await ask(page, 'second', false)
   // Whatever the wording, the user must be told something went wrong, and the window must still be there.
   await expect(page.locator('.item.error, .item').filter({ hasText: /no such file|ENOENT|not found|does not exist|missing|exited unexpectedly|failed/i }).last()).toBeVisible(READY)

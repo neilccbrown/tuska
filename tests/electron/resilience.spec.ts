@@ -70,7 +70,6 @@ test.describe('the renderer is locked down', () => {
 })
 
 test('a renderer that crashes is brought back, and the agent keeps working', async ({ world }) => {
-  test.skip(process.platform === 'win32' && !!process.env.CI, 'crash dumps are slow on Windows runners')
   test.setTimeout(180_000)
   const { app, page } = await world.launch()
   await addProject(page, repoWith({ 'README.md': 'hello\n' }))
@@ -80,7 +79,10 @@ test('a renderer that crashes is brought back, and the agent keeps working', asy
   await expect.poll(() => fs.existsSync(pidFile), READY).toBe(true)
   const agent = Number(fs.readFileSync(pidFile, 'utf8'))
 
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer() })
+  // Killed from outside, as the system's out-of-memory killer would. (webContents.forcefullyCrashRenderer() makes the renderer
+  // write a crash dump first, which hangs for ever with Chromium's sandbox on, and is slow on Windows: the app never hears of it.)
+  const renderer = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getOSProcessId())
+  process.kill(renderer, 'SIGKILL')
   // The agent belongs to the main process: it must outlive the renderer.
   await new Promise((r) => setTimeout(r, 1000)) // not page.waitForTimeout: the page is dead
   expect(isAlive(agent)).toBe(true)
