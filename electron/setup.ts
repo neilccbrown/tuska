@@ -268,10 +268,12 @@ function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => vo
   return new Promise((resolve) => {
     const bin = resolveBinary(plan.manager)
     if (!bin) return resolve({ ok: false, error: `${plan.manager} was not found. Install it (or enable corepack) and run \`${plan.label}\` in the checkout.` })
-    const child = spawn(bin, plan.args, {
+    const viaShell = process.platform === 'win32'
+    // Through a shell the command line is just concatenated, so a path with a space ("C:\Program Files\nodejs\npm.cmd") must be quoted.
+    const child = spawn(viaShell && /\s/.test(bin) ? `"${bin}"` : bin, plan.args, {
       cwd,
       // Windows' .cmd shims can only be started through a shell; the arguments are fixed, never user input.
-      shell: process.platform === 'win32',
+      shell: viaShell,
       // The user's own npm configuration (registry, auth, ignore-scripts...) is inherited and respected.
       env: {
         ...buildEnv('base', baseEnv),

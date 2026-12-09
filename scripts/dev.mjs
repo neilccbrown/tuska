@@ -27,7 +27,9 @@ let stopping = false
 function start() {
   fs.rmSync(restartFile, { force: true })
   // Its own process group on POSIX, so the whole tree (concurrently, tsx, vite, the backend) can be stopped together.
-  child = spawn(bin, ['concurrently', '-k', '-n', 'server,web', 'tsx watch --clear-screen=false server/dev-server.ts', 'vite'], {
+  // Through cmd.exe (Windows) the arguments are only joined with spaces, so a command made of several words needs its own quotes.
+  const quote = (s) => (process.platform === 'win32' && /\s/.test(s) ? `"${s}"` : s)
+  child = spawn(bin, ['concurrently', '-k', '-n', 'server,web', quote('tsx watch --clear-screen=false server/dev-server.ts'), 'vite'], {
     stdio: 'inherit', env, detached: dogfood && process.platform !== 'win32', shell: process.platform === 'win32',
   })
   const me = child
