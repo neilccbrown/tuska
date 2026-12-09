@@ -74,8 +74,7 @@ for (const present of [['copilot'], ['codex'], ['pi'], ['codex', 'pi'], ['copilo
 
     expect(await checkAgent(page, 'claude')).toEqual({ ok: false, problem: 'missing' })
     for (const h of present) expect(await checkAgent(page, h), h).toMatchObject({ ok: true })
-    await addProject(page, repoWith({ 'README.md': 'hello
-' }))
+    await addProject(page, repoWith({ 'README.md': 'hello\n' }))
     await useAgentForProject(page, present[0])
     await expect(page.getByTestId('agent-status')).toContainText('signed in')
     await expect(page.getByTestId('agent-problem-claude')).toHaveCount(0)
