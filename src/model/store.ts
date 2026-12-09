@@ -94,6 +94,8 @@ export function setUpstreamUrl(projectId: string, upstreamUrl: string) {
   if (!p) return
   p.upstreamUrl = upstreamUrl.trim() || undefined
   void refreshStats(p.id)
+  // The shared history (and every checkout) follows the project's upstream: a changed one is picked up at once.
+  if (p.tasks.some((t) => !t.archived && t.checkout?.state === 'ready')) void platform.refreshPlanet(p.gitUrl, 1, p.upstreamUrl ?? '').then(async (r) => { if (r) await Promise.all(p.tasks.filter((t) => !t.archived && t.checkout?.state === 'ready').map(refreshRepoState)) }).catch(() => {})
 }
 
 /**
@@ -314,7 +316,7 @@ export async function refreshPlanets() {
     const tasks = p.tasks.filter((t) => !t.archived && t.checkout?.state === 'ready')
     if (!minutes || !tasks.length) continue
     try {
-      if (await platform.refreshPlanet(p.gitUrl, minutes)) await Promise.all(tasks.map(refreshRepoState))
+      if (await platform.refreshPlanet(p.gitUrl, minutes, p.upstreamUrl ?? '')) await Promise.all(tasks.map(refreshRepoState))
     } catch { /* offline, or no backend: try again next time */ }
   }
 }
@@ -365,7 +367,7 @@ const cancelledClones = new Set<string>()
 
 function runClone(task: Task, gitUrl: string) {
   cancelledClones.delete(task.id)
-  platform.cloneRepo(task.id, gitUrl).then(
+  platform.cloneRepo(task.id, gitUrl, projectOf(task)?.upstreamUrl ?? '').then(
     (path) => {
       if (!cancelledClones.delete(task.id)) return beginSetup(task, path)
       // Cancelled too late to stop it: the copy is not wanted.
@@ -836,11 +838,11 @@ async function advanceNonCi(
     }
     return
   }
-  await platform.refreshPlanet(project.gitUrl, 1).catch(() => false) // offline: judge by what was last fetched
+  await platform.refreshPlanet(project.gitUrl, 1, project.upstreamUrl ?? '').catch(() => false) // offline: judge by what was last fetched
   for (const { task, f, sha } of waiting) {
     if (task.finish !== f || task.checkout?.state !== 'ready') continue
     try {
-      const state = await platform.getRepoState(task.checkout.path, gitTargetFor(project))
+      const state = await platform.getRepoState(task.checkout.path, gitTargetFor(project), true) // fetch first: the checkout's copy of upstream is only as fresh as its last fetch
       if (task.finish !== f) continue
       if (state.merged) { await finishNow(task); continue }
       f.note = `waiting for ${sha.slice(0, 7)} to be merged…`

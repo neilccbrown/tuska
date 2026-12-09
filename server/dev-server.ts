@@ -167,8 +167,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return json(res, 200, result)
   }
   if (req.method === 'POST' && url.pathname === '/api/clone') {
-    const { taskId, gitUrl } = JSON.parse(await readBody(req))
-    const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }))
+    const { taskId, gitUrl, upstreamUrl } = JSON.parse(await readBody(req))
+    const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }), typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
     return json(res, 200, { path: dest })
   }
   if (req.method === 'POST' && url.pathname === '/api/clone/cancel') {
@@ -294,12 +294,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/repo-state') {
-    const { cwd, targetBranch } = JSON.parse(await readBody(req))
-    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch, CHECKOUTS))
+    const { cwd, targetBranch, fetchRemotes } = JSON.parse(await readBody(req))
+    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch, CHECKOUTS, fetchRemotes === true))
   }
   if (req.method === 'POST' && url.pathname === '/api/refresh-planet') {
-    const { gitUrl, minutes } = JSON.parse(await readBody(req))
-    return json(res, 200, { refreshed: await refreshProjectPlanet(CHECKOUTS, String(gitUrl), minutes) })
+    const { gitUrl, minutes, upstreamUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, { refreshed: await refreshProjectPlanet(CHECKOUTS, String(gitUrl), minutes, typeof upstreamUrl === 'string' ? upstreamUrl : undefined) })
   }
   if (req.method === 'POST' && url.pathname === '/api/remove-checkout') {
     const { cwd, force } = JSON.parse(await readBody(req))

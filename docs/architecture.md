@@ -110,8 +110,17 @@ independent repository that borrows the planet's objects through git *alternates
   push never touch the planet; the planet is refreshed from the remote before each new satellite, and in the background
   at most every N minutes (default 10; a global setting with a per-project override; 0 = off) while a project has active
   tasks and the window is in use: visible and focused, with a catch-up check when it returns (`refreshPlanetIfStale`). The +/- counts are measured
-  against the planet's tip of the target branch when it is newer than the checkout's own `origin/<branch>`, and
-  committed work already merged there (even squashed) is not counted.
+  against the planet's tip of the target branch when it is newer than the checkout's own copy (or the checkout lacks it),
+  and committed work already merged there (even squashed) is not counted.
+- **Remotes.** The planet has `origin` (the project's repository, mirrored into its own branches) and, when the project
+  has an upstream that differs from origin, `upstream` (kept under `refs/remotes/upstream/*`, never mixed with the
+  planet's branches). Only the planet polls them in the background. A satellite has `origin` and `upstream` too (so an
+  agent can pull and push as usual) plus `planet`: the local bare repository, with a push URL that can only fail, which
+  it fetches from (`planet/upstream/*`) without touching the network. A target branch such as `upstream/main` is read
+  from the planet's tip when the checkout has not fetched it, so a fork whose own `main` lags behind upstream is judged
+  correctly. The project's upstream URL is passed with every clone and planet refresh; a changed upstream is applied at
+  once, and existing checkouts gain the remotes on the next refresh. Clearing the upstream removes it from the planet but
+  leaves checkouts' `upstream` remote alone.
 - It uses plain paths, not hard links or worktrees, so it does not depend on filesystem features and works across
   drives. (Worktrees were rejected because they share branches, the stash and config, which breaks per-task "unsaved work"
   checks and lets one task affect another. See `DESIGN_DECISIONS.md`.)

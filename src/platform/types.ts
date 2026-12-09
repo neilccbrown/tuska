@@ -267,7 +267,7 @@ export interface Platform {
   /** Electron only: tells the app how many agents are mid-turn, so it can ask before quitting. */
   reportBusyAgents?(n: number): Promise<void>
   /** Clones a repository into a fresh per-task checkout; resolves to its path. */
-  cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string): Promise<string>
   /** Stops a clone in progress (its half-made folder is deleted and cloneRepo rejects). Does nothing if none is running. */
   cancelClone(taskId: string): Promise<void>
   /**
@@ -301,10 +301,10 @@ export interface Platform {
   startRunCommand(req: { taskId: string; cwd: string; command: string }): Promise<void>
   /** Stops the task's run command. */
   stopRunCommand(taskId: string): Promise<void>
-  /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. */
-  getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
+  /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. With `fetchRemotes`, the checkout first fetches from its planet (local, no network), so that `merged` reflects what the planet last fetched from origin and upstream. */
+  getRepoState(cwd: string, targetBranch?: string, fetchRemotes?: boolean): Promise<RepoState>
   /** Updates the project's shared history from its remote unless that happened within the last `minutes`. Resolves true if it did. */
-  refreshPlanet(gitUrl: string, minutes: number): Promise<boolean>
+  refreshPlanet(gitUrl: string, minutes: number, upstreamUrl?: string): Promise<boolean>
   /** Deletes a task's working copy from disk. Refuses if it holds unsaved work, unless `force`. */
   removeCheckout(cwd: string, force?: boolean): Promise<void>
   /** Opens a file of a task's working copy in the system's default program for it. */

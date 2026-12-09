@@ -90,9 +90,9 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('GET', '/api/dogfood/status')
   },
-  async cloneRepo(taskId, gitUrl) {
+  async cloneRepo(taskId, gitUrl, upstreamUrl) {
     await needBackend()
-    return (await api<{ path: string }>('POST', '/api/clone', JSON.stringify({ taskId, gitUrl }))).path
+    return (await api<{ path: string }>('POST', '/api/clone', JSON.stringify({ taskId, gitUrl, upstreamUrl }))).path
   },
   async cancelClone(taskId) {
     await needBackend()
@@ -182,13 +182,13 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/checkout-file-write', JSON.stringify(req))
   },
-  async getRepoState(cwd, targetBranch) {
+  async getRepoState(cwd, targetBranch, fetchRemotes) {
     await needBackend()
-    return api('POST', '/api/repo-state', JSON.stringify({ cwd, targetBranch }))
+    return api('POST', '/api/repo-state', JSON.stringify({ cwd, targetBranch, fetchRemotes }))
   },
-  async refreshPlanet(gitUrl, minutes) {
+  async refreshPlanet(gitUrl, minutes, upstreamUrl) {
     await needBackend()
-    return (await api<{ refreshed: boolean }>('POST', '/api/refresh-planet', JSON.stringify({ gitUrl, minutes }))).refreshed
+    return (await api<{ refreshed: boolean }>('POST', '/api/refresh-planet', JSON.stringify({ gitUrl, minutes, upstreamUrl }))).refreshed
   },
   async removeCheckout(cwd, force) {
     await needBackend()

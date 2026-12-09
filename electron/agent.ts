@@ -12,7 +12,7 @@ import { PiBackend } from './backends/pi'
 import type { AgentBackend, BackendRun, SendRequest } from './backends/types'
 import { buildEnv } from './env'
 import { isAllowedGitUrl } from './gitUrl'
-import { createSatellite, ensurePlanet, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { configureSatelliteRemotes, createSatellite, ensurePlanet, fetchFromPlanet, UPSTREAM, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
 import { inferWorkflow } from './workflow'
 
@@ -30,6 +30,14 @@ export function cancelClone(taskId: string): void {
   cloning.get(String(taskId))?.abort()
 }
 
+/** The project's upstream URL, validated: '' for none, undefined if the caller does not know it. */
+function checkedUpstream(upstreamUrl: unknown): string | undefined {
+  if (upstreamUrl === undefined || upstreamUrl === null) return undefined
+  if (typeof upstreamUrl !== 'string') throw new Error('Invalid upstream URL')
+  if (upstreamUrl.trim() && !isAllowedGitUrl(upstreamUrl.trim())) throw new Error('Invalid upstream URL: use an https://, ssh:// or git@host:path address')
+  return upstreamUrl.trim()
+}
+
 /**
  * Creates a task's checkout (a "satellite") at <root>/<repo>/<taskId> and returns its path. It borrows its history from
  * the project's shared "planet" (created on first use, refreshed on later ones); see planet.ts.
@@ -40,9 +48,11 @@ export async function cloneRepo(
   taskId: string,
   gitUrl: string,
   onProgress: (line: string) => void = () => {},
+  upstreamUrl?: string,
 ): Promise<string> {
   if (!SAFE_ID.test(taskId)) throw new Error('Invalid task id')
   if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
+  const upstream = checkedUpstream(upstreamUrl)
 
   const dest = path.join(root, repoNameFromUrl(gitUrl), taskId)
   if (fs.existsSync(dest)) throw new Error(`Checkout already exists: ${dest}`)
@@ -50,8 +60,8 @@ export async function cloneRepo(
   const ctl = new AbortController()
   cloning.set(taskId, ctl)
   try {
-    const planet = await ensurePlanet(root, gitUrl, onProgress, ctl.signal)
-    await createSatellite(planet, dest, gitUrl, onProgress, ctl.signal)
+    const planet = await ensurePlanet(root, gitUrl, onProgress, ctl.signal, upstream)
+    await createSatellite(planet, dest, gitUrl, onProgress, ctl.signal, upstream)
     return dest
   } catch (e) {
     safeRm(dest)
@@ -227,23 +237,38 @@ export function sumNumstat(out: string): { added: number; removed: number } {
 
 const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length
 
+/** The planet's own ref for `<remote>/<branch>` (origin's branches are its heads, upstream's are under refs/remotes/upstream), as a commit id. */
+async function planetTip(planet: string, ref: string): Promise<string | undefined> {
+  const m = /^(origin|upstream)\/(.+)$/.exec(ref)
+  if (!m || !SAFE_REF.test(m[2])) return undefined
+  const full = m[1] === 'origin' ? `refs/heads/${m[2]}` : `refs/remotes/${UPSTREAM}/${m[2]}`
+  const sha = (await git(planet, ['rev-parse', '--verify', '--quiet', `${full}^{commit}`]).catch(() => '')).trim()
+  return /^[0-9a-f]{40,64}$/i.test(sha) ? sha : undefined
+}
+
 /**
- * The branch tip to measure against. The checkout's own `origin/<branch>` is only as fresh as its last fetch, which the
- * agent rarely does, so when the project's planet (refreshed in the background) has a newer tip of the same branch we
- * use that: the satellite can read it, because it borrows the planet's objects. `base` is returned unchanged for
- * anything that is not `origin/<branch>`, when the planet is not ours or has nothing newer, or on any error.
+ * The branch tip to measure against. A checkout's own `origin/<branch>` and `upstream/<branch>` are only as fresh as
+ * its last fetch, which nothing does regularly, whereas the project's planet (refreshed in the background, and the only
+ * thing that polls origin and upstream) has the newest tip: the satellite can read it, because it borrows the planet's
+ * objects. So when `wanted` (the target branch setting) is a branch of origin or upstream that the planet knows, its
+ * tip is used if the checkout lacks that branch or has an older copy. Anything else, or any error, gives `found`
+ * (the checkout's own best choice) unchanged.
  */
-async function withPlanetTip(cwd: string, base: string, root?: string): Promise<string> {
-  const m = /^origin\/(.+)$/.exec(base)
-  const planet = root && m ? planetOf(cwd) : undefined
-  if (!m || !planet || !isInsidePlanets(root!, planet) || !SAFE_REF.test(m[1])) return base
+async function withPlanetTip(cwd: string, found: string | undefined, wanted: string | undefined, root?: string): Promise<string | undefined> {
+  const planet = root ? planetOf(cwd) : undefined
+  if (!planet || !isInsidePlanets(root!, planet)) return found
   try {
-    const sha = (await git(planet, ['rev-parse', '--verify', '--quiet', `refs/heads/${m[1]}^{commit}`])).trim()
-    if (!/^[0-9a-f]{40,64}$/i.test(sha)) return base
-    await git(cwd, ['merge-base', '--is-ancestor', base, sha]) // rejects unless the planet is at or ahead of our copy
+    if (wanted && wanted !== found) {
+      const sha = await planetTip(planet, wanted)
+      if (sha) return sha // the checkout has no such branch (e.g. it never fetched upstream)
+    }
+    if (!found) return found
+    const sha = await planetTip(planet, found)
+    if (!sha) return found
+    await git(cwd, ['merge-base', '--is-ancestor', found, sha]) // rejects unless the planet is at or ahead of our copy
     return sha
   } catch {
-    return base
+    return found
   }
 }
 
@@ -266,9 +291,11 @@ async function committedWorkIsInBase(cwd: string, base: string): Promise<boolean
  * are measured against the newest known tip of the target branch (see withPlanetTip) and ignore committed work that
  * has already been merged there. `root` (the checkouts folder) enables the planet lookup.
  */
-export async function getRepoState(cwd: string, targetBranch?: unknown, root?: string): Promise<RepoState> {
+export async function getRepoState(cwd: string, targetBranch?: unknown, root?: string, fetchFromPlanetFirst = false): Promise<RepoState> {
+  if (fetchFromPlanetFirst) await fetchFromPlanet(cwd)
   const found = await findBaseBranch(cwd, targetBranch)
-  const base = found ? await withPlanetTip(cwd, found, root) : undefined
+  const wanted = typeof targetBranch === 'string' && SAFE_REF.test(targetBranch.trim()) ? targetBranch.trim() : undefined
+  const base = await withPlanetTip(cwd, found, wanted, root)
   const head = (await git(cwd, ['rev-parse', 'HEAD']).catch(() => '')).trim()
   let mergeBase = base ? (await git(cwd, ['merge-base', 'HEAD', base]).catch(() => '')).trim() : ''
   // The base has moved on and our commits are not part of it: they may still be in it, merged under other hashes.
@@ -284,10 +311,29 @@ export async function getRepoState(cwd: string, targetBranch?: unknown, root?: s
 }
 
 /** Updates a project's planet from its remote unless that happened within the last `minutes`. Resolves true if it did. */
-export function refreshProjectPlanet(root: string, gitUrl: string, minutes: unknown): Promise<boolean> {
-  if (!isAllowedGitUrl(gitUrl)) return Promise.reject(new Error('Invalid Git URL'))
-  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 525600) return Promise.reject(new Error('Invalid interval'))
-  return refreshPlanetIfStale(root, gitUrl, minutes * 60_000)
+export async function refreshProjectPlanet(root: string, gitUrl: string, minutes: unknown, upstreamUrl?: unknown): Promise<boolean> {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL')
+  if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 525600) throw new Error('Invalid interval')
+  const upstream = checkedUpstream(upstreamUrl)
+  const refreshed = await refreshPlanetIfStale(root, gitUrl, minutes * 60_000, upstream)
+  if (refreshed) await syncSatellites(root, gitUrl, upstream)
+  return refreshed
+}
+
+/**
+ * Gives every existing checkout of the project the remotes it should have (see planet.ts) and lets it see what the
+ * planet has just fetched. This is how checkouts made before upstream was supported, and ones whose project's upstream
+ * has since changed, catch up. One broken checkout does not stop the others.
+ */
+async function syncSatellites(root: string, gitUrl: string, upstreamUrl?: string) {
+  const planet = planetPath(root, gitUrl)
+  for (const cwd of dependentsOfPlanet(root, planet)) {
+    try {
+      if ((await git(cwd, ['config', '--get', 'remote.origin.url']).catch(() => '')).trim() !== gitUrl) continue // another project's checkout
+      await configureSatelliteRemotes(cwd, planet, gitUrl, upstreamUrl)
+      await fetchFromPlanet(cwd)
+    } catch { /* leave this one as it was */ }
+  }
 }
 
 /**

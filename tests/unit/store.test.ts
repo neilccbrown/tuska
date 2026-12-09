@@ -29,6 +29,9 @@ const visibilityHandlers: (() => void)[] = []
 const visibilityHandler = () => visibilityHandlers.forEach((h) => h())
 let focusHandler: (() => void) | undefined
 let planetRefreshes: [string, number][] = []
+let planetUpstreams: (string | undefined)[] = []
+let cloneCalls: [string, string | undefined][] = []
+let repoStateCalls: [string, string | undefined, boolean | undefined][] = []
 let planetRefreshReply = false
 let originChanges: [string, string][] = []
 let originReply: any = { ok: true, updated: 0 }
@@ -44,12 +47,12 @@ async function loadStore() {
     vi.stubGlobal('window', {
       addEventListener: (type: string, cb: () => void) => { if (type === 'focus') focusHandler = cb },
       electronAPI: {
-        refreshPlanet: async (url: string, minutes: number) => { planetRefreshes.push([url, minutes]); return planetRefreshReply },
-        getRepoState: async () => { checks++; await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
+        refreshPlanet: async (url: string, minutes: number, upstream?: string) => { planetRefreshes.push([url, minutes]); planetUpstreams.push(upstream); return planetRefreshReply },
+        getRepoState: async (cwd: string, target?: string, fetchFromPlanet?: boolean) => { checks++; repoStateCalls.push([cwd, target, fetchFromPlanet]); await new Promise((r) => setTimeout(r, 2)); if (repoStateError) throw new Error(repoStateError); return repoState },
         removeCheckout: async (cwd: string, force?: boolean) => { removed.push(cwd); removeForce.push(force); if (removeFails) throw new Error('busy') },
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
         changeOrigin: async (o: string, n: string) => { originChanges.push([o, n]); if (originReply instanceof Error) throw originReply; return originReply },
-        cloneRepo: (id: string) => cloneImpl(id),
+        cloneRepo: (id: string, url: string, upstream?: string) => { cloneCalls.push([url, upstream]); return cloneImpl(id) },
         cancelClone: async () => {},
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
         probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
@@ -69,7 +72,7 @@ async function loadStore() {
   }
   const store = await storePromise
   doc.visibilityState = 'visible'; doc.focused = true
-  planetRefreshes = []; planetRefreshReply = false
+  planetRefreshes = []; planetRefreshReply = false; planetUpstreams = []; cloneCalls = []; repoStateCalls = []
   setupCalls = []
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
@@ -1042,6 +1045,46 @@ describe('choosing a ticket to fix', () => {
   })
 })
 
+describe('the project’s upstream and new checkouts', () => {
+  it('is handed to the backend when a task’s checkout is made', async () => {
+    const S = await loadStore()
+    S.addProject('https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+    S.addTask(S.projects.value[0].id)
+    await vi.waitFor(() => expect(cloneCalls).toHaveLength(1))
+    expect(cloneCalls[0]).toEqual(['https://github.com/me/fork.git', 'https://github.com/up/stream.git'])
+  })
+  it('is "none" (not unknown) for a project without one', async () => {
+    const S = await loadStore()
+    S.addProject('https://github.com/me/solo.git')
+    S.addTask(S.projects.value[0].id)
+    await vi.waitFor(() => expect(cloneCalls).toHaveLength(1))
+    expect(cloneCalls[0]).toEqual(['https://github.com/me/solo.git', ''])
+  })
+})
+
+describe('waiting for a task’s work to be merged', () => {
+  it('refreshes the planet with the project’s upstream, then judges against the target branch after fetching from the planet', async () => {
+    const S = await loadStore()
+    const t = ready('m', { uploaded: true })
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', upstreamUrl: 'up', doneWhen: 'merged', gitTarget: 'upstream/main', tasks: [t] } as any]
+    repoState = { uncommitted: 0, unpushed: 0, stashes: 0, head: 'abc1234def', merged: false } as typeof repoState
+    S.markDone(t)
+    await vi.waitFor(() => expect(t.finish?.note).toMatch(/waiting for abc1234 to be merged/))
+    expect(planetRefreshes).toEqual([['u', 1]])
+    expect(planetUpstreams).toEqual(['up'])
+    expect(repoStateCalls.at(-1)).toEqual(['/c/m', 'upstream/main', true]) // the merged verdict is read after fetching from the planet
+    expect(t.archived).toBeFalsy()
+  })
+  it('archives once the checkout reports the work merged', async () => {
+    const S = await loadStore()
+    const t = ready('m2', { uploaded: true, messages: [{ kind: 'user', text: 'hi' } as any] }) // a blank task would be dropped, not archived
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', upstreamUrl: 'up', doneWhen: 'merged', tasks: [t] } as any]
+    repoState = { uncommitted: 0, unpushed: 0, stashes: 0, head: 'abc1234def', merged: true } as typeof repoState
+    S.markDone(t)
+    await vi.waitFor(() => expect(t.archived).toBe(true))
+  })
+})
+
 describe('auto-fetching the shared history', () => {
   let S: Awaited<ReturnType<typeof loadStore>>
   let settings: typeof import('../../src/model/settings')
@@ -1050,6 +1093,27 @@ describe('auto-fetching the shared history', () => {
     settings = await import('../../src/model/settings')
     settings.autoFetchMinutes.value = 10
     S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('a'), ready('b', { archived: true }), makeTask({ id: 'c', status: 'idle' })] }]
+  })
+
+  it('tells the backend each project’s upstream, so the planet and the checkouts follow it', async () => {
+    S.projects.value = [
+      { id: 'p', name: 'P', gitUrl: 'u', upstreamUrl: 'up', tasks: [ready('a')] },
+      { id: 'q', name: 'Q', gitUrl: 'v', tasks: [ready('b')] },
+    ]
+    await S.refreshPlanets()
+    expect(planetRefreshes).toEqual([['u', 10], ['v', 10]])
+    expect(planetUpstreams).toEqual(['up', '']) // '' says "none", which is not the same as not knowing
+  })
+
+  it('refreshes at once when the project’s upstream is changed, and re-measures its tasks', async () => {
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('a')] }]
+    planetRefreshReply = true
+    S.setUpstreamUrl('p', 'https://github.com/up/stream.git')
+    await vi.waitFor(() => expect(checks).toBe(1))
+    expect(planetRefreshes).toEqual([['u', 1]])
+    expect(planetUpstreams).toEqual(['https://github.com/up/stream.git'])
+    S.setUpstreamUrl('p', '')
+    await vi.waitFor(() => expect(planetUpstreams).toEqual(['https://github.com/up/stream.git', '']))
   })
 
   it('asks for a fetch every ten minutes by default, and re-measures the project’s live tasks when one happened', async () => {

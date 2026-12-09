@@ -15,6 +15,15 @@ import { buildEnv } from './env'
  * stashes, config and remotes are all per-satellite. Fetches and pushes from a satellite go straight to the real
  * remote; the planet is only refreshed from the remote, by us: before each new satellite is made, and in the background every few minutes.
  *
+ * Remotes. The planet's `origin` is the project's repository and, when the project has one, its `upstream` is the
+ * repository that origin was forked from (kept under refs/remotes/upstream/*, so it never mixes with the planet's own
+ * branches). The planet is the only thing that polls them in the background (a new satellite also fetches origin once). A satellite has the same two remotes (so an agent can pull
+ * from and push to them), plus `planet`, the local bare repository, which it fetches from to learn what
+ * upstream looks like (refs/remotes/planet/upstream/*) without touching the network. Its origin/* it keeps by its own
+ * fetches (the planet never prunes, so mirroring it would bring back deleted branches); the planet's tips of origin's
+ * and upstream's branches can also be read directly, because the satellite borrows the planet's objects.
+ * Nothing may be pushed to `planet`.
+ *
  * SAFETY: a satellite depends on the planet keeping every object it ever fetched. So the planet is configured never
  * to expire reflogs or prune, never auto-gc, and is fetched WITHOUT --prune (deleting a ref deletes its reflog, which
  * is what keeps rewritten/deleted upstream commits alive). If the planet is lost, recreating it at the same path
@@ -146,6 +155,37 @@ async function configurePlanet(dir: string) {
   await git(dir, ['config', '--add', 'remote.origin.fetch', '+refs/tags/*:refs/tags/*'])
 }
 
+/** Where the planet keeps upstream's branches, and the matching remote name. */
+export const UPSTREAM = 'upstream'
+
+/**
+ * Sets the planet's `upstream` remote: to `upstreamUrl`, or removed if that is empty or the same as origin. Undefined
+ * leaves it alone (callers that do not know the project's upstream must not undo what others set up).
+ */
+async function configureUpstream(dir: string, upstreamUrl: string | undefined, originUrl: string) {
+  if (upstreamUrl === undefined) return
+  const has = (await git(dir, ['config', '--get', `remote.${UPSTREAM}.url`]).catch(() => '')).trim()
+  const want = upstreamUrl.trim()
+  if (!want || sameRepoUrl(want, originUrl)) {
+    if (has) await git(dir, ['remote', 'remove', UPSTREAM])
+    return
+  }
+  if (!has) await git(dir, ['remote', 'add', '--no-tags', UPSTREAM, want])
+  else if (has !== want) await git(dir, ['remote', 'set-url', UPSTREAM, want])
+  await git(dir, ['config', '--replace-all', `remote.${UPSTREAM}.fetch`, `+refs/heads/*:refs/remotes/${UPSTREAM}/*`])
+}
+
+const normalizeUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\.git$/i, '')
+export const sameRepoUrl = (a: string, b: string) => normalizeUrl(a) === normalizeUrl(b)
+
+/** True if the planet's `upstream` remote is not what the project wants (so a refresh is due whatever its age). */
+async function upstreamOutOfDate(dir: string, upstreamUrl: string | undefined, originUrl: string): Promise<boolean> {
+  if (upstreamUrl === undefined) return false
+  const has = (await git(dir, ['config', '--get', `remote.${UPSTREAM}.url`]).catch(() => '')).trim()
+  const want = upstreamUrl.trim() && !sameRepoUrl(upstreamUrl, originUrl) ? upstreamUrl.trim() : ''
+  return has !== want
+}
+
 /** The commit the planet's HEAD (the remote's default branch, as last fetched) is at, or undefined if there is no planet yet. */
 export async function planetHeadSha(root: string, gitUrl: string): Promise<string | undefined> {
   const dir = planetPath(root, gitUrl)
@@ -189,18 +229,33 @@ const refreshedAt = new Map<string, number>()
  * the file browser, an earlier refresh). Does nothing if the project has no planet yet. Resolves true if it updated.
  * An unreachable remote still counts as an attempt, so being offline does not mean retrying on every call.
  */
-export async function refreshPlanetIfStale(root: string, gitUrl: string, maxAgeMs: number): Promise<boolean> {
+export async function refreshPlanetIfStale(root: string, gitUrl: string, maxAgeMs: number, upstreamUrl?: string): Promise<boolean> {
   const dir = planetPath(root, gitUrl)
-  if (!fs.existsSync(dir) || Date.now() - (refreshedAt.get(dir) ?? 0) < maxAgeMs) return false
-  await ensurePlanet(root, gitUrl)
+  if (!fs.existsSync(dir)) return false
+  // A changed upstream is picked up at once; otherwise only once the planet is old enough.
+  if (Date.now() - (refreshedAt.get(dir) ?? 0) < maxAgeMs && !(await upstreamOutOfDate(dir, upstreamUrl, gitUrl))) return false
+  await ensurePlanet(root, gitUrl, () => {}, undefined, upstreamUrl)
   return true
+}
+
+/** Configures the planet's upstream remote and fetches it. Never fatal: upstream being unreachable leaves what we had. */
+async function fetchUpstream(dir: string, originUrl: string, upstreamUrl: string | undefined, onProgress: (line: string) => void, signal?: AbortSignal) {
+  try {
+    await configureUpstream(dir, upstreamUrl, originUrl)
+    if (!(await git(dir, ['config', '--get', `remote.${UPSTREAM}.url`]).catch(() => '')).trim()) return
+    onProgress('Updating upstream history')
+    await gitStreaming(['fetch', '--progress', '--no-tags', UPSTREAM], dir, onProgress, signal)
+  } catch (e) {
+    if (signal?.aborted) throw e
+    onProgress(`Could not update upstream (${(e as Error).message.split('\n')[0]}); using what is already here`)
+  }
 }
 
 /**
  * Makes sure the planet exists and is up to date, creating it on first use. Returns its path.
  * A failed refresh is not fatal when a planet already exists (e.g. offline): we carry on with what we have.
  */
-export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal): Promise<string> {
+export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal, upstreamUrl?: string): Promise<string> {
   const dir = planetPath(root, gitUrl)
   return withLock(dir, async () => {
     if (fs.existsSync(dir) && !(await planetHealthy(dir))) {
@@ -219,6 +274,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
         safeRm(dir)
         throw e
       }
+      await fetchUpstream(dir, gitUrl, upstreamUrl, onProgress, signal)
       return dir
     }
     await configurePlanet(dir) // (re)applies the protection, in case it was edited or an old planet lacks it
@@ -232,6 +288,7 @@ export function ensurePlanet(root: string, gitUrl: string, onProgress: (line: st
       if (signal?.aborted) throw e
       onProgress(`Could not update shared history (${(e as Error).message.split('\n')[0]}); using what is already here`)
     }
+    await fetchUpstream(dir, gitUrl, upstreamUrl, onProgress, signal)
     return dir
   })
 }
@@ -325,11 +382,43 @@ export function readPlanetFile(root: string, gitUrl: string, file: string): Prom
   )
 }
 
+/** The remote a satellite uses to read its planet, and the refs it keeps what it learns there in. */
+export const PLANET_REMOTE = 'planet'
+
+/**
+ * Gives a satellite the remotes described at the top of this file: `origin` (the project's repository), `upstream`
+ * (when the project has one that differs from origin; undefined leaves any alone) and `planet`, a read-only view of
+ * the local bare repository. Safe to repeat.
+ */
+export async function configureSatelliteRemotes(cwd: string, planetDir: string, originUrl: string, upstreamUrl?: string) {
+  await git(cwd, ['remote', 'set-url', 'origin', originUrl])
+  const want = upstreamUrl?.trim() ?? ''
+  if (upstreamUrl !== undefined && want && !sameRepoUrl(want, originUrl)) {
+    const has = (await git(cwd, ['config', '--get', `remote.${UPSTREAM}.url`]).catch(() => '')).trim()
+    if (!has) await git(cwd, ['remote', 'add', '--no-tags', UPSTREAM, want])
+    else if (has !== want) await git(cwd, ['remote', 'set-url', UPSTREAM, want])
+  }
+  const has = (await git(cwd, ['config', '--get', `remote.${PLANET_REMOTE}.url`]).catch(() => '')).trim()
+  if (!has) await git(cwd, ['remote', 'add', '--no-tags', PLANET_REMOTE, planetDir])
+  else if (path.resolve(has) !== path.resolve(planetDir)) await git(cwd, ['remote', 'set-url', PLANET_REMOTE, planetDir])
+  // Only upstream's branches are taken from the planet. origin/* is kept by the checkout's own fetches: the planet never
+  // prunes, so mirroring its heads would bring back branches deleted from origin.
+  await git(cwd, ['config', '--replace-all', `remote.${PLANET_REMOTE}.fetch`, `+refs/remotes/${UPSTREAM}/*:refs/remotes/${PLANET_REMOTE}/${UPSTREAM}/*`])
+  await git(cwd, ['config', `remote.${PLANET_REMOTE}.pushurl`, 'tuska-the-planet-is-read-only']) // a push to this can only fail
+}
+
+/** Brings a satellite's view of upstream up to date from its planet (local, so quick and offline-safe). Failures are ignored. */
+export async function fetchFromPlanet(cwd: string): Promise<boolean> {
+  if (!(await git(cwd, ['config', '--get', `remote.${PLANET_REMOTE}.url`]).catch(() => '')).trim()) return false
+  return git(cwd, ['fetch', '--quiet', '--no-tags', PLANET_REMOTE], 60000).then(() => true, () => false)
+}
+
 /** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
-export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal) {
+export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal, upstreamUrl?: string) {
   onProgress('Cloning satellite from local planet copy')
   await gitStreaming(['clone', '--shared', '--progress', '--', planetDir, dest], undefined, onProgress, signal)
-  await git(dest, ['remote', 'set-url', 'origin', gitUrl])
+  await configureSatelliteRemotes(dest, planetDir, gitUrl, upstreamUrl)
+  await fetchFromPlanet(dest) // upstream's branches, as the planet last saw them
   try {
     // Sync with the real remote and drop remote-tracking branches deleted upstream. Quick: nearly all objects are already shared.
     await gitStreaming(['fetch', '--prune', '--progress', 'origin'], dest, onProgress, signal)
@@ -354,6 +443,7 @@ export async function repointSatellite(cwd: string, oldUrl: string, newUrl: stri
   const current = (await git(cwd, ['config', '--get', 'remote.origin.url']).catch(() => '')).trim()
   if (current !== oldUrl) return false
   await git(cwd, ['remote', 'set-url', 'origin', newUrl])
+  if ((await git(cwd, ['config', '--get', `remote.${PLANET_REMOTE}.url`]).catch(() => '')).trim()) await git(cwd, ['remote', 'set-url', PLANET_REMOTE, path.resolve(newPlanetDir)])
   const alt = path.join(cwd, '.git', 'objects', 'info', 'alternates')
   const line = path.join(path.resolve(newPlanetDir), 'objects')
   const lines = fs.existsSync(alt) ? fs.readFileSync(alt, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean) : []

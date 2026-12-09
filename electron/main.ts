@@ -143,10 +143,10 @@ handle('agent:sign-in', () => signInClaude())
 
 handle('agent:usage', (_e, harness?: unknown) => runner.probeUsage(isHarnessId(harness) ? harness : undefined))
 
-handle('repo:clone', async (_e, taskId: string, gitUrl: string) => {
+handle('repo:clone', async (_e, taskId: string, gitUrl: string, upstreamUrl?: string) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line })
-  })
+  }, typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
   return dest
 })
 
@@ -211,9 +211,9 @@ handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?:
   if (!broker.respond(String(id), d)) throw new Error('This approval request is no longer pending.')
 })
 
-handle('repo:state', (_e, cwd: string, targetBranch?: string) => getRepoState(validateCheckout(checkoutsRoot(), cwd), targetBranch, checkoutsRoot()))
+handle('repo:state', (_e, cwd: string, targetBranch?: string, fetchRemotes?: boolean) => getRepoState(validateCheckout(checkoutsRoot(), cwd), targetBranch, checkoutsRoot(), fetchRemotes === true))
 
-handle('repo:refresh-planet', (_e, gitUrl: string, minutes: number) => refreshProjectPlanet(checkoutsRoot(), String(gitUrl), minutes))
+handle('repo:refresh-planet', (_e, gitUrl: string, minutes: number, upstreamUrl?: string) => refreshProjectPlanet(checkoutsRoot(), String(gitUrl), minutes, typeof upstreamUrl === 'string' ? upstreamUrl : undefined))
 
 handle('repo:remove', (_e, cwd: string, force?: boolean) => removeCheckout(checkoutsRoot(), cwd, force === true))
 

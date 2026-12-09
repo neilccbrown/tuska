@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { changeOrigin, cloneRepo, detachFromPlanet, discardPlanet, removeCheckout, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
-import { ensurePlanet, refreshPlanetIfStale, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
+import { changeOrigin, cloneRepo, refreshProjectPlanet, detachFromPlanet, discardPlanet, removeCheckout, getRepoState, probeRepo, repairSatellite, validateCheckout } from '../../electron/agent'
+import { configureSatelliteRemotes, ensurePlanet, fetchFromPlanet, refreshPlanetIfStale, MAX_CONTENT_MATCHES, searchPlanetContent, isInsidePlanets, planetHealthy, planetPath, PLANETS_DIR } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
 const made: string[] = []
@@ -505,5 +505,149 @@ describe('changing a project\'s origin', () => {
 
   it('refuses an invalid URL', async () => {
     await expect(changeOrigin(root, url, 'not a url')).rejects.toThrow(/Invalid Git URL/)
+  })
+})
+
+describe('origin, upstream and planet remotes', () => {
+  /** A repository sharing origin's history, standing in for the project's upstream (origin being a fork of it). */
+  let up: string, upUrl: string
+  beforeEach(() => {
+    up = tmpDir('tuska-up-'); made.push(up)
+    fs.rmSync(up, { recursive: true }); git(root, `clone -q ${origin} ${up}`)
+    git(up, 'config user.email t@example.com'); git(up, 'config user.name T')
+    upUrl = `file://${up}`
+  })
+  const commitIn = (dir: string, name: string, body = name) => { fs.writeFileSync(path.join(dir, name), body); git(dir, 'add -A'); git(dir, `commit -qm ${name}`) }
+  const remotes = (dir: string) => out(dir, 'remote').split('\n').filter(Boolean).sort()
+  const rev = (dir: string, ref: string) => out(dir, `rev-parse ${ref}`)
+  const work = (sat: string) => { fs.writeFileSync(path.join(sat, 'work.txt'), '1\n2\n3\n'); git(sat, 'add -A'); git(sat, 'commit -qm work') }
+
+  it('gives the planet an upstream remote, kept apart from its own branches', async () => {
+    const planet = await ensurePlanet(root, url, () => {}, undefined, upUrl)
+    expect(remotes(planet)).toEqual(['origin', 'upstream'])
+    expect(out(planet, 'config remote.upstream.url')).toBe(upUrl)
+    expect(rev(planet, `refs/remotes/upstream/${branch(up)}`)).toBe(rev(up, 'HEAD'))
+
+    commitIn(up, 'news.txt')
+    await ensurePlanet(root, url, () => {}, undefined, upUrl) // later refreshes fetch it too
+    expect(rev(planet, `refs/remotes/upstream/${branch(up)}`)).toBe(rev(up, 'HEAD'))
+    expect(rev(planet, `refs/heads/${branch(origin)}`)).toBe(rev(origin, 'HEAD')) // origin's branches are untouched by upstream's
+    expect(out(planet, 'for-each-ref refs/heads').includes('upstream')).toBe(false)
+  })
+
+  it('leaves the planet alone when the upstream is unknown, and removes it when cleared or the same as origin', async () => {
+    const planet = await ensurePlanet(root, url, () => {}, undefined, upUrl)
+    await ensurePlanet(root, url) // a caller that does not know the upstream (the file browser, say)
+    expect(remotes(planet)).toEqual(['origin', 'upstream'])
+    await ensurePlanet(root, url, () => {}, undefined, '')
+    expect(remotes(planet)).toEqual(['origin'])
+    await ensurePlanet(root, url, () => {}, undefined, upUrl)
+    await ensurePlanet(root, url, () => {}, undefined, `${url}/`) // origin again, by another spelling
+    expect(remotes(planet)).toEqual(['origin'])
+  })
+
+  it('carries on when the upstream cannot be reached', async () => {
+    const lines: string[] = []
+    const planet = await ensurePlanet(root, url, (l) => lines.push(l), undefined, `file://${path.join(root, 'nowhere')}`)
+    expect(planetHealthyDir(planet)).toBe(true)
+    expect(lines.some((l) => l.startsWith('Could not update upstream'))).toBe(true)
+    expect((await cloneRepo(root, 't1', url, () => {}, `file://${path.join(root, 'nowhere')}`)).length).toBeGreaterThan(0)
+  })
+  const planetHealthyDir = (d: string) => out(d, 'rev-parse --is-bare-repository') === 'true'
+
+  it('gives a satellite origin (the real remote), upstream and a read-only planet remote', async () => {
+    const sat = await cloneRepo(root, 't1', url, () => {}, upUrl)
+    const planet = planetPath(root, url)
+    expect(remotes(sat)).toEqual(['origin', 'planet', 'upstream'])
+    expect(out(sat, 'config remote.origin.url')).toBe(url)
+    expect(out(sat, 'config remote.upstream.url')).toBe(upUrl)
+    expect(path.resolve(out(sat, 'config remote.planet.url'))).toBe(path.resolve(planet))
+    // What the planet knows about upstream, as seen from the satellite, without the satellite having talked to it.
+    expect(rev(sat, `planet/upstream/${branch(up)}`)).toBe(rev(up, 'HEAD'))
+    expect(() => git(sat, `push planet HEAD:refs/heads/nope`)).toThrow() // nothing can be pushed to the planet
+    expect(out(planet, 'for-each-ref refs/heads/nope')).toBe('')
+  })
+
+  it('makes no upstream remote for a project without one, or whose upstream is its origin', async () => {
+    const a = await cloneRepo(root, 't1', url)
+    expect(remotes(a)).toEqual(['origin', 'planet'])
+    const b = await cloneRepo(root, 't2', url, () => {}, url)
+    expect(remotes(b)).toEqual(['origin', 'planet'])
+  })
+
+  it('refreshing the project brings checkouts made earlier up to date with the new remotes and upstream commits', async () => {
+    const sat = await cloneRepo(root, 't1', url) // made before the project had an upstream
+    expect(remotes(sat)).toEqual(['origin', 'planet'])
+    commitIn(up, 'news.txt')
+    expect(await refreshProjectPlanet(root, url, 600, upUrl)).toBe(true) // young, but its upstream has changed
+    expect(remotes(sat)).toEqual(['origin', 'planet', 'upstream'])
+    expect(out(sat, 'config remote.upstream.url')).toBe(upUrl)
+    expect(rev(sat, `planet/upstream/${branch(up)}`)).toBe(rev(up, 'HEAD'))
+    expect(await refreshProjectPlanet(root, url, 600, upUrl)).toBe(false) // nothing changed, and it is young
+  })
+
+  it('a checkout that never saw upstream still judges merged against it, once the planet has fetched it', async () => {
+    const sat = await cloneRepo(root, 't1', url) // no upstream remote of its own
+    await refreshProjectPlanet(root, url, 600, upUrl)
+    const target = `upstream/${branch(up)}`
+    work(sat)
+    expect((await getRepoState(sat, target, root)).merged).toBe(false)
+
+    // The work lands in upstream (squashed: a different commit), not in origin. Only the planet fetches.
+    commitIn(up, 'work.txt', '1\n2\n3\n')
+    expect((await getRepoState(sat, target, root, true)).merged).toBe(false) // the planet has not been refreshed yet
+    await refreshPlanetIfStale(root, url, 0, upUrl)
+    expect((await getRepoState(sat, target, root)).merged).toBe(true) // read straight from the planet
+    expect((await getRepoState(sat, target, root, true)).merged).toBe(true) // and after fetching from it
+    expect(rev(sat, `planet/upstream/${branch(up)}`)).toBe(rev(up, 'HEAD'))
+  })
+
+  it('is not fooled by a fork whose own main has not caught up with upstream', async () => {
+    const sat = await cloneRepo(root, 't1', url, () => {}, upUrl)
+    work(sat)
+    commitIn(up, 'work.txt', '1\n2\n3\n') // merged upstream, but origin (the fork) is unchanged
+    await refreshPlanetIfStale(root, url, 0, upUrl)
+    expect((await getRepoState(sat, `upstream/${branch(up)}`, root)).merged).toBe(true)
+    expect((await getRepoState(sat, `origin/${branch(origin)}`, root)).merged).toBe(false)
+  })
+
+  it('falls back to origin when the target names an upstream the project does not have', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    work(sat)
+    expect(await getRepoState(sat, `upstream/${branch(up)}`, root, true)).toMatchObject({ merged: false, added: 3 })
+  })
+
+  it('fetching from the planet is skipped, quietly, for a checkout without a planet remote', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    git(sat, 'remote remove planet')
+    expect(await fetchFromPlanet(sat)).toBe(false)
+    expect((await getRepoState(sat, undefined, root, true)).head).toBeTruthy()
+  })
+
+  it('configuring a checkout is repeatable, and replaces a stale upstream URL', async () => {
+    const sat = await cloneRepo(root, 't1', url, () => {}, upUrl)
+    const planet = planetPath(root, url)
+    git(sat, 'remote set-url upstream file:///somewhere/else')
+    await configureSatelliteRemotes(sat, planet, url, upUrl)
+    await configureSatelliteRemotes(sat, planet, url, upUrl)
+    expect(out(sat, 'config remote.upstream.url')).toBe(upUrl)
+    expect(out(sat, 'config --get-all remote.planet.fetch').split('\n')).toHaveLength(1)
+    await configureSatelliteRemotes(sat, planet, url) // an unknown upstream leaves it as it is
+    expect(out(sat, 'config remote.upstream.url')).toBe(upUrl)
+  })
+
+  it('changing the origin re-points the checkouts’ planet remote at the new planet', async () => {
+    const sat = await cloneRepo(root, 't1', url)
+    const moved = makeRepo(); made.push(moved)
+    fs.rmSync(moved, { recursive: true }); git(root, `clone -q ${origin} ${moved}`)
+    const newUrl = `file://${moved}`
+    expect(await changeOrigin(root, url, newUrl)).toMatchObject({ ok: true, updated: 1 })
+    expect(out(sat, 'config remote.origin.url')).toBe(newUrl)
+    expect(path.resolve(out(sat, 'config remote.planet.url'))).toBe(path.resolve(planetPath(root, newUrl)))
+  })
+
+  it('rejects an upstream address that is not allowed', async () => {
+    await expect(cloneRepo(root, 't1', url, () => {}, 'ext::sh -c evil')).rejects.toThrow(/upstream/i)
+    await expect(refreshProjectPlanet(root, url, 5, 'ext::sh -c evil')).rejects.toThrow(/upstream/i)
   })
 })

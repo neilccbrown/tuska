@@ -8,7 +8,7 @@ interface ElectronAPI {
   probeUsage(harness?: HarnessId): Promise<AgentEvent[]>
   checkForUpdate(): Promise<{ version: string; url: string } | null>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
-  cloneRepo(taskId: string, gitUrl: string): Promise<string>
+  cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string): Promise<string>
   cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string; answers?: Record<string, string> }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
@@ -20,8 +20,8 @@ interface ElectronAPI {
   stopDevServer(taskId: string): Promise<void>
   startRunCommand(req: { taskId: string; cwd: string; command: string }): Promise<void>
   stopRunCommand(taskId: string): Promise<void>
-  getRepoState(cwd: string, targetBranch?: string): Promise<RepoState>
-  refreshPlanet(gitUrl: string, minutes: number): Promise<boolean>
+  getRepoState(cwd: string, targetBranch?: string, fetchRemotes?: boolean): Promise<RepoState>
+  refreshPlanet(gitUrl: string, minutes: number, upstreamUrl?: string): Promise<boolean>
   removeCheckout(cwd: string, force?: boolean): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
   getCommitCi(req: { ciUrl?: string; sha: string }): Promise<CommitCi>
@@ -72,7 +72,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     checkAgent: (harness) => api.checkAgent(harness),
     signInClaude: () => api.signInClaude(),
     probeUsage: (harness) => api.probeUsage(harness),
-    cloneRepo: (taskId, gitUrl) => api.cloneRepo(taskId, gitUrl),
+    cloneRepo: (taskId, gitUrl, upstreamUrl) => api.cloneRepo(taskId, gitUrl, upstreamUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
     setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
@@ -84,8 +84,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     stopDevServer: (taskId) => api.stopDevServer(taskId),
     startRunCommand: (req) => api.startRunCommand(req),
     stopRunCommand: (taskId) => api.stopRunCommand(taskId),
-    getRepoState: (cwd, targetBranch) => api.getRepoState(cwd, targetBranch),
-    refreshPlanet: (gitUrl, minutes) => api.refreshPlanet(gitUrl, minutes),
+    getRepoState: (cwd, targetBranch, fetchRemotes) => api.getRepoState(cwd, targetBranch, fetchRemotes),
+    refreshPlanet: (gitUrl, minutes, upstreamUrl) => api.refreshPlanet(gitUrl, minutes, upstreamUrl),
     removeCheckout: (cwd, force) => api.removeCheckout(cwd, force),
     getRepoStats: (req) => api.getRepoStats(req),
     getCommitCi: (req) => api.getCommitCi(req),
