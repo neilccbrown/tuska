@@ -45,6 +45,6 @@ describe('Codex app-server limits', () => {
 describe('Copilot quotas without an entitlement', () => {
   it('leaves out a quota the plan does not have', () => {
     expect(allowanceFromQuota({ premium_interactions: { hasQuota: false, remainingPercentage: 0 }, chat: { hasQuota: true, remainingPercentage: 75, resetDate: '2027-01-01T00:00:00.000Z' } }))
-      .toEqual([{ type: 'allowance', harness: 'copilot', windows: [{ label: 'Chat', utilization: 0.25, resetsAt: Date.parse('2027-01-01T00:00:00.000Z') / 1000 }] }])
+      .toEqual([{ type: 'allowance', harness: 'copilot', windows: [{ label: 'Chat', minutes: 44640, utilization: 0.25, resetsAt: Date.parse('2027-01-01T00:00:00.000Z') / 1000 }] }])
   })
 })
