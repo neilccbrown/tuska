@@ -20,9 +20,9 @@ const release = { from: env.TUSKA_PREVIOUS_INSTALLER, tests: env.TUSKA_PREVIOUS_
 const candidate = { from: env.TUSKA_CANDIDATE_INSTALLER, tests: env.TUSKA_CANDIDATE_TESTS }
 
 const SCENARIOS = [
-  { name: 'from the latest release', ...release, whileRunning: false },
-  { name: 'from the latest release candidate', ...candidate, whileRunning: false },
-  { name: 'while the old version is open', ...release, whileRunning: true },
+  { name: 'from the latest release', ...release, whileRunning: false, agentWorking: false },
+  { name: 'from the latest release candidate', ...candidate, whileRunning: false, agentWorking: false },
+  { name: 'while the old version is open', ...release, whileRunning: true, agentWorking: false },
   { name: 'while an agent is working', ...release, whileRunning: true, agentWorking: true },
 ]
 
