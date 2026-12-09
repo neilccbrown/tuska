@@ -21,6 +21,8 @@ jobs:
     name: CI
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/ci.yml
+    with:
+      macos: true
 
   # Chosen once, so that every system's packages carry the same version.
   version:

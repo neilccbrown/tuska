@@ -6,6 +6,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_call:
+    inputs:
+      macos:
+        description: Also run the unit tests on macOS (the Electron workflow does; ordinary pushes do not).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,9 +53,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # No macOS: its runners are often short, which delays or cancels the whole run. The Electron workflow still builds and
-        # tests the app on macOS (and runs the source tests there), which is what release candidates and releases wait for.
-        os: [ubuntu-latest, windows-latest]
+        # macOS only when asked (`macos: true`, as the Electron workflow does for tags): its runners are often short, which
+        # delays or cancels the whole run, so ordinary pushes and pull requests leave it out.
+        os: ${{ fromJSON(inputs.macos && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 
