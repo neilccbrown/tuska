@@ -13,6 +13,8 @@ concurrency:
   group: electron-${{ github.ref }}
   cancel-in-progress: true
 
+# Testing from source and packaging start together. Once a system's packages are built, each test of them gets a job of
+# its own, so they run side by side instead of one after another.
 jobs:
   # The whole of CI, run again on the tagged commit: `publish` needs it.
   ci:
@@ -20,24 +22,30 @@ jobs:
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/ci.yml
 
-  package:
-    name: Package and test (${{ matrix.os }})
+  # Chosen once, so that every system's packages carry the same version.
+  version:
+    name: Choose the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.choose.outputs.version }}
+    steps:
+      - id: choose
+        # A tag build takes its version from the tag (v2026.1204.1-rc.1 -> 2026.1204.1-rc.1). Anything else is stamped
+        # with today's date and a high number, so that it counts as newer than the published releases.
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(date -u +%Y.%-m%d).999" >> "$GITHUB_OUTPUT"
+          fi
+
+  source:
+    name: Test from source (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            exe: release/linux-unpacked/tuska
-            previous: '*-linux-x64.deb'
-          - os: ubuntu-24.04-arm # Linux on ARM, built natively
-            exe: release/linux-arm64-unpacked/tuska
-            previous: '*-linux-arm64.deb'
-          - os: macos-latest # Apple silicon
-            exe: release/mac-arm64/Tuska.app/Contents/MacOS/Tuska
-          - os: windows-latest
-            exe: release/win-unpacked/Tuska.exe
-            previous: '*-windows-x64-setup.exe'
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -49,40 +57,146 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test running from source
-        # Linux runners have no display: give Electron a virtual one.
-        run: npm run build && npm run build:electron && ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
+      - name: Build
+        run: npm run build && npm run build:electron
         shell: bash
 
-      - name: Choose the version to package
-        # A tag build takes its version from the tag (v2026.1204.1-rc.1 -> 2026.1204.1-rc.1). Anything else is stamped
-        # with today's date and a high number, so that it counts as newer than the published releases.
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            echo "BUILD_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "BUILD_VERSION=$(date -u +%Y.%-m%d).999" >> "$GITHUB_ENV"
-          fi
+      - name: Test running from source
+        # Linux runners have no display: give Electron a virtual one.
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
+        shell: bash
+
+  package:
+    name: Package (${{ matrix.os }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `unpacked` is the folder electron-builder leaves the app in before putting it into the downloads.
+          - os: ubuntu-latest
+            unpacked: linux-unpacked
+          - os: ubuntu-24.04-arm # Linux on ARM, built natively
+            unpacked: linux-arm64-unpacked
+          - os: macos-latest # Apple silicon
+            unpacked: mac-arm64
+          - os: windows-latest
+            unpacked: win-unpacked
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build && npm run build:electron
         shell: bash
 
       - name: Package (no developer certificate)
         run: npx electron-builder --publish never "-c.extraMetadata.version=$BUILD_VERSION"
         shell: bash
         env:
+          BUILD_VERSION: ${{ needs.version.outputs.version }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      # What `publish` releases.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuska-${{ matrix.os }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.dmg
+            release/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      # For `test` only. Tarred because an artifact keeps neither executable bits nor the symlinks inside a Mac app.
+      - name: Keep the unpacked app for the tests
+        run: tar -cf unpacked.tar -C release ${{ matrix.unpacked }}
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unpacked-${{ matrix.os }}
+          path: unpacked.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Test ${{ matrix.test }} (${{ matrix.os }})
+    needs: [version, package]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The app as packaged, before it goes into a download.
+          - { test: packaged, os: ubuntu-latest, exe: release/linux-unpacked/tuska }
+          - { test: packaged, os: ubuntu-24.04-arm, exe: release/linux-arm64-unpacked/tuska }
+          - { test: packaged, os: macos-latest, exe: release/mac-arm64/Tuska.app/Contents/MacOS/Tuska }
+          - { test: packaged, os: windows-latest, exe: release/win-unpacked/Tuska.exe }
+          # Install an earlier package, use it, upgrade it to this build and uninstall: from the latest release and from
+          # the latest candidate, and with the app open. Skipped only while there is nothing to upgrade from.
+          - { test: upgrade, os: ubuntu-latest, previous: '*-linux-x64.deb' }
+          - { test: upgrade, os: ubuntu-24.04-arm, previous: '*-linux-arm64.deb' }
+          - { test: upgrade, os: windows-latest, previous: '*-windows-x64-setup.exe' }
+          # Then each download as people would use it. The Windows installer and the .deb put the app somewhere else,
+          # and the AppImage runs it from a read-only copy with its own environment.
+          - { test: installer, os: windows-latest }
+          - { test: deb, os: ubuntu-latest }
+          - { test: deb, os: ubuntu-24.04-arm }
+          - { test: appimage, os: ubuntu-latest }
+          - { test: appimage, os: ubuntu-24.04-arm }
+    env:
+      # The packages carry the version chosen above rather than package.json's.
+      TUSKA_EXPECTED_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # The tests and their fixtures; the app under test comes from `package`.
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the packages
+        if: matrix.test != 'packaged'
+        uses: actions/download-artifact@v4
+        with:
+          name: tuska-${{ matrix.os }}
+          path: release
+
+      - name: Download the unpacked app
+        if: matrix.test == 'packaged'
+        uses: actions/download-artifact@v4
+        with:
+          name: unpacked-${{ matrix.os }}
+
+      - name: Unpack it
+        if: matrix.test == 'packaged'
+        run: mkdir -p release && tar -xf unpacked.tar -C release
+        shell: bash
+
       - name: Test the packaged app
+        if: matrix.test == 'packaged'
+        # Linux runners have no display: give Electron a virtual one.
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
         shell: bash
         env:
           TUSKA_ELECTRON_EXE: ${{ matrix.exe }}
-          # The packaged app carries the version chosen above rather than package.json's.
-          TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
 
-      # Install an earlier package, use it, upgrade it to this build and uninstall: from the latest release and from the
-      # latest candidate, and with the app open. Skipped only while there is nothing to upgrade from.
       - name: Fetch the previous release and release candidate
-        if: matrix.previous
+        if: matrix.test == 'upgrade'
         run: |
           # fetch <variable prefix> <folder> <whether a pre-release>
           fetch() {
@@ -106,7 +220,7 @@ jobs:
           PATTERN: ${{ matrix.previous }}
 
       - name: Test installing, upgrading and uninstalling
-        if: matrix.previous && (env.PREVIOUS_INSTALLER || env.CANDIDATE_INSTALLER)
+        if: matrix.test == 'upgrade' && (env.PREVIOUS_INSTALLER || env.CANDIDATE_INSTALLER)
         run: |
           export TUSKA_INSTALLER=$(ls release/${PATTERN})
           ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npx playwright test -c playwright.install.config.ts
@@ -117,13 +231,10 @@ jobs:
           TUSKA_PREVIOUS_TESTS: ${{ env.PREVIOUS_TESTS }}
           TUSKA_CANDIDATE_INSTALLER: ${{ env.CANDIDATE_INSTALLER }}
           TUSKA_CANDIDATE_TESTS: ${{ env.CANDIDATE_TESTS }}
-          TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
           TUSKA_ELECTRON_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
 
-      # Then each download as people would use it. The Windows installer and the .deb put the app somewhere else, and the
-      # AppImage runs it from a read-only copy with its own environment.
       - name: Test the app as installed by the Windows installer
-        if: runner.os == 'Windows'
+        if: matrix.test == 'installer'
         shell: pwsh
         run: |
           $dir = "$env:RUNNER_TEMP\Tuska installed here"
@@ -133,41 +244,25 @@ jobs:
           if (-not (Test-Path "$dir\Tuska.exe")) { throw "The installer did not put Tuska.exe in $dir" }
           $env:TUSKA_ELECTRON_EXE = "$dir\Tuska.exe"
           npm run test:electron
-        env:
-          TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
 
       - name: Test the installed .deb
-        if: runner.os == 'Linux'
+        if: matrix.test == 'deb'
         # With Chromium's sandbox on, as for a real user: the package's install script is what makes that work.
         run: |
           sudo apt-get install -y ./release/*.deb || { sudo apt-get update && sudo apt-get install -y ./release/*.deb; }
           TUSKA_ELECTRON_EXE=/opt/Tuska/tuska TUSKA_ELECTRON_SANDBOX=1 xvfb-run -a npm run test:electron
-        env:
-          TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
 
       - name: Test the AppImage
-        if: runner.os == 'Linux'
+        if: matrix.test == 'appimage'
         # The runners lack FUSE 2, which an AppImage needs to mount itself, so it unpacks itself instead.
         run: TUSKA_ELECTRON_EXE="$(ls release/*.AppImage)" xvfb-run -a npm run test:electron
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
-          TUSKA_EXPECTED_VERSION: ${{ env.BUILD_VERSION }}
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tuska-${{ matrix.os }}
-          path: |
-            release/*.AppImage
-            release/*.deb
-            release/*.dmg
-            release/*.exe
-          if-no-files-found: error
-          retention-days: 14
 
   publish:
     name: Publish GitHub release
     if: github.ref_type == 'tag'
-    needs: [ci, package]
+    needs: [ci, source, package, test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -175,6 +270,7 @@ jobs:
       # Before the download: checkout empties the workspace.
       - uses: actions/checkout@v4
 
+      # Only the downloads: the unpacked-* artifacts are for the tests.
       - uses: actions/download-artifact@v4
         with:
           pattern: tuska-*

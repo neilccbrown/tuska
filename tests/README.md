@@ -41,8 +41,8 @@ The failure specs (`agent-failures`, `tool-failures`, `forge-failures`, `resilie
 
 `TUSKA_ELECTRON_EXE` points the same tests at a packaged or installed app, and `TUSKA_ELECTRON_SANDBOX=1` leaves
 Chromium's sandbox on. The Electron workflow (run by hand, or by a release tag) runs them from source and packaged on
-Linux (x64 and ARM), macOS and Windows, then again against the installed `.deb`, the AppImage and the app as installed
-by the Windows installer.
+Linux (x64 and ARM), macOS and Windows, and against the installed `.deb`, the AppImage and the app as installed by the
+Windows installer, each as a job of its own so they run side by side once the packages are built.
 
 `tests/install` (`playwright.install.config.ts`) tests the packages themselves on Linux and Windows: installs an earlier
 published package, uses it, upgrades it to the new build, checks the version, shortcuts and that projects and
