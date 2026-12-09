@@ -7,8 +7,8 @@
  * narrow: GET only, only the task's own project (its `origin` and `upstream` remotes), and only the parts of it a person
  * debugging would look at: not CI variables, tokens, webhooks or runners.
  */
-import { execFileSync } from 'node:child_process'
-import { buildEnv } from './env'
+import fs from 'node:fs'
+import path from 'node:path'
 import { features, parseRemote, type Remote } from './detect'
 import { glGetRaw } from './gitlab'
 
@@ -22,16 +22,39 @@ const READABLE = new Set([
 /** Parts that would hand over secrets even when nested under a readable part (e.g. `pipelines/1/variables`). */
 const SECRET_PARTS = new Set(['variables', 'secure_files', 'access_tokens', 'deploy_tokens', 'deploy_keys', 'hooks', 'runners', 'integrations', 'services'])
 
+/**
+ * The URL of each remote in a checkout's git config, read from the file rather than by running `git`: this runs in the app's
+ * main process every time a prompt is sent, where waiting for a child process (slow on Windows) would freeze the window.
+ */
+export function remoteUrls(cwd: string): Record<string, string> {
+  try {
+    let gitDir = path.join(cwd, '.git')
+    if (fs.statSync(gitDir).isFile()) { // a linked worktree: ".git" names the real folder, which names the shared one
+      gitDir = path.resolve(cwd, /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(gitDir, 'utf8'))?.[1].trim() ?? '')
+      try { gitDir = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim()) } catch { /* not linked */ }
+    }
+    const urls: Record<string, string> = {}
+    let remote: string | undefined
+    for (const line of fs.readFileSync(path.join(gitDir, 'config'), 'utf8').split(/\r?\n/)) {
+      const section = /^\s*\[(.+)\]\s*$/.exec(line)
+      if (section) remote = /^remote\s+"(.+)"$/.exec(section[1])?.[1]
+      else if (remote) {
+        const url = /^\s*url\s*=\s*(.+?)\s*$/.exec(line)?.[1]
+        if (url && !(remote in urls)) urls[remote] = url
+      }
+    }
+    return urls
+  } catch { return {} }
+}
+
 /** The GitLab projects a checkout belongs to: its `origin` and `upstream` remotes, when they are not on GitHub. */
 export function gitlabReposOf(cwd: string): Remote[] {
   if (!features.gitlab) return []
+  const urls = remoteUrls(cwd)
   const repos: Remote[] = []
   for (const name of ['origin', 'upstream']) {
-    try {
-      const url = execFileSync('git', ['remote', 'get-url', name], { cwd, env: buildEnv('git'), timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
-      const r = parseRemote(url)
-      if (r && r.host !== 'github.com' && !repos.some((x) => x.base === r.base && x.path === r.path)) repos.push(r)
-    } catch { /* no such remote */ }
+    const r = parseRemote(urls[name])
+    if (r && r.host !== 'github.com' && !repos.some((x) => x.base === r.base && x.path === r.path)) repos.push(r)
   }
   return repos
 }

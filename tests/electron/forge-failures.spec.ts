@@ -123,7 +123,9 @@ test.describe('requests the interface should never make are refused before anyth
       expect(r.ok, ciUrl).toBe(false)
     }
     expect(fs.existsSync(path.join(world.scratch, 'bin', 'gh.ran'))).toBe(false)
-    expect(await fetched(app)).toEqual([])
+    // A host that is not GitHub is asked once whether it is a GitLab (an anonymous GET of its /api/v4/version, see detect.ts),
+    // so that is all that may leave the app: nothing reaches GitHub's API, and nothing goes anywhere but the address's own host.
+    expect((await fetched(app)).filter((u) => u !== 'https://evil.example/api/v4/version')).toEqual([])
   })
 })
 

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -12,10 +13,10 @@ vi.mock('../../electron/gitlabAuth', () => ({
   gitlabTokenRejected: async () => auth.refreshed,
 }))
 
-import { agentGitLabGet, checkGitLabPath, gitlabNote, gitlabReposOf, GITLAB_TOOL_NAME } from '../../electron/agentGitLab'
+import { agentGitLabGet, checkGitLabPath, gitlabNote, gitlabReposOf, GITLAB_TOOL_NAME, remoteUrls } from '../../electron/agentGitLab'
 import { APPROVAL_SERVER, ApprovalBroker, GITLAB_TOOL } from '../../electron/approvals'
 import type { Remote } from '../../electron/detect'
-import { makeRepo } from './helpers'
+import { makeRepo, tmpDir } from './helpers'
 
 const repo: Remote = { base: 'https://gl.example', host: 'gl.example', path: 'grp/sub/proj' }
 const upstream: Remote = { base: 'https://gl.example', host: 'gl.example', path: 'other/proj' }
@@ -151,6 +152,16 @@ describe('which projects a checkout gives the agent', () => {
     expect(gitlabReposOf(dir)).toEqual([{ base: 'https://gl.example', host: 'gl.example', path: 'grp/sub/proj' }])
     git(dir, 'remote', 'set-url', 'upstream', 'https://gl.example/other/proj.git')
     expect(gitlabReposOf(dir).map((r) => r.path)).toEqual(['grp/sub/proj', 'other/proj'])
+  })
+  it('reads the remotes without running git, including from a linked worktree', () => {
+    const dir = makeRepo()
+    git(dir, 'remote', 'add', 'origin', 'https://gl.example/grp/sub/proj.git')
+    git(dir, 'remote', 'add', 'mirror', 'https://elsewhere.example/a/b.git')
+    expect(remoteUrls(dir)).toEqual({ origin: 'https://gl.example/grp/sub/proj.git', mirror: 'https://elsewhere.example/a/b.git' })
+    const tree = path.join(tmpDir('tuska-wt-'), 'wt')
+    git(dir, 'worktree', 'add', '-q', '-b', 'side', tree)
+    expect(remoteUrls(tree).origin).toBe('https://gl.example/grp/sub/proj.git')
+    expect(remoteUrls(path.join(tree, 'nowhere'))).toEqual({})
   })
   it('tells the agent about the tool only when it has it, and not to ask for glab or a token', () => {
     expect(gitlabNote([])).toBe('')
