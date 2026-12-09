@@ -1,5 +1,5 @@
 import net from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allocatePort, isPortFree, PORT_RANGE, releasePort } from '../../electron/ports'
 
 const listeners: net.Server[] = []
@@ -27,7 +27,8 @@ describe('allocatePort', () => {
     await occupy(R[0], '127.0.0.1')   // where Vite listens
     await occupy(R[0] + 1, '::1')     // where `localhost` can resolve
     await occupy(R[0] + 2)            // every interface
-    expect(await alloc([], R)).toBe(R[0] + 3)
+    await occupy(R[0] + 3, '0.0.0.0') // every IPv4 interface
+    expect(await alloc([], R)).toBe(R[0] + 4)
   })
   it('never gives the same port twice, even for simultaneous requests that have not saved yet', async () => {
     const ports = await Promise.all(Array.from({ length: 8 }, () => alloc([], R)))
@@ -59,5 +60,16 @@ describe('isPortFree', () => {
     expect(await isPortFree(47330)).toBe(true)
     await occupy(47330)
     expect(await isPortFree(47330)).toBe(false)
+  })
+  it('only ever listens on loopback, so Windows never asks to let the app through its firewall', async () => {
+    const listen = vi.spyOn(net.Server.prototype, 'listen')
+    try {
+      await isPortFree(47331)
+      const hosts = listen.mock.calls.map((args) => args[1])
+      expect(hosts.length).toBeGreaterThan(0)
+      for (const host of hosts) expect(['127.0.0.1', '::1']).toContain(host)
+    } finally {
+      listen.mockRestore()
+    }
   })
 })

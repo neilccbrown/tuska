@@ -10,6 +10,8 @@ export const PORT_RANGE: readonly [number, number] = [5400, 5999]
 const reserved = new Set<number>()
 let chain: Promise<unknown> = Promise.resolve()
 
+const LOOPBACK = ['127.0.0.1', '::1']
+
 /** Can we bind `port` on this one address? An address this machine does not have counts as "free". */
 function bindable(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -20,14 +22,27 @@ function bindable(port: number, host: string): Promise<boolean> {
   })
 }
 
+/** True if something accepts connections on `port` (tried on both loopback addresses: Vite may use either). */
+export function isListening(port: number): Promise<boolean> {
+  const tryHost = (host: string) => new Promise<boolean>((resolve) => {
+    const s = net.connect({ port, host })
+    s.setTimeout(500, () => { s.destroy(); resolve(false) })
+    s.once('connect', () => { s.destroy(); resolve(true) })
+    s.once('error', () => resolve(false))
+  })
+  return Promise.all(LOOPBACK.map(tryHost)).then((r) => r.some(Boolean))
+}
+
 /**
- * True if nothing is listening on `port`. Each address is tried on its own: binding the wildcard address is not
- * enough, because on macOS it succeeds even while another program holds the same port on 127.0.0.1 (where Vite
- * listens) or on ::1 (where `localhost` may resolve).
+ * True if nothing is listening on `port`. Binding each loopback address finds a program holding it there (where Vite
+ * listens, and ::1 where `localhost` may resolve), and also a port the OS will not give out (Windows reserves ranges).
+ * A program on the wildcard address (0.0.0.0 or ::) is found by connecting instead: binding the loopback address does
+ * not notice it on Windows or macOS, and binding the wildcard address ourselves would make Windows ask the user to let
+ * Tuska through the firewall, since only loopback is exempt.
  */
 export async function isPortFree(port: number): Promise<boolean> {
-  for (const host of ['127.0.0.1', '::1', '0.0.0.0', '::']) if (!(await bindable(port, host))) return false
-  return true
+  for (const host of LOOPBACK) if (!(await bindable(port, host))) return false
+  return !(await isListening(port))
 }
 
 /**

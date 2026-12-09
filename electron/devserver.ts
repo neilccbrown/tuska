@@ -1,9 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import net from 'node:net'
 import { SAFE_ID, validateCheckout } from './agent'
 import { pathWith, resolveBinary } from './bin'
 import { buildEnv } from './env'
+import { isListening } from './ports'
 import { devServerEnv, guardAgainstOrphans, killTree } from './setup'
+
+export { isListening }
 
 /**
  * Runs a project's dev server for a task, on the task's own port. The command is the one the user confirmed for the
@@ -63,17 +65,6 @@ export function validateDevCommand(command: unknown): string {
   const c = command.trim()
   if (!c || c.length > 500 || /[\r\n\0]/.test(c)) throw new Error('Invalid dev-server command')
   return c
-}
-
-/** True if something accepts connections on `port` (tried on both loopback addresses: Vite may use either). */
-export function isListening(port: number): Promise<boolean> {
-  const tryHost = (host: string) => new Promise<boolean>((resolve) => {
-    const s = net.connect({ port, host })
-    s.setTimeout(500, () => { s.destroy(); resolve(false) })
-    s.once('connect', () => { s.destroy(); resolve(true) })
-    s.once('error', () => resolve(false))
-  })
-  return Promise.all([tryHost('127.0.0.1'), tryHost('::1')]).then((r) => r.some(Boolean))
 }
 
 interface Running { child: ChildProcess; log: string[]; stopping: boolean; probe?: ReturnType<typeof setInterval>; flush?: ReturnType<typeof setTimeout> }
