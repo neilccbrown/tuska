@@ -170,13 +170,15 @@ const agentProblems = ref<Partial<Record<HarnessId, 'missing' | 'signed-out'>>>(
 /** Agents whose check came back fine (so "not checked yet" and "fine" can be told apart). */
 const agentsOk = ref<Partial<Record<HarnessId, true>>>({})
 const agentsInUse = computed(() => new Set<HarnessId>(['claude', defaultHarness.value, ...projects.value.map(harnessFor)]))
-// Claude Code is always checked; another agent once a project uses it (a failed check itself is ignored).
+// Every agent is checked at the start, so that one that works can be told from none (a failed check itself is ignored);
+// a problem is only reported for Claude Code and the agents in use. A newly used agent is checked again.
+for (const h of HARNESS_IDS) checkAgent(h)
 watch(agentsInUse, (now, before) => {
-  for (const h of now) {
-    if (before?.has(h)) continue
-    checkAgent(h)
-  }
-}, { immediate: true })
+  for (const h of now) if (before && !before.has(h)) checkAgent(h)
+})
+/** Claude Code is always checked, but a missing one is no complaint while another agent is working. */
+const claudeMissing = computed(() => agentProblems.value.claude === 'missing' && !HARNESS_IDS.some((h) => h !== 'claude' && agentsOk.value[h]))
+const visibleProblems = computed(() => HARNESS_IDS.filter((h) => agentProblems.value[h] && (h === 'claude' ? true : agentsInUse.value.has(h)) && (h !== 'claude' || agentProblems.value.claude !== 'missing' || claudeMissing.value)))
 function checkAgent(h: HarnessId) {
   platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem }; agentsOk.value = { ...agentsOk.value, [h]: r.ok ? true : undefined } }).catch(() => { /* ignore */ })
 }
@@ -324,7 +326,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <TaskList :projects="projects" :selected-id="selectedId" @select="onSelect" @add-task="onAddTask" @archive="requestArchive" @unarchive="unarchive" @remove-project="removeRequest = $event" @show-files="onShowFiles" @show-task-files="onShowTaskFiles" @show-history="onShowHistory" @show-task-history="onShowTaskHistory" @project-search="onProjectSearch" @project-settings="settingsSection = undefined; settingsFor = $event" />
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
-      <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template><template v-if="canSignIn(h)"> <button type="button" class="sign-in" @click="signIn">{{ t('agent.signIn') }}</button><template v-if="signInError"> {{ signInError }}</template></template></p>
+      <p v-for="h in visibleProblems" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template><template v-if="canSignIn(h)"> <button type="button" class="sign-in" @click="signIn">{{ t('agent.signIn') }}</button><template v-if="signInError"> {{ signInError }}</template></template></p>
       <p v-for="f in removalFailures" :key="f.taskId" class="dogfood-note error" role="alert" data-testid="removal-failure">{{ t('archive.deleteFailed', { task: f.task, path: f.path, error: f.error }) }} <button type="button" class="sign-in" @click="dismissRemovalFailure(f.taskId)">{{ t('common.close') }}</button></p>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">

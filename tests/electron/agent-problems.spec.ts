@@ -58,6 +58,30 @@ test('with no agent installed anywhere, the app says so at the start and when a 
   await expect(page.locator('.item').filter({ hasText: /could not find.*Codex/i })).toBeVisible({ timeout: 30_000 })
 })
 
+const OTHER_AGENTS: Record<string, () => Record<string, string>> = {
+  copilot: () => ({ COPILOT_CLI_PATH: path.resolve('tests/fixtures/fake-copilot.js') }),
+  codex: () => ({ CODEX_BIN: scriptBin(path.resolve('tests/fixtures/fake-codex.mjs')) }),
+  pi: () => ({ PI_BIN: scriptBin(path.resolve('tests/fixtures/fake-pi.mjs')) }),
+}
+
+for (const present of [['copilot'], ['codex'], ['pi'], ['codex', 'pi'], ['copilot', 'codex', 'pi']]) {
+  test(`with only ${present.join(' and ')} installed, the app does not complain that Claude is missing`, async ({ world }) => {
+    test.skip(['/opt/homebrew/bin', '/usr/local/bin'].some(holdsAnAgent), 'an agent is installed where the app always looks')
+    test.skip(mac && !process.env.CI, 'changes the home folder')
+    test.setTimeout(120_000)
+    const clean = withoutAgents(world)
+    const { page } = await world.launch({}, (env) => { clean(env); for (const h of present) Object.assign(env, OTHER_AGENTS[h]()) })
+
+    expect(await checkAgent(page, 'claude')).toEqual({ ok: false, problem: 'missing' })
+    for (const h of present) expect(await checkAgent(page, h), h).toMatchObject({ ok: true })
+    await addProject(page, repoWith({ 'README.md': 'hello
+' }))
+    await useAgentForProject(page, present[0])
+    await expect(page.getByTestId('agent-status')).toContainText('signed in')
+    await expect(page.getByTestId('agent-problem-claude')).toHaveCount(0)
+  })
+}
+
 test('a CLAUDE_BIN that points at nothing is reported as not installed', async ({ world }) => {
   const { page } = await world.launch({ CLAUDE_BIN: path.join(world.scratch, 'no such claude') })
   await expect(page.getByTestId('agent-status')).toContainText('No AI client detected.')
