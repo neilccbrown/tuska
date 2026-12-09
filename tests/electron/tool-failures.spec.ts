@@ -25,12 +25,12 @@ test('adding a project from a repository that is not there says so and leaves th
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(missing)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
-  await expect(dialog.getByTestId('detected')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toHaveCount(0)
   await expect(dialog).toContainText(/not a git repository|does not exist|not found|could not|failed|error/i, READY)
   // Still usable: fix the address and carry on.
   await dialog.getByLabel('Origin repository URL').fill(repoWith({ 'README.md': 'hello\n' }))
   await dialog.getByRole('button', { name: 'Clone >' }).click()
-  await expect(dialog.getByTestId('detected')).toBeVisible(READY)
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeVisible(READY)
 })
 
 test('a run command that fails at once is shown as failed, with its output, and can be run again', async ({ world }) => {

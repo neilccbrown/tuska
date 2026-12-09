@@ -327,6 +327,7 @@ export const fr: Messages = {
   'project.dlg.step1': 'Nouveau projet : dépôts',
   'project.dlg.step2': 'Nouveau projet : configuration',
   'project.dlg.step3': 'Nouveau projet : commande d’exécution',
+  'project.dlg.step3.web': 'Nouveau projet : serveur de développement',
   'project.dlg.step': 'Étape {n} sur 3',
   'project.origin': 'URL du dépôt origin',
   'project.origin.help': 'Les tâches sont clonées depuis cette adresse, et l’état de la CI/Actions y est lu.',

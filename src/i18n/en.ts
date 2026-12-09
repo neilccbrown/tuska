@@ -328,6 +328,7 @@ export const en = {
   'project.dlg.step1': 'New project: repositories',
   'project.dlg.step2': 'New project: setup',
   'project.dlg.step3': 'New project: run command',
+  'project.dlg.step3.web': 'New project: dev server',
   'project.dlg.step': 'Step {n} of 3',
   'project.origin': 'Origin repository URL',
   'project.origin.help': 'Tasks are cloned from here, and CI/Actions status is read from here.',

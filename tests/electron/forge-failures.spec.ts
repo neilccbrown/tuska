@@ -150,11 +150,11 @@ test('a clone that fails because git cannot reach the server says why, and works
   await dialog.getByLabel('Origin repository URL').fill(origin)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog).toContainText(/Could not resolve host|unable to access|git/i, { timeout: 30_000 })
-  await expect(dialog.getByTestId('detected')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toHaveCount(0)
 
   fs.rmSync(down) // the network is back
   await dialog.getByRole('button', { name: 'Clone >' }).click()
-  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30_000 })
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeVisible({ timeout: 30_000 })
 })
 
 test('a task whose git fails while it is being set up is reported as failed, not left "starting" for ever', async ({ world }) => {

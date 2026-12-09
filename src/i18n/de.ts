@@ -327,6 +327,7 @@ export const de: Messages = {
   'project.dlg.step1': 'Neues Projekt: Repositories',
   'project.dlg.step2': 'Neues Projekt: Einrichtung',
   'project.dlg.step3': 'Neues Projekt: Ausführungsbefehl',
+  'project.dlg.step3.web': 'Neues Projekt: Dev-Server',
   'project.dlg.step': 'Schritt {n} von 3',
   'project.origin': 'URL des Origin-Repositorys',
   'project.origin.help': 'Aufgaben werden von hier geklont, und der CI/Actions-Status wird von hier gelesen.',

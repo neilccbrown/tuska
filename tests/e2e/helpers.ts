@@ -21,8 +21,8 @@ export async function mockClone(page: Page) {
 }
 
 /**
- * Runs the new-project wizard. The dev command is cleared by default (so the first web task asks for it); pass one to
- * give it up front, or `undefined` explicitly via `keepGuess` to accept the detected guess.
+ * Runs the new-project wizard. Its last step asks a web project for its dev command and any other project for its run
+ * command; whichever it is, it is cleared by default (so it is asked for when first needed) unless one is passed.
  */
 export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: string, devCommand = '', doneWhen?: string, contribute?: string | RegExp, runCommand = '') {
   await page.getByRole('button', { name: '+ Add project' }).click()
@@ -30,17 +30,21 @@ export async function addProject(page: Page, origin = FIXTURE_URL, upstream?: st
   await dialog.getByLabel('Origin repository URL').fill(origin)
   if (upstream) await dialog.getByLabel('Upstream repository URL').fill(upstream)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
-  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
-  // The field only exists for a detected web project.
-  const devField = dialog.getByLabel('Dev server command')
-  if (await devField.count()) await devField.fill(devCommand)
-  else expect(devCommand).toBe('')
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeVisible({ timeout: 30000 })
   if (doneWhen) await dialog.getByRole('radio', { name: doneWhen }).check()
   // With an upstream the wizard pre-selects a pull request; tests that push by the global prompt need the push preset.
   if (contribute) await dialog.getByRole('radio', { name: contribute }).check()
   await dialog.getByRole('button', { name: 'Next >' }).click()
-  // Cleared by default (even if one was guessed) so the first Run asks.
-  await dialog.getByLabel('Run command').fill(runCommand)
+  await expect(dialog.getByTestId('detected')).toBeVisible()
+  // Only one of the two fields exists: the dev command for a detected web project, the run command otherwise.
+  const devField = dialog.getByLabel('Dev server command')
+  if (await devField.count()) {
+    await devField.fill(devCommand)
+    expect(runCommand).toBe('')
+  } else {
+    expect(devCommand).toBe('')
+    await dialog.getByLabel('Run command').fill(runCommand)
+  }
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
 }

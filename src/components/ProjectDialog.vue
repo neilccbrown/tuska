@@ -22,6 +22,7 @@ type Choice = 'push' | 'pr' | 'other'
 const dialog = ref<HTMLDialogElement>()
 const originInput = ref<HTMLInputElement>()
 const runInput = ref<HTMLInputElement>()
+const devInput = ref<HTMLInputElement>()
 const step = ref<1 | 2 | 3>(1)
 const origin = ref('')
 const upstream = ref('')
@@ -71,6 +72,9 @@ const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.
 const contribute = computed(() => texts.value[choice.value].trim())
 const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
 const canAdd = computed(() => !!contribute.value && !targetError.value)
+/** The last step asks for a dev server command for a web project, and for a run command otherwise. */
+const isWeb = computed(() => !!detection.value?.webApp)
+const title = computed(() => (step.value === 3 && isWeb.value ? t('project.dlg.step3.web') : t(`project.dlg.step${step.value}`)))
 
 watch(() => props.open, async (open) => {
   if (open) {
@@ -169,15 +173,20 @@ async function submit() {
   else if (step.value === 2) {
     step.value = 3
     await nextTick()
-    runInput.value?.select()
-  } else emit('save', o.value, u.value || undefined, devCommand.value.trim(), contribute.value, doneWhen.value, gitTarget.value.trim(), runCommand.value.trim())
+    ;(isWeb.value ? devInput : runInput).value?.select()
+  } else {
+    // Only the command that was shown is saved; the other is left blank, to be asked for if it is ever needed.
+    const dev = isWeb.value ? devCommand.value.trim() : ''
+    const run = isWeb.value ? '' : runCommand.value.trim()
+    emit('save', o.value, u.value || undefined, dev, contribute.value, doneWhen.value, gitTarget.value.trim(), run)
+  }
 }
 </script>
 
 <template>
   <dialog ref="dialog" aria-labelledby="project-title" @cancel.prevent="cancel" @click.self="cancel">
     <form @submit.prevent="submit">
-      <h2 id="project-title">{{ t(`project.dlg.step${step}`) }}</h2>
+      <h2 id="project-title">{{ title }}</h2>
 
       <template v-if="step === 1">
         <label>
@@ -197,15 +206,7 @@ async function submit() {
       </template>
 
       <template v-if="step === 2">
-        <p v-if="detection?.webApp" class="detected" data-testid="detected">{{ t('project.detected.web', { framework: detection.webApp.framework }) }}</p>
-        <p v-else-if="detection?.runCommands?.length" class="detected" data-testid="detected">{{ t('project.detected.run') }}</p>
-        <p v-else class="detected" data-testid="detected">{{ t('project.detected.none') }}</p>
         <p v-if="reasons.length" class="detected" data-testid="suggested">{{ t('project.reasons', { reasons: reasons.join('; ') }) }}</p>
-        <label v-if="detection?.webApp">
-          {{ t('project.devCommand') }} <span class="opt">{{ t('common.optional') }}</span>
-          <input v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
-          <span class="help">{{ t('project.devCommand.help') }}</span>
-        </label>
 
         <fieldset>
           <legend>{{ t('project.contribute') }}</legend>
@@ -243,7 +244,15 @@ async function submit() {
       </template>
 
       <template v-if="step === 3">
-        <label>
+        <p v-if="detection?.webApp" class="detected" data-testid="detected">{{ t('project.detected.web', { framework: detection.webApp.framework }) }}</p>
+        <p v-else-if="detection?.runCommands?.length" class="detected" data-testid="detected">{{ t('project.detected.run') }}</p>
+        <p v-else class="detected" data-testid="detected">{{ t('project.detected.none') }}</p>
+        <label v-if="isWeb">
+          {{ t('project.devCommand') }} <span class="opt">{{ t('common.optional') }}</span>
+          <input ref="devInput" v-model="devCommand" type="text" spellcheck="false" autocomplete="off" placeholder="npm run dev" />
+          <span class="help">{{ t('project.devCommand.help') }}</span>
+        </label>
+        <label v-else>
           {{ t('project.runCommand') }} <span class="opt">{{ t('common.optional') }}</span>
           <input ref="runInput" v-model="runCommand" type="text" spellcheck="false" autocomplete="off" placeholder="./gradlew run" data-testid="run-command-input" />
           <span v-if="(detection?.runCommands?.length ?? 0) > 1" class="chips">

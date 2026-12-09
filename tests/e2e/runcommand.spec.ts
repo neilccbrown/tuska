@@ -111,17 +111,20 @@ async function toStep2(page: Page, url: string) {
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Origin repository URL').fill(url)
   await dialog.getByRole('button', { name: 'Clone >' }).click()
-  await expect(dialog.getByTestId('detected')).toBeVisible({ timeout: 30000 })
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeVisible({ timeout: 30000 })
+  // Neither command is asked for on the setup step: the last step asks for whichever one suits the project.
+  await expect(dialog.getByLabel('Dev server command')).toHaveCount(0)
+  await expect(dialog.getByLabel('Run command')).toHaveCount(0)
   return dialog
 }
 
 test('the wizard suggests a run command for a runnable project, and the answer is used by the first Run', async ({ page }) => {
   const dialog = await toStep2(page, CLI_URL)
-  await expect(dialog.getByTestId('detected')).toHaveText('Detected a project that can be run.')
-  await expect(dialog.getByLabel('Dev server command')).toHaveCount(0)
-  await expect(dialog.getByLabel('Run command')).toHaveCount(0) // it has a page of its own
   await dialog.getByRole('button', { name: 'Next >' }).click()
   await expect(dialog).toContainText('Step 3 of 3')
+  await expect(dialog.getByRole('heading')).toHaveText('New project: run command')
+  await expect(dialog.getByTestId('detected')).toHaveText('Detected a project that can be run.')
+  await expect(dialog.getByLabel('Dev server command')).toHaveCount(0)
   await expect(dialog.getByLabel('Run command')).toHaveValue('npm start')
   await dialog.getByRole('button', { name: '< Back' }).click()
   await expect(dialog).toContainText('Step 2 of 3')
@@ -138,10 +141,10 @@ test('the wizard suggests a run command for a runnable project, and the answer i
 
 test('the wizard still has a run command page, left blank, when nothing can be guessed', async ({ page }) => {
   const dialog = await toStep2(page, FIXTURE_URL)
-  await expect(dialog.getByTestId('detected')).toHaveText('No web project detected.')
   await expect(dialog).toContainText('Step 2 of 3')
   await dialog.getByRole('button', { name: 'Next >' }).click()
   await expect(dialog).toContainText('Step 3 of 3')
+  await expect(dialog.getByTestId('detected')).toHaveText('No web project detected.')
   await expect(dialog.getByLabel('Run command')).toHaveValue('')
   await dialog.getByRole('button', { name: 'Add project' }).click()
   await expect(dialog).toBeHidden()
@@ -154,9 +157,12 @@ test('the wizard’s run command can be blanked, so the first Run asks', async (
   await expect(ask(page)).toBeVisible()
 })
 
-test('a web app offers a dev server command in the wizard, and a blank run command', async ({ page }) => {
+test('for a web app the wizard\'s last step asks for the dev server command instead of a run command', async ({ page }) => {
   const dialog = await toStep2(page, WEB_URL)
-  await expect(dialog.getByLabel('Dev server command')).toBeVisible()
   await dialog.getByRole('button', { name: 'Next >' }).click()
-  await expect(dialog.getByLabel('Run command')).toHaveValue('')
+  await expect(dialog).toContainText('Step 3 of 3')
+  await expect(dialog.getByRole('heading')).toHaveText('New project: dev server')
+  await expect(dialog.getByTestId('detected')).toContainText('Detected a web project')
+  await expect(dialog.getByLabel('Dev server command')).toHaveValue('npm run serve:app')
+  await expect(dialog.getByLabel('Run command')).toHaveCount(0)
 })
