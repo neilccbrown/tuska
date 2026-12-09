@@ -48,9 +48,9 @@ onUnmounted(() => { gone = true })
     </h3>
     <div v-if="runs.length" role="list">
       <div v-for="r in runs" :key="r.id" class="run" role="listitem">
-        <!-- Only failed runs can be fixed; the others keep the space so the rows line up. -->
+        <!-- Any finished run that did not pass (failed, cancelled, skipped) can be picked; passed and still-running runs keep the space so the rows line up. -->
         <div class="action">
-          <button v-if="r.state === 'failed'" class="fix" @click="emit('pick', r)">{{ t('issues.fix') }}</button>
+          <button v-if="r.state !== 'passed' && r.state !== 'pending'" class="fix" @click="emit('pick', r)">{{ t('issues.fix') }}</button>
           <span v-else class="fix placeholder" aria-hidden="true">{{ t('issues.fix') }}</span>
         </div>
         <CiStateIcon :state="r.state" />
