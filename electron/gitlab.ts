@@ -56,10 +56,10 @@ export async function glGet(repo: Pick<GitLabRepo, 'base' | 'host'>, apiPath: st
   return r.body
 }
 
-function apiFetch(repo: Pick<GitLabRepo, 'base'>, endpoint: string, token?: string) {
+function apiFetch(repo: Pick<GitLabRepo, 'base'>, endpoint: string, token?: string, accept = 'application/json') {
   return fetch(`${repo.base}/api/v4/${endpoint}`, {
     // The token goes only to the GitLab that issued it, and never along a redirect.
-    headers: { accept: 'application/json', 'user-agent': 'tuska', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { accept, 'user-agent': 'tuska', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     redirect: 'error',
     signal: AbortSignal.timeout(20000),
   })
@@ -95,6 +95,21 @@ async function glFetch(repo: Pick<GitLabRepo, 'base' | 'host'>, endpoint: string
     } catch { /* not signed in to glab either: a plain request */ }
   }
   return answer(await apiFetch(repo, endpoint), false, why)
+}
+
+/**
+ * GET from a GitLab API as text, with the user's sign-in when there is one (refreshed once if GitLab turns it down), else
+ * anonymously. Unlike glGet it returns any answer, errors included, and does not parse it: for a CI job's log.
+ */
+export async function glGetRaw(repo: Pick<GitLabRepo, 'base'>, endpoint: string): Promise<{ status: number; type: string; text: string; auth: boolean }> {
+  const accept = 'application/json, text/plain;q=0.9'
+  let token = await gitlabToken(repo.base).catch(() => undefined)
+  let res = await apiFetch(repo, endpoint, token, accept)
+  if (token && res.status === 401) {
+    token = await gitlabTokenRejected(repo.base, token).catch(() => undefined)
+    res = await apiFetch(repo, endpoint, token, accept)
+  }
+  return { status: res.status, type: res.headers.get('content-type') ?? '', text: await res.text(), auth: !!token }
 }
 
 const enc = encodeURIComponent

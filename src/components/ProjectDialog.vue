@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { isValidGitUrl } from '../model/git'
 import { t, type MessageKey } from '../i18n'
 import { discardProbe, findForkParent, probeProject } from '../model/store'
+import { canSignInToGitLab, openGitLabSignIn, signInHostIn } from '../model/gitlab'
 import { DONE_CHOICES } from '../model/finish'
 import { isValidTarget, suggestSetup } from '../model/workflow'
 import type { DoneWhen } from '../model/types'
@@ -68,6 +69,8 @@ watch(o, async (url) => {
   upstreamAutoFilled = parent ?? ''
   upstream.value = upstreamAutoFilled
 })
+/** Set if an error from the wizard says GitLab needs a sign-in. The sign-in dialog opens over this one. */
+const errorSignIn = computed(() => (canSignInToGitLab() ? signInHostIn(cloneError.value) : undefined))
 const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.value)
 const contribute = computed(() => texts.value[choice.value].trim())
 const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
@@ -202,7 +205,7 @@ async function submit() {
         </label>
         <p class="error">{{ upstreamError }}</p>
         <p v-if="cloning" class="help" role="status">{{ t('project.cloning') }}</p>
-        <p v-if="cloneError" class="error" role="alert">{{ cloneError }}</p>
+        <p v-if="cloneError" class="error" role="alert">{{ cloneError }}<template v-if="errorSignIn"> <button type="button" class="link" data-testid="gitlab-sign-in-wizard" @click="openGitLabSignIn(errorSignIn)">{{ t('gitlab.signInShort') }}</button></template></p>
       </template>
 
       <template v-if="step === 2">
@@ -296,6 +299,7 @@ legend { padding: 0 4px; }
 .radio { flex-direction: row; align-items: center; gap: 8px; flex: 1; }
 .radio input { margin: 0; }
 input.grow { flex: 1; }
+button.link { padding: 0; border: none; background: none; color: var(--c-running); text-decoration: underline; }
 button.small { padding: 1px 8px; font-size: 0.846rem; }
 button:disabled { opacity: .5; cursor: default; }
 </style>

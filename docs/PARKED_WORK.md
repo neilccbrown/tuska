@@ -51,6 +51,16 @@ Things to check against a real instance (gitlab.bluej.org is the test one):
 4. GitLab support is on by default (`TUSKA_GITLAB=0` switches it off); set `TUSKA_GITLAB_CALLBACK_PORT` if 7745 is taken
    (the redirect URI registered must then match).
 
+## The agent reading GitLab (built, untried against a real GitLab)
+
+Claude reads GitLab through Tuska's sign-in without holding the token: `electron/agentGitLab.ts` adds a `gitlab_get` tool to the
+app's local MCP server (`approvals.ts`), offered only when the task's `origin` or `upstream` remote is not on GitHub and only to
+runs that have the broker (not the read-only Engage sessions, and Claude only: the other harnesses do not use that server).
+It is GET only, limited to the task's own project and to issues, merge requests, pipelines, jobs, commits and the repository
+(never variables, tokens, hooks or runners), returns text only (the end of a long log), is allowed without a prompt, and the system prompt
+tells the agent it exists. The token is added in the app (`glGetRaw` in `gitlab.ts`) and never enters the agent's environment.
+Tests: `tests/unit/agent-gitlab.test.ts`. To check for real: ask Claude about a failing job's log on a private project.
+
 ## Where this branch stands, and what is next
 
 Branch `gitlab-oauth`: GitLab support is **on by default** here (`TUSKA_GITLAB=0` turns it off) and the in-app OAuth

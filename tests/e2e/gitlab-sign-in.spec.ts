@@ -125,3 +125,41 @@ test('the ticket list of a private GitLab project offers signing in, and lists a
   await page.getByTestId('gitlab-sign-in').getByRole('button', { name: 'Sign in with GitLab' }).click()
   await expect(page.getByText('Private ticket')).toBeVisible({ timeout: 10000 })
 })
+
+test('the Application ID box warns against the Secret, and refuses one when it is pasted', async ({ page }) => {
+  await privateProject(page)
+  await page.route('**/api/gitlab/accounts', (route) => route.fulfill({ json: accounts() }))
+  await page.getByTestId('gitlab-sign-in-status').click()
+  const dialog = page.getByTestId('gitlab-sign-in')
+  // The warning is there before anything is typed, so it is read before the wrong thing is copied.
+  await expect(dialog.getByTestId('gitlab-id-warning')).toContainText('not the Secret')
+  const go = dialog.getByRole('button', { name: 'Sign in with GitLab' })
+  await dialog.getByLabel('Application ID').fill(`gloas-${'a'.repeat(64)}`)
+  await expect(dialog.getByTestId('gitlab-secret-warning')).toContainText('looks like the Secret')
+  await expect(go).toBeDisabled()
+  await dialog.getByLabel('Application ID').fill(CLIENT)
+  await expect(dialog.getByTestId('gitlab-secret-warning')).toHaveCount(0)
+  await expect(go).toBeEnabled()
+})
+
+test('the new project wizard offers signing in when its error says GitLab needs it, and the dialog opens over it', async ({ page }) => {
+  await page.route('**/api/probe', (route) => route.fulfill({ status: 400, json: { error: `404 Project Not Found (not signed in to ${BASE})` } }))
+  await page.route('**/api/gitlab/accounts', (route) => route.fulfill({ json: accounts([], [BASE]) }))
+  await page.getByRole('button', { name: '+ Add project' }).click()
+  const wizard = page.getByRole('dialog', { name: /project/i }).first()
+  await wizard.getByLabel('Origin repository URL').fill(`${BASE}/grp/proj.git`)
+  await wizard.getByRole('button', { name: 'Clone >' }).click()
+  await expect(wizard.getByRole('alert')).toContainText('404 Project Not Found')
+  await wizard.getByTestId('gitlab-sign-in-wizard').click()
+  await expect(page.getByTestId('gitlab-sign-in').getByRole('button', { name: 'Sign in with GitLab' })).toBeEnabled()
+})
+
+test('an ordinary clone failure in the wizard offers no GitLab sign-in', async ({ page }) => {
+  await page.route('**/api/probe', (route) => route.fulfill({ status: 400, json: { error: 'fatal: repository not found' } }))
+  await page.getByRole('button', { name: '+ Add project' }).click()
+  const wizard = page.getByRole('dialog').first()
+  await wizard.getByLabel('Origin repository URL').fill(`${BASE}/grp/proj.git`)
+  await wizard.getByRole('button', { name: 'Clone >' }).click()
+  await expect(wizard.getByRole('alert')).toContainText('repository not found')
+  await expect(page.getByTestId('gitlab-sign-in-wizard')).toHaveCount(0)
+})

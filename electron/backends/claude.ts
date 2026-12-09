@@ -9,6 +9,7 @@ import { buildEnv } from '../env'
 import { devServerEnv, guardAgainstOrphans, stopAgent } from '../setup'
 import { runInTerminal } from '../tools'
 import { systemPromptFor } from './prompt'
+import { gitlabNote, gitlabReposOf } from '../agentGitLab'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
 // ---- Environment and command line ----
@@ -307,6 +308,8 @@ export class ClaudeBackend implements AgentBackend {
   probeUsage(): Promise<AgentEvent[]> { return probeClaudeUsage() }
 
   start(req: SendRequest, ctx: BackendContext): BackendRun {
+    // The task's GitLab projects, when it has any: the agent may read them through the app's own sign-in (agentGitLab.ts).
+    const gitlabRepos = !req.readOnly && ctx.broker?.ready ? gitlabReposOf(req.cwd) : []
     const args = [
       '-p',
       '--output-format', 'stream-json',
@@ -318,12 +321,12 @@ export class ClaudeBackend implements AgentBackend {
       ...(req.effort ? ['--effort', req.effort] : []),
       // A predicted next prompt after each reply, for the prompt box (the Engage pane does not offer one).
       ...(req.readOnly ? [] : ['--prompt-suggestions', 'true']),
-      '--append-system-prompt', systemPromptFor(req),
+      '--append-system-prompt', [systemPromptFor(req), gitlabNote(gitlabRepos)].filter(Boolean).join('\n\n'),
       // The app's own record can be wrong (it may have missed events), so also trust what Claude has on disk.
       req.resume || sessionExists(req.sessionId) ? '--resume' : '--session-id', req.sessionId,
     ]
     // Without a broker, anything needing approval is simply denied (the headless default).
-    const approval = !req.readOnly && ctx.broker?.ready ? ctx.broker.beginRun(ctx.taskId, req.allowRules) : undefined
+    const approval = !req.readOnly && ctx.broker?.ready ? ctx.broker.beginRun(ctx.taskId, req.allowRules, gitlabRepos) : undefined
     if (approval) args.push(...approval.args)
     const child = spawn(...command(resolveClaude(), args), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, ctx.portGuardPath) })
 

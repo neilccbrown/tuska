@@ -7,6 +7,8 @@ import http from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
+import type { Remote } from './detect'
+import { agentGitLabGet, GITLAB_TOOL_NAME } from './agentGitLab'
 
 /**
  * Lets the user approve or deny actions the agent isn't automatically allowed to take.
@@ -19,6 +21,7 @@ import { z } from 'zod'
  */
 export const APPROVAL_SERVER = 'tuska'
 export const APPROVAL_TOOL = `mcp__${APPROVAL_SERVER}__approve`
+export const GITLAB_TOOL = `mcp__${APPROVAL_SERVER}__${GITLAB_TOOL_NAME}`
 
 export interface ApprovalRequest {
   id: string
@@ -60,6 +63,8 @@ interface Run {
   taskId: string
   /** Actions the user already allowed for this task. */
   rules: Set<string>
+  /** The GitLab projects the agent may read through the `gitlab_get` tool; none, and the tool is not offered. */
+  gitlabRepos: Remote[]
   /** Deletes the private folder holding this run's MCP config (and so its token). Safe to call more than once. */
   discardConfig(): void
 }
@@ -109,7 +114,7 @@ export class ApprovalBroker {
     this.port = 0
   }
 
-  beginRun(taskId: string, rules: string[] = []): RunHandle {
+  beginRun(taskId: string, rules: string[] = [], gitlabRepos: Remote[] = []): RunHandle {
     const token = randomBytes(24).toString('hex')
     // The token lives in a config file only the user can read (private folder, 0600), never in the environment and never
     // on the command line, because every command the agent runs inherits both of those. Claude reads the file once at
@@ -121,9 +126,10 @@ export class ApprovalBroker {
       mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp`, headers: { Authorization: `Bearer ${token}` } } },
     }), { mode: 0o600 })
     const discardConfig = () => safeRm(dir)
-    this.runs.set(token, { taskId, rules: new Set(rules), discardConfig })
+    this.runs.set(token, { taskId, rules: new Set(rules), gitlabRepos, discardConfig })
     return {
-      args: ['--mcp-config', file, '--permission-prompt-tool', APPROVAL_TOOL],
+      // Reading GitLab is allowed without asking: it is read-only and limited to the task's own project (agentGitLab.ts).
+      args: ['--mcp-config', file, '--permission-prompt-tool', APPROVAL_TOOL, ...(gitlabRepos.length ? ['--allowedTools', GITLAB_TOOL] : [])],
       end: () => {
         discardConfig()
         this.runs.delete(token)
@@ -137,7 +143,7 @@ export class ApprovalBroker {
   /** For a harness that calls back into this process to ask permission (no MCP server involved). */
   beginDirectRun(taskId: string, rules: string[] = []): DirectRun {
     const token = randomBytes(24).toString('hex') // only names this run's pending requests; never a credential
-    const run: Run = { taskId, rules: new Set(rules), discardConfig: () => {} }
+    const run: Run = { taskId, rules: new Set(rules), gitlabRepos: [], discardConfig: () => {} }
     return {
       ask: (toolName, input) => this.ask(token, run, toolName, input),
       end: () => {
@@ -199,6 +205,19 @@ export class ApprovalBroker {
         return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }] }
       },
     )
+    if (run.gitlabRepos.length) {
+      server.registerTool(
+        GITLAB_TOOL_NAME,
+        {
+          description: 'Read from this project\'s GitLab (issues, merge requests, pipelines, jobs and their logs, commits, repository files) using the user\'s own sign-in. GET only. `path` is the API path after /api/v4/, with the project path URL-encoded as one segment, e.g. projects/group%2Fproject/jobs/123/trace.',
+          inputSchema: { path: z.string() },
+        },
+        async ({ path: p }) => {
+          const r = await agentGitLabGet(run.gitlabRepos, p)
+          return { content: [{ type: 'text' as const, text: r.text }], ...(r.isError ? { isError: true } : {}) }
+        },
+      )
+    }
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => { void transport.close(); void server.close() })
     await server.connect(transport)

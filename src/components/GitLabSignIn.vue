@@ -21,7 +21,9 @@ const knownId = computed(() => current.value?.clientId ?? '')
 const changingId = ref(false)
 const askId = computed(() => !!accounts.value && (changingId.value || (!knownId.value && !builtIn.value)))
 const clientId = ref('')
-const idValid = computed(() => /^[A-Za-z0-9_-]{8,128}$/.test(clientId.value.trim()))
+/** GitLab secrets start with `gloas-`; pasting one instead of the Application ID is the likeliest mistake. */
+const looksLikeSecret = computed(() => clientId.value.trim().startsWith('gloas-'))
+const idValid = computed(() => !looksLikeSecret.value && /^[A-Za-z0-9_-]{8,128}$/.test(clientId.value.trim()))
 
 const busy = ref(false)
 const waiting = ref(false)
@@ -112,7 +114,9 @@ onUnmounted(() => { gone = true; clearInterval(timer) })
           <span>{{ t('gitlab.clientId') }}</span>
           <input v-model="clientId" type="text" spellcheck="false" autocomplete="off" :disabled="busy">
         </label>
-        <span v-if="clientId.trim() && !idValid" class="error">{{ t('gitlab.clientId.invalid') }}</span>
+        <span v-if="looksLikeSecret" class="error" role="alert" data-testid="gitlab-secret-warning">{{ t('gitlab.clientId.secret') }}</span>
+        <span v-else-if="clientId.trim() && !idValid" class="error">{{ t('gitlab.clientId.invalid') }}</span>
+        <p v-else class="warn" data-testid="gitlab-id-warning">{{ t('gitlab.clientId.warn') }}</p>
       </template>
       <p v-else-if="knownId && !current?.builtInClient" class="hint">
         {{ t('gitlab.clientId.using', { id: `${knownId.slice(0, 8)}…` }) }}
@@ -144,6 +148,7 @@ ol { padding-left: 1.4em; display: flex; flex-direction: column; gap: 4px; }
 code { overflow-wrap: anywhere; user-select: all; }
 input { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .error { color: var(--c-error); }
+.warn { font-weight: 600; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 button { font: inherit; padding: 5px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); color: var(--fg); cursor: pointer; }
 button.small { padding: 1px 8px; }
