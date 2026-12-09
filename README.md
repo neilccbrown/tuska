@@ -34,7 +34,7 @@ Below are some questions you might have and their answers.
 Tuska currently has quite a limited focus that suits me specifically:
  - A focus on Claude Code CLI.  In theory Copilot, Codex and Pi are supported, but I've not tested them with real models.
  - Support only for locally-run agents, not cloud-run.
- - Issues and CI support only support Github, not yet Gitlab or other systems.
+ - Focus on issues and CI in Github.  Gitlab has preliminary support but not tested much yet.
  - A focus on projects which use CI for running tests.
  - Centres around use of Git (and only Git, no other VCS).
  - No support for task sync between devices.
