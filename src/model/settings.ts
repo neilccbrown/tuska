@@ -194,11 +194,19 @@ type AiOverrides = { ai?: Partial<AiChoice>; }
 const validModel = (v: unknown): string => (typeof v === 'string' && (MODEL_CHOICES as readonly string[]).includes(v) ? v : '')
 const validEffort = (v: unknown): string => (typeof v === 'string' && (EFFORT_CHOICES as readonly string[]).includes(v) ? v : '')
 
+/** What a fresh install starts with: Sonnet, or if that is not on offer the third most powerful model (the list is ordered most powerful first), at medium effort. */
+export const INITIAL_AI: AiChoice = {
+  model: (MODEL_CHOICES as readonly string[]).includes('sonnet') ? 'sonnet' : (MODEL_CHOICES[2] ?? MODEL_CHOICES[MODEL_CHOICES.length - 1] ?? ''),
+  effort: 'medium',
+}
+
 function loadAi(): AiChoice {
   try {
-    const saved = JSON.parse(localStorage.getItem(AI_KEY) ?? '{}') ?? {}
+    const raw = localStorage.getItem(AI_KEY)
+    if (raw === null) return { ...INITIAL_AI }
+    const saved = JSON.parse(raw) ?? {}
     return { model: validModel(saved.model), effort: validEffort(saved.effort) }
-  } catch { return { model: '', effort: '' } }
+  } catch { return { ...INITIAL_AI } }
 }
 
 /** The model and effort new tasks start with, for every project that does not override them ('' = Claude's own default). */
