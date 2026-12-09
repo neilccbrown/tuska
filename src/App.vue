@@ -442,6 +442,18 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           </template>
           <button class="cog" data-testid="agent-settings" :aria-label="t('app.agent.settings')" :title="t('app.agent.settings')" @click="openSettings('ai')"><CogIcon /></button>
         </p>
+        <div class="first-run-ai">
+          <label>{{ t('settings.ai.model') }}
+            <select v-model="aiDefaults.model" :aria-label="t('settings.ai.modelAria')" data-testid="first-run-model">
+              <option v-for="c in ['', ...MODEL_CHOICES]" :key="c" :value="c">{{ c === '' ? defaultModelLabel() : c }}</option>
+            </select>
+          </label>
+          <label>{{ t('settings.ai.effort') }}
+            <select v-model="aiDefaults.effort" :aria-label="t('settings.ai.effortAria')" data-testid="first-run-effort">
+              <option v-for="c in ['', ...EFFORT_CHOICES]" :key="c" :value="c">{{ c === '' ? defaultEffortLabel() : c }}</option>
+            </select>
+          </label>
+        </div>
         <div class="first-run-prefs">
           <select v-model="locale" :aria-label="t('settings.language.aria')">
             <option v-for="l in LOCALES" :key="l.code" :value="l.code">{{ l.name }}</option>
@@ -450,18 +462,6 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
             <label><input v-model="theme" type="radio" name="first-theme" value="light"> {{ t('settings.light') }}</label>
             <label><input v-model="theme" type="radio" name="first-theme" value="dark"> {{ t('settings.dark') }}</label>
             <label><input v-model="theme" type="radio" name="first-theme" value="vdu"> {{ t('settings.vdu') }}</label>
-          </div>
-          <div class="first-run-ai">
-            <label>{{ t('settings.ai.model') }}
-              <select v-model="aiDefaults.model" :aria-label="t('settings.ai.modelAria')" data-testid="first-run-model">
-                <option v-for="c in ['', ...MODEL_CHOICES]" :key="c" :value="c">{{ c === '' ? defaultModelLabel() : c }}</option>
-              </select>
-            </label>
-            <label>{{ t('settings.ai.effort') }}
-              <select v-model="aiDefaults.effort" :aria-label="t('settings.ai.effortAria')" data-testid="first-run-effort">
-                <option v-for="c in ['', ...EFFORT_CHOICES]" :key="c" :value="c">{{ c === '' ? defaultEffortLabel() : c }}</option>
-              </select>
-            </label>
           </div>
         </div>
       </div>
@@ -568,7 +568,8 @@ body { font: 1rem system-ui, sans-serif; background: var(--bg); color: var(--fg)
 .first-run-prefs { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; color: var(--fg); }
 .first-run-prefs select { font: inherit; }
 .first-run-theme { display: flex; gap: 12px; }
-.first-run-ai { display: flex; gap: 16px; }
+.first-run-ai { display: flex; justify-content: center; gap: 16px; margin-top: 10px; color: var(--fg); }
+.first-run-ai select { font: inherit; }
 .first-run-ai label { display: flex; align-items: center; gap: 6px; }
 .empty.hint { max-width: 36em; }
 .disclaimer { max-width: 25em; margin: 12px 0 0; font-size: 0.846rem; color: var(--fg-dim); text-align: center; }
