@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serialize } from '../../src/model/persist'
-import { canResend } from '../../src/model/taskState'
+import { canResend, queueHeld } from '../../src/model/taskState'
+import type { Task } from '../../src/model/types'
 import { makeTask } from './helpers'
 
 /** The store talks to the host only through `platform`, so stub the Electron bridge it picks up. */
@@ -358,6 +359,77 @@ describe('queued messages', () => {
     expect(sent.map((r) => r.prompt)).toEqual(['one', 'three'])
     expect(t.queued).toBeUndefined()
     finishRun('q1')
+  })
+
+  const failRun = (id: string) => { agentCb!({ taskId: id, event: { type: 'result', ok: false, error: 'Prompt is too long', durationMs: 1, turns: 1, costUsd: 0, totalCostUsd: 0, denials: [] } }); agentCb!({ taskId: id, event: { type: 'process_exit', code: 1, stderr: '' } }) }
+  const queueBehind = (S: Awaited<ReturnType<typeof loadStore>>, t: Task, texts: string[]) => { for (const text of texts) { t.draft = text; S.sendPrompt(t) } }
+
+  it('holds the queue after a failed run until the user sends it on, after which the rest follow as usual', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('h1', { status: 'running' })] }]
+    const t = S.projects.value[0].tasks[0]
+    sent = []
+    queueBehind(S, t, ['one', 'two'])
+    expect(queueHeld(t)).toBe(false) // waiting behind a working agent is not being held
+    failRun('h1')
+    expect(t.status).toBe('error')
+    expect(sent).toHaveLength(0)
+    expect(t.queued!.map((q) => q.text)).toEqual(['one', 'two'])
+    expect(queueHeld(t)).toBe(true)
+
+    S.releaseQueue(t)
+    expect(sent.map((r) => r.prompt)).toEqual(['one'])
+    expect(t.queued!.map((q) => q.text)).toEqual(['two'])
+    expect(t.status).toBe('running')
+    expect(queueHeld(t)).toBe(false)
+    S.releaseQueue(t) // pressed again while the released message runs: nothing more goes out early
+    expect(sent.map((r) => r.prompt)).toEqual(['one'])
+
+    finishRun('h1')
+    expect(sent.map((r) => r.prompt)).toEqual(['one', 'two'])
+    expect(t.queued).toBeUndefined()
+    finishRun('h1')
+  })
+
+  it('holds the queue again if a released message fails too', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('h2', { status: 'running' })] }]
+    const t = S.projects.value[0].tasks[0]
+    sent = []
+    queueBehind(S, t, ['one', 'two'])
+    failRun('h2')
+    S.releaseQueue(t)
+    failRun('h2')
+    expect(sent.map((r) => r.prompt)).toEqual(['one'])
+    expect(t.queued!.map((q) => q.text)).toEqual(['two'])
+    expect(queueHeld(t)).toBe(true)
+  })
+
+  it('stops holding once every held message is cancelled', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('h3', { status: 'running' })] }]
+    const t = S.projects.value[0].tasks[0]
+    sent = []
+    queueBehind(S, t, ['one'])
+    failRun('h3')
+    S.cancelQueued(t, t.queued![0].id)
+    expect(queueHeld(t)).toBe(false)
+    S.releaseQueue(t)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('Send now does nothing when the queue is not held, or the checkout is not ready', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [
+      ready('n1'), // nothing queued
+      ready('n2', { status: 'running', queued: [{ id: 'a', text: 'busy' }] }), // queued behind a working agent
+      ready('n3', { status: 'awaiting-input', queued: [{ id: 'b', text: 'exiting' }] }), // the run finished and its exit will send it
+      ready('n4', { status: 'error', queued: [{ id: 'c', text: 'moved' }], checkout: { state: 'error', error: 'gone' } }),
+    ] }]
+    sent = []
+    for (const t of S.projects.value[0].tasks) S.releaseQueue(t)
+    expect(sent).toHaveLength(0)
+    expect(S.projects.value[0].tasks.map((t) => t.queued?.length ?? 0)).toEqual([0, 1, 1, 1])
   })
 })
 

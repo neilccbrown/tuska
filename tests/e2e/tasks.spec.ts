@@ -104,6 +104,32 @@ test('Interrupt shows while the agent works, and a message sent meanwhile is que
   await expect(page.getByText('You said: dropped')).toHaveCount(0)
 })
 
+test('messages queued behind a run that fails are held with a notice, and Send now sends them anyway', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'slow fail', false)
+  await expect(page.getByRole('button', { name: 'Interrupt' })).toBeVisible()
+  for (const text of ['held one', 'held two']) {
+    await prompt(page).fill(text)
+    await prompt(page).press('Enter')
+  }
+  const queued = page.getByTestId('queued-message')
+  const held = page.getByTestId('queue-held')
+  await expect(queued).toHaveCount(2)
+  await expect(held).toHaveCount(0) // waiting behind a working agent is not being held
+
+  await expect(page.locator('.plain.error')).toHaveText('Simulated failure', { timeout: 20000 })
+  await expect(held).toContainText('The last run failed, so the queued messages are on hold.')
+  await expect(queued).toHaveCount(2) // nothing went out by itself
+  await queued.nth(1).getByRole('button', { name: 'Cancel this queued message' }).click()
+  await expect(held).toBeVisible() // one is still held
+
+  await held.getByRole('button', { name: 'Send now' }).click()
+  await expect(page.getByText('You said: held one')).toBeVisible({ timeout: 20000 })
+  await expect(queued).toHaveCount(0)
+  await expect(held).toHaveCount(0)
+  await expect(page.getByText('You said: held two')).toHaveCount(0)
+})
+
 test('a failing run shows the error and marks the task as failed', async ({ page }) => {
   await newTask(page)
   await ask(page, 'please fail', false)

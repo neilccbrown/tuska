@@ -6,7 +6,7 @@ import { doneWhenFor } from '../model/finish'
 import type { DoneWhen } from '../model/types'
 import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
-import { canResend, isBusy } from '../model/taskState'
+import { canResend, isBusy, queueHeld } from '../model/taskState'
 import { hasUnsavedWork, jumpTo, repoStates } from '../model/store'
 import { platform } from '../platform'
 import { terminalCommandFor } from '../model/settings'
@@ -21,7 +21,7 @@ import { capabilitiesOf } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; releaseQueue: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -374,6 +374,9 @@ const diff = computed(() => {
         <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-if="showProgress" type="button" class="secondary progress-btn" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
       </div>
+      <div v-if="queueHeld(task)" class="hint held" data-testid="queue-held">{{ t('chat.queued.held') }}
+        <button type="button" class="send-now-btn" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.queued.sendNow.title')" @click="emit('releaseQueue')">{{ t('chat.queued.sendNow') }}</button>
+      </div>
       <div v-for="q in task.queued" :key="q.id" class="queued" data-testid="queued-message">
         <div class="plain queued-bubble">{{ q.text }}</div>
         <button type="button" class="queued-cancel" :title="t('chat.queued.cancel')" :aria-label="t('chat.queued.cancel')" @click="emit('cancelQueued', q.id)">×</button>
@@ -468,8 +471,8 @@ code { font-size: 0.846rem; }
 .bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.846rem; font-variant-numeric: tabular-nums; }
 .log { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-hover); font: 0.923rem ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hint { color: var(--fg-dim); margin: 0; }
-.working { display: flex; align-items: center; gap: 8px; }
-.progress-btn, .interrupt-btn { padding: 0 8px; font-size: 0.846rem; }
+.working, .held { display: flex; align-items: center; gap: 8px; }
+.progress-btn, .interrupt-btn, .send-now-btn { padding: 0 8px; font-size: 0.846rem; }
 .interrupt-btn { background: #f4b6c8; color: #6b1230; }
 .queued { position: relative; align-self: flex-end; max-width: 80%; opacity: .55; }
 :root:is([data-theme='dark'], [data-theme='vdu']) .queued { opacity: .65; }

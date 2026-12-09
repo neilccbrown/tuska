@@ -13,7 +13,7 @@ import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
 import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
-import { canResend, isBusy } from './taskState'
+import { canResend, isBusy, queueHeld } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordAllowance, recordReading, type UsageState, type UsageWindow } from './usage'
 import { taskTypeById, type TaskTypeId } from './taskTypes'
 import { noteArchived, noteContribute, noteEngage, noteFeature, noteRun, noteTaskCreated, noteWebApp, startTelemetry } from './telemetry'
@@ -620,12 +620,20 @@ export function cancelQueued(task: Task, id: string) {
   if (!task.queued.length) task.queued = undefined
 }
 
-/** Once the agent is free, sends the next queued message. A failed run holds the queue back: the user decides what to do. */
-function sendNextQueued(task: Task) {
-  if (!task.queued?.length || isBusy(task) || task.status === 'error' || task.checkout?.state !== 'ready') return
+/**
+ * Once the agent is free, sends the next queued message. A failed run holds the queue back: the user decides what to
+ * do, by cancelling the messages or sending them anyway (`releaseQueue`).
+ */
+function sendNextQueued(task: Task, afterFailure = false) {
+  if (!task.queued?.length || isBusy(task) || (task.status === 'error' && !afterFailure) || task.checkout?.state !== 'ready') return
   const next = task.queued.shift()!
   if (!task.queued.length) task.queued = undefined
   dispatchPrompt(task, next.text)
+}
+
+/** The "Send now" button on a queue held back by a failed run: sends the next message, and the rest follow as usual. */
+export function releaseQueue(task: Task) {
+  if (queueHeld(task)) sendNextQueued(task, true)
 }
 
 /** The Upload button: sends the (configurable) upload prompt, leaving whatever is in the prompt box alone. */
