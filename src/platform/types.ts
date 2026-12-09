@@ -117,6 +117,8 @@ export interface RepoStats {
   authenticated?: boolean
   /** When `authenticated` is false: why the user's login was not used. */
   anonymousReason?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
   /** Which host the figures came from, e.g. "GitHub" or "GitLab". */
   forge?: string
   /** The page listing the project's CI runs. */
@@ -153,6 +155,8 @@ export interface CiRunList {
   authenticated?: boolean
   /** The command that signs in to this host, e.g. "gh auth login". */
   signIn?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
 }
 
 /** A ticket from an issue tracker, in a shape that does not depend on which tracker it came from. */
@@ -186,6 +190,38 @@ export interface IssueList {
   authenticated?: boolean
   /** The command that signs in to this tracker, e.g. "gh auth login". */
   signIn?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
+}
+
+/** One GitLab as the sign-in settings see it (see electron/gitlabAuth.ts). */
+export interface GitLabHostAuth {
+  /** `https://host[:port]` */
+  base: string
+  host: string
+  signedIn: boolean
+  /** The GitLab username, if it could be read when signing in. */
+  user?: string
+  /** The Application ID that will be used: the one the user gave, else the built-in one. */
+  clientId?: string
+  /** True if `clientId` is the one built into the app. */
+  builtInClient: boolean
+  /** True while a sign-in is waiting for the browser. */
+  waiting: boolean
+  /** Why the last sign-in failed or ended, until the next one starts. */
+  error?: string
+}
+
+export interface GitLabAccounts {
+  /** False while GitLab support is switched off: there is nothing to sign in to. */
+  enabled: boolean
+  /** What to register as the OAuth application's redirect URI. */
+  redirectUri: string
+  /** The scope the application needs. */
+  scope: string
+  /** GitLabs (`https://host`) with an Application ID built into the app, so signing in needs no setup. */
+  builtIn: string[]
+  hosts: GitLabHostAuth[]
 }
 
 export interface AppInfo {
@@ -327,6 +363,16 @@ export interface Platform {
   listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
+  /** The GitLabs the app is signed in to, or has an Application ID for. Absent where the app has no backend. */
+  gitlabAccounts?(): Promise<GitLabAccounts>
+  /**
+   * Starts signing in to the GitLab that `url` (a repository or `https://host`) is on, with `clientId` (remembered) or the
+   * one already known. Resolves to the page to open in the browser; the sign-in finishes when GitLab sends the browser
+   * back to the app, which `gitlabAccounts` then shows.
+   */
+  gitlabSignIn?(req: { url: string; clientId?: string }): Promise<{ authorizeUrl: string }>
+  /** Signs out of a GitLab (its Application ID is kept). */
+  gitlabSignOut?(req: { base: string }): Promise<void>
   /** A one-line, high-level account of what a shell command was for, from a small tool-less Claude run. Costs a model call, so only ask when the user wants to see it. */
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean; harness: string }): Promise<{ summary: string }>
   /** A short plain-language status of what the agent is doing, from a small tool-less Claude run over a digest of the transcript. Doesn't disturb the running agent. */

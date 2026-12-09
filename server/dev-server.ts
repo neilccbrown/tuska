@@ -33,6 +33,9 @@
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/ci-runs { ciUrl, page? } -> CiRunList (recent CI runs, to pick a failed one to fix)
  *   POST /api/issues { repoUrl, search?, state?, page? } -> IssueList (tracker-neutral issues; see electron/issues.ts)
+ *   GET  /api/gitlab/accounts -> GitLabAccounts (the GitLabs signed in to, or with an Application ID; see electron/gitlabAuth.ts)
+ *   POST /api/gitlab/sign-in { url, clientId? } -> { authorizeUrl } (starts signing in; the page opens that URL, and GitLab sends the browser back to 127.0.0.1)
+ *   POST /api/gitlab/sign-out { base } -> 204
  *   POST /api/setup { taskId, cwd, takenPorts } -> SetupResult (installs dependencies, assigns a dev-server port; progress over SSE)
  *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
  *   POST /api/devserver/stop { taskId } -> 204
@@ -66,6 +69,7 @@ import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutC
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
+import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from '../electron/gitlabAuth'
 import { askAiSearch, validateAiSearch } from '../electron/aiSearch'
 import { askProgress, validateProgress } from '../electron/progress'
 import { summarizeCommand, validateSummarize } from '../electron/summarize'
@@ -86,6 +90,8 @@ const DATA_DIR = devDataDir(fileURLToPath(new URL('..', import.meta.url)))
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
 setAuditLog(path.join(DATA_DIR, 'audit.log'))
+// No OS keychain here, so GitLab sign-ins are kept as plain text, readable only by the user (as `gh` and `glab` do without one).
+configureGitLabAuth({ file: path.join(DATA_DIR, 'gitlab-auth.json') })
 if (process.env.TUSKA_RESTART_FILE) allowFile(process.env.TUSKA_RESTART_FILE) // named by the supervisor, so it is ours to write
 /** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
 const DOGFOOD = process.env.TUSKA_DOGFOOD === '1'
@@ -345,6 +351,16 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))
+  }
+  if (req.method === 'GET' && url.pathname === '/api/gitlab/accounts') {
+    return json(res, 200, gitlabAccounts())
+  }
+  if (req.method === 'POST' && url.pathname === '/api/gitlab/sign-in') {
+    return json(res, 200, await startGitLabSignIn(JSON.parse(await readBody(req))))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/gitlab/sign-out') {
+    await gitlabSignOut(JSON.parse(await readBody(req)))
+    return void res.writeHead(204).end()
   }
   json(res, 404, { error: 'Not found' })
 }

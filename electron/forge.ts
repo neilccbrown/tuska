@@ -69,6 +69,8 @@ function mergeStats(parts: RepoStats[]): RepoStats {
   if (known.length) {
     out.authenticated = known.every((p) => p.authenticated)
     out.anonymousReason = known.find((p) => !p.authenticated)?.anonymousReason
+    const signInHost = known.find((p) => !p.authenticated && p.signInHost)?.signInHost
+    if (signInHost) out.signInHost = signInHost
   }
   out.forge = [...new Set(parts.map((p) => p.forge).filter(Boolean))].join(' + ') || undefined
   return out

@@ -8,12 +8,12 @@ import { parseGitHubRepo } from './github'
 export type ForgeId = 'github' | 'gitlab'
 
 /**
- * GitLab support is built and tested but parked: while this is false nothing is recognised as GitLab (and no host is
- * probed), so it is invisible to users. Before turning it on, check it against a real private instance, and restore the
- * parts that were reverted for now: `glab` in the agent's environment allowlist (env.ts) and sandbox exclusions (agent.ts),
- * the README mentions (including the one-off probe request), and the GitLab URL in the new-project dialog's help text.
+ * GitLab support is on unless TUSKA_GITLAB=0. While it is off nothing is recognised as GitLab (and no host is probed).
+ * It has not yet been checked against a real private instance, and some parts were reverted while it was parked:
+ * `glab` in the agent's environment allowlist (env.ts) and sandbox exclusions (agent.ts), the README mentions (including
+ * the one-off probe request), and the GitLab URL in the new-project dialog's help text. See docs/PARKED_WORK.md.
  */
-export const features = { gitlab: false }
+export const features = { gitlab: process.env.TUSKA_GITLAB !== '0' }
 
 /** A remote URL split into the pieces the APIs need. */
 export interface Remote {

@@ -163,7 +163,7 @@ describe('GitLab issue tracker', () => {
   it('lists issues of a nested project, asks for plain issues, and says how to sign in', async () => {
     const api = gitlabApi({ 'projects/grp/sub/proj/issues': [{ iid: 1, title: 'One', web_url: 'https://gl/1', state: 'opened', labels: [], updated_at: '2026-01-01T00:00:00Z' }] })
     const r = await listIssues({ repoUrl: 'https://gitlab.com/grp/sub/proj.git', state: 'open', page: 2, search: ' crash ' })
-    expect(r).toMatchObject({ tracker: 'gitlab', trackerName: 'GitLab', project: 'grp/sub/proj', authenticated: false, hasMore: false, signIn: 'glab auth login --hostname gitlab.com' })
+    expect(r).toMatchObject({ tracker: 'gitlab', trackerName: 'GitLab', project: 'grp/sub/proj', authenticated: false, hasMore: false, signInHost: 'https://gitlab.com' })
     expect(r.issues).toHaveLength(1)
     const q = new URL(`https://x/${api.calls[0]}`).searchParams
     expect(Object.fromEntries(q)).toMatchObject({ state: 'opened', issue_type: 'issue', search: 'crash', page: '2', per_page: '30', order_by: 'updated_at' })
@@ -181,9 +181,9 @@ describe('GitLab issue tracker', () => {
     expect(await gitlabTracker.supports('https://code.example.org/g/p')).toBe(false)
     expect(await gitlabTracker.supports('file:///tmp/x')).toBe(false)
   })
-  it('surfaces the API error, naming why the login was not used', async () => {
+  it('surfaces the API error, naming the GitLab a sign-in would be for', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(401, { message: '401 Unauthorized' })))
-    await expect(listIssues({ repoUrl: 'https://gitlab.com/g/p' })).rejects.toThrow(/401 Unauthorized.*`glab` command was not found/)
+    await expect(listIssues({ repoUrl: 'https://gitlab.com/g/p' })).rejects.toThrow(/401 Unauthorized \(not signed in to https:\/\/gitlab\.com\)/)
   })
 })
 
@@ -218,7 +218,8 @@ describe('GitLab status figures', () => {
     expect(s.ciStale).toMatchObject([{ name: 'Pipeline #2 (main)', status: 'queued' }])
     expect(s.ciLive).toHaveLength(2)
     expect(s.ciLive).toEqual(expect.arrayContaining([{ name: 'Pipeline #1', status: 'queued', branch: 'main' }, { name: 'Pipeline #3', status: 'in_progress', branch: 'main' }]))
-    expect(s.anonymousReason).toMatch(/glab/)
+    expect(s.anonymousReason).toMatch(/not signed in to https:\/\/gitlab\.com/)
+    expect(s.signInHost).toBe('https://gitlab.com')
   })
   it('reports a failing figure without losing the others', async () => {
     gitlabApi({ ...routes, 'projects/g/p/issues_statistics': {} })

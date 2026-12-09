@@ -234,6 +234,18 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/issues', JSON.stringify(req))
   },
+  async gitlabAccounts() {
+    await needBackend()
+    return api('GET', '/api/gitlab/accounts')
+  },
+  async gitlabSignIn(req) {
+    await needBackend()
+    return api('POST', '/api/gitlab/sign-in', JSON.stringify(req))
+  },
+  async gitlabSignOut(req) {
+    await needBackend()
+    await api('POST', '/api/gitlab/sign-out', JSON.stringify(req))
+  },
   async askAiSearch(req) {
     await needBackend()
     return api('POST', '/api/search', JSON.stringify(req))

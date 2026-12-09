@@ -1,12 +1,14 @@
 /**
- * GitLab (gitlab.com or self-hosted): open-issue and CI figures, through the user's own `glab` login when there is one
- * and the anonymous API otherwise. GitLab pipelines are mapped onto the same "run" shape GitHub's workflow runs have,
- * so the classification rules (stuck runs, runs superseded by a newer push) are shared with github.ts.
+ * GitLab (gitlab.com or self-hosted): open-issue and CI figures, with the user's own access when they have signed in to
+ * that GitLab from Tuska (gitlabAuth.ts), else through their `glab` login when there is one, else the anonymous API.
+ * GitLab pipelines are mapped onto the same "run" shape GitHub's workflow runs have, so the classification rules (stuck
+ * runs, runs superseded by a newer push) are shared with github.ts.
  */
 import { execFile } from 'node:child_process'
 import { resolveBinary } from './agent'
 import { buildEnv } from './env'
 import { parseRemote, type Remote } from './detect'
+import { authGeneration, gitlabToken, gitlabTokenRejected } from './gitlabAuth'
 import { CI_PAGE_SIZE, classifyCommitRuns, classifyRuns, firstPr, mapCiRuns, type CiRunList, type CommitCi, type CommitPr, type DefaultBranchCi, type RepoStats, type StaleRun } from './github'
 
 /** A GitLab project: where its API is, and its "group/subgroup/project" path. */
@@ -24,27 +26,22 @@ function run(file: string, args: string[]): Promise<string> {
   )
 }
 
-/** Why the user's own `glab` login could not be used, phrased for display. */
-function whyNoGlab(glab: string | undefined, host: string, err?: unknown): string {
-  if (!glab) return 'the `glab` command was not found'
-  const msg = String((err as any)?.message ?? err ?? '').trim()
-  if (/401|unauthorized|auth login|not logged in|GITLAB_TOKEN|authentication/i.test(msg)) return `you are not signed in to \`glab\` (run \`glab auth login --hostname ${host}\`)`
-  return `\`glab\` failed${msg ? `: ${msg.split('\n')[0].slice(0, 160)}` : ''}`
-}
-
 /** Identical requests made within this long share one answer, so tasks waiting on the same commit cost one request. */
 export const GITLAB_SHARE_MS = 10_000
-type Answer = { body: any; glab: boolean; why?: string }
+type Answer = { body: any; auth: boolean; why?: string }
+/** How a request was answered: `auth` if with the user's own access; else `why` not. */
+export type Via = { auth: boolean; why?: string }
 const shared = new Map<string, { at: number; p: Promise<Answer> }>()
 
 /** Forgets the answers being shared (for tests). */
 export function forgetShared() { shared.clear() }
 
-/** GET from a GitLab API: via `glab` when it works (the user's own login), else unauthenticated. */
-export async function glGet(repo: Pick<GitLabRepo, 'base' | 'host'>, apiPath: string, query: Record<string, string> | [string, string][] = {}, via?: { glab: boolean; why?: string }): Promise<any> {
+/** GET from a GitLab API: with the user's sign-in or `glab` login when either works, else unauthenticated. */
+export async function glGet(repo: Pick<GitLabRepo, 'base' | 'host'>, apiPath: string, query: Record<string, string> | [string, string][] = {}, via?: Via): Promise<any> {
   const qs = new URLSearchParams(query).toString()
   const endpoint = qs ? `${apiPath}?${qs}` : apiPath
-  const key = `${repo.base}/${endpoint}`
+  // Signing in or out changes the answers, so answers from before are not shared after.
+  const key = `${authGeneration()} ${repo.base}/${endpoint}`
   const hit = shared.get(key)
   let p = hit && Date.now() - hit.at < GITLAB_SHARE_MS ? hit.p : undefined
   if (!p) {
@@ -55,27 +52,49 @@ export async function glGet(repo: Pick<GitLabRepo, 'base' | 'host'>, apiPath: st
     if (shared.size > 200) for (const [k, v] of shared) if (Date.now() - v.at >= GITLAB_SHARE_MS) shared.delete(k)
   }
   const r = await p
-  if (via) { via.glab = r.glab; via.why = r.why }
+  if (via) { via.auth = r.auth; via.why = r.why }
   return r.body
 }
 
-async function glFetch(repo: Pick<GitLabRepo, 'base' | 'host'>, endpoint: string): Promise<Answer> {
-  const glab = resolveBinary('glab')
-  let why: string
-  if (glab) {
-    try {
-      return { body: JSON.parse(await run(glab, ['api', '--hostname', repo.host, endpoint])), glab: true }
-    } catch (e) { why = whyNoGlab(glab, repo.host, e) /* fall through to a plain request */ }
-  } else why = whyNoGlab(glab, repo.host)
-  const res = await fetch(`${repo.base}/api/v4/${endpoint}`, {
-    headers: { accept: 'application/json', 'user-agent': 'tuska' },
+function apiFetch(repo: Pick<GitLabRepo, 'base'>, endpoint: string, token?: string) {
+  return fetch(`${repo.base}/api/v4/${endpoint}`, {
+    // The token goes only to the GitLab that issued it, and never along a redirect.
+    headers: { accept: 'application/json', 'user-agent': 'tuska', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     redirect: 'error',
     signal: AbortSignal.timeout(20000),
   })
+}
+
+/** Turns a response into an answer, or an error that carries the HTTP status. */
+async function answer(res: Response, auth: boolean, why?: string): Promise<Answer> {
   const body: any = await res.json().catch(() => ({}))
-  // The status travels with the error: the message ends with `why`, which may itself say "not found" (of the `glab` command).
-  if (!res.ok) throw Object.assign(new Error(`${body.message ?? body.error ?? `GitLab returned ${res.status}`} (not using your GitLab login: ${why})`), { status: res.status })
-  return { body, glab: false, why }
+  if (!res.ok) {
+    const msg = `${body.message ?? body.error ?? `GitLab returned ${res.status}`}${auth ? '' : ` (${why})`}`
+    throw Object.assign(new Error(msg), { status: res.status })
+  }
+  return { body, auth, ...(auth ? {} : { why }) }
+}
+
+async function glFetch(repo: Pick<GitLabRepo, 'base' | 'host'>, endpoint: string): Promise<Answer> {
+  // The interface finds the GitLab to offer a sign-in for in this text (see signInHostIn in src/model/gitlab.ts).
+  let why = `not signed in to ${repo.base}`
+  let token = await gitlabToken(repo.base).catch(() => undefined)
+  if (token) {
+    let res = await apiFetch(repo, endpoint, token)
+    if (res.status === 401) {
+      token = await gitlabTokenRejected(repo.base, token).catch(() => undefined)
+      if (token) res = await apiFetch(repo, endpoint, token)
+    }
+    if (token && res.status !== 401) return answer(res, true)
+    why = `not signed in to ${repo.base}: the sign-in ran out`
+  }
+  const glab = resolveBinary('glab')
+  if (glab) {
+    try {
+      return { body: JSON.parse(await run(glab, ['api', '--hostname', repo.host, endpoint])), auth: true }
+    } catch { /* not signed in to glab either: a plain request */ }
+  }
+  return answer(await apiFetch(repo, endpoint), false, why)
 }
 
 const enc = encodeURIComponent
@@ -114,7 +133,7 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
   const ciRepo = parseGitLabRepo(ciUrl)
   const stats: RepoStats = { errors: {}, issuesRepo: issuesRepo?.path, ciRepo: ciRepo?.path }
   const jobs: Promise<void>[] = []
-  const via = { glab: false, why: undefined as string | undefined }
+  const via: Via = { auth: false }
   const job = (key: 'issues' | 'ciQueued' | 'ciRunning', p: Promise<number>) =>
     jobs.push(p.then((n) => void (stats[key] = n), (e) => void (stats.errors[key] = String(e?.message ?? e))))
 
@@ -140,8 +159,12 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
   }
   await Promise.all(jobs)
   if (jobs.length) {
-    stats.authenticated = via.glab
-    if (!via.glab && via.why) stats.anonymousReason = via.why
+    stats.authenticated = via.auth
+    if (!via.auth) {
+      if (via.why) stats.anonymousReason = via.why
+      // A private project cannot be seen at all without signing in, so offer it (CI first: that is the one polled most).
+      stats.signInHost = (ciRepo ?? issuesRepo)!.base
+    }
   }
   return stats
 }
@@ -150,15 +173,15 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
 export async function listCiRuns(ciUrl: string, page: number): Promise<CiRunList> {
   const repo = parseGitLabRepo(ciUrl)
   if (!repo) throw new Error('Not a GitLab repository')
-  const via = { glab: false }
+  const via: Via = { auth: false }
   const body = await glGet(repo, `${projectApi(repo)}/pipelines`, { per_page: String(CI_PAGE_SIZE), page: String(page) }, via)
   return {
     project: repo.path,
     runs: mapCiRuns(pipelines(body)),
     // The total is in a response header, which the CLI does not show; a full page may be followed by another.
     hasMore: body.length >= CI_PAGE_SIZE,
-    authenticated: via.glab,
-    signIn: `glab auth login --hostname ${repo.host}`,
+    authenticated: via.auth,
+    ...(via.auth ? {} : { signInHost: repo.base }),
   }
 }
 
@@ -169,7 +192,7 @@ const checkShas = (shas: unknown): string[] => {
 }
 
 /** GitLab's pipeline filter wants the full commit id; abbreviations are expanded first. */
-async function fullSha(repo: GitLabRepo, sha: string, via: { glab: boolean }): Promise<string> {
+async function fullSha(repo: GitLabRepo, sha: string, via: Via): Promise<string> {
   if (sha.length >= 40) return sha
   const commit = await glGet(repo, `${projectApi(repo)}/repository/commits/${enc(sha)}`, {}, via)
   if (typeof commit?.id !== 'string') throw new Error('Unexpected response from GitLab')
@@ -181,13 +204,13 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
   if (typeof sha !== 'string' || !SHA.test(sha)) throw new Error('Invalid commit')
   const repo = parseGitLabRepo(ciUrl)
   if (!repo) return { state: 'none', runs: 0 }
-  const via = { glab: false }
+  const via: Via = { auth: false }
   const full = await fullSha(repo, sha, via).catch((e) => {
     // A commit the project does not have (yet) has no pipelines.
     if (e?.status === 404) return undefined
     throw e
   })
-  if (!full) return { state: 'none', runs: 0, authenticated: via.glab }
+  if (!full) return { state: 'none', runs: 0, authenticated: via.auth }
   const runs = pipelines(await glGet(repo, `${projectApi(repo)}/pipelines`, { sha: full, per_page: '100' }, via))
   const branchRuns: any[] = []
   const movedOn = new Set<string>()
@@ -205,7 +228,7 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
       if (e?.status !== 404) throw e // a deleted branch cannot have moved on
     }
   }
-  return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.glab }
+  return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.auth }
 }
 
 /** CI's verdict on several commits of one project. */
@@ -221,20 +244,20 @@ export async function getDefaultBranchCi(ciUrl: string | undefined, shas: unknow
   const list = checkShas(shas)
   const repo = parseGitLabRepo(ciUrl)
   if (!repo || !list.length) return undefined
-  const via = { glab: false }
+  const via: Via = { auth: false }
   const info = await glGet(repo, projectApi(repo), {}, via)
   if (typeof info?.default_branch !== 'string') throw new Error('Unexpected response from GitLab')
   const head = await glGet(repo, `${projectApi(repo)}/repository/commits/${enc(info.default_branch)}`, {}, via)
   if (typeof head?.id !== 'string') throw new Error('Unexpected response from GitLab')
   const ci = await getCommitCi(ciUrl, head.id)
-  if (ci.state !== 'passed') return { ci, contained: [], authenticated: via.glab }
+  if (ci.state !== 'passed') return { ci, contained: [], authenticated: via.auth }
   const contained: string[] = []
   for (const sha of new Set(list)) {
     // The head includes `sha` exactly when their merge base is `sha` itself. An unknown commit is not included.
     const base = await glGet(repo, `${projectApi(repo)}/repository/merge_base`, [['refs[]', sha], ['refs[]', head.id]], via).catch(() => undefined)
     if (typeof base?.id === 'string' && base.id.toLowerCase().startsWith(sha.toLowerCase())) contained.push(sha)
   }
-  return { ci, contained, authenticated: via.glab }
+  return { ci, contained, authenticated: via.auth }
 }
 
 /** The merge request each of `shas` is part of in `prUrl`'s project (any state), if there is one. Rejects if GitLab can't be asked. */

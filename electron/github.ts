@@ -16,6 +16,8 @@ export interface RepoStats {
   authenticated?: boolean
   /** When `authenticated` is false: why the user's `gh` login was not used. */
   anonymousReason?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
   /** The runs counted in ciQueued and ciRunning. */
   ciLive?: LiveRun[]
   /** Which host the figures came from, e.g. "GitHub" (set by forge.ts). */
@@ -360,6 +362,8 @@ export interface CiRunList {
   authenticated?: boolean
   /** The command that signs in to this host. */
   signIn?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
 }
 
 export const CI_PAGE_SIZE = 20

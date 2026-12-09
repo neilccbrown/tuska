@@ -210,7 +210,7 @@ once a day, and what was sent is forgotten once the Worker accepts it.
 
 [`electron/forge.ts`](../electron/forge.ts) finds the host a remote belongs to ([`detect.ts`](../electron/detect.ts):
 github.com by name; with GitLab on, gitlab.com by name and any other host by asking it for `/api/v4/version`, remembered per host) and hands the
-work to that host's `Forge` (`github.ts` via `gh`; `gitlab.ts` via `glab`, which is built but switched off by `features.gitlab` in `detect.ts` until it has been tried against a real private instance). Issues and CI may be on different hosts
+work to that host's `Forge` (`github.ts` via `gh`; `gitlab.ts` through the user's sign-in from `gitlabAuth.ts` (OAuth with PKCE in the browser, see docs/PARKED_WORK.md), else `glab`, else anonymously; GitLab is on by default, switched off with `TUSKA_GITLAB=0` (`features.gitlab` in `detect.ts`); it has not yet been tried against a real private instance). Issues and CI may be on different hosts
 (upstream on one, a fork on another). GitLab pipelines are mapped onto the shape of GitHub workflow runs so the same
 rules (stuck runs, runs superseded by a newer push) classify both. For such remotes, the backend counts open issues (in the upstream repository if there is one, since forks usually have
 none) and queued or running CI runs (on the origin), through `gh` when available. Polling is adaptive

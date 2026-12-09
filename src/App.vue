@@ -6,6 +6,8 @@ import CiRunBrowser from './components/CiRunBrowser.vue'
 import ChatView from './components/ChatView.vue'
 import EngagePane from './components/EngagePane.vue'
 import FileBrowser, { type FileViewState } from './components/FileBrowser.vue'
+import GitLabSignIn from './components/GitLabSignIn.vue'
+import { gitlabSignInFor } from './model/gitlab'
 import HistoryView from './components/HistoryView.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
 import ProjectSearch from './components/ProjectSearch.vue'
@@ -499,6 +501,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   />
   <SettingsDialog :open="settingsFor !== null" :project="settingsProject" :section="settingsSection" @close="settingsFor = null" @shortcuts="settingsFor = null; helpOpen = true" />
   <ShortcutHelp :open="helpOpen" @close="helpOpen = false" />
+  <GitLabSignIn v-if="gitlabSignInFor" :base="gitlabSignInFor" @close="gitlabSignInFor = undefined" />
   <RemoveProjectDialog :open="!!removeRequestProject" :project-name="removeRequestProject?.name ?? ''" @confirm="confirmRemove" @cancel="removeRequest = null" />
   <ProjectDialog
     :open="projectDialog !== null"

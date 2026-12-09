@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { ago } from '../model/ago'
+import { canSignInToGitLab, gitlabSignIns, openGitLabSignIn, signInHostIn } from '../model/gitlab'
 import { platform, type CiRun, type CiRunList } from '../platform'
 import CiStateIcon from './CiStateIcon.vue'
 import ExternalLinkIcon from './ExternalLinkIcon.vue'
@@ -11,19 +12,24 @@ const props = defineProps<{ url: string; label?: string }>()
 const emit = defineEmits<{ pick: [run: CiRun] }>()
 
 const runs = ref<CiRun[]>([])
-const meta = ref<Pick<CiRunList, 'forge' | 'project' | 'authenticated' | 'signIn'>>()
+const meta = ref<Pick<CiRunList, 'forge' | 'project' | 'authenticated' | 'signIn' | 'signInHost'>>()
 const hasMore = ref(false)
 const page = ref(0)
 const loading = ref(false)
 const error = ref('')
+/** A private GitLab project cannot be listed without signing in: the GitLab to offer that for. */
+const errorSignIn = computed(() => (canSignInToGitLab() ? signInHostIn(error.value) : undefined))
 
 let gone = false
+/** Starting again makes answers to earlier requests irrelevant. */
+let generation = 0
 async function more() {
+  const mine = generation
   loading.value = true
   error.value = ''
   try {
     const list = await platform.listCiRuns({ ciUrl: props.url, page: page.value + 1 })
-    if (gone) return
+    if (gone || mine !== generation) return
     page.value++
     // New runs push older ones onto the next page, so a page can repeat some already shown.
     const seen = new Set(runs.value.map((r) => r.id))
@@ -31,12 +37,20 @@ async function more() {
     hasMore.value = list.hasMore
     meta.value = list
   } catch (e: any) {
-    if (!gone) error.value = String(e?.message ?? e)
+    if (!gone && mine === generation) error.value = String(e?.message ?? e)
   } finally {
-    loading.value = false
+    if (mine === generation) loading.value = false
   }
 }
 onMounted(more)
+// Signed in to (or out of) a GitLab: list again with the new access.
+watch(gitlabSignIns, () => {
+  generation++
+  runs.value = []
+  page.value = 0
+  hasMore.value = false
+  void more()
+})
 onUnmounted(() => { gone = true })
 </script>
 
@@ -44,7 +58,7 @@ onUnmounted(() => { gone = true })
   <section :aria-label="label && t('ciRuns.section', { source: label })">
     <h3 v-if="label || meta">
       {{ label }}<template v-if="meta"><span class="repo">{{ label ? ' · ' : '' }}{{ meta.forge }} {{ meta.project }}</span></template>
-      <span v-if="meta && meta.authenticated === false" class="repo"> · <template v-for="(part, n) in t('issues.anon', { cmd: '\u0000' }).split('\u0000')" :key="n"><code v-if="n">{{ meta.signIn ?? 'gh auth login' }}</code>{{ part }}</template></span>
+      <span v-if="meta && meta.authenticated === false" class="repo"> · <template v-if="meta.signInHost">{{ t('gitlab.anon') }}<template v-if="canSignInToGitLab()"> <button type="button" class="link" data-testid="gitlab-sign-in-list" @click="openGitLabSignIn(meta.signInHost)">{{ t('gitlab.signInShort') }}</button></template></template><template v-else><template v-for="(part, n) in t('issues.anon', { cmd: '\u0000' }).split('\u0000')" :key="n"><code v-if="n">{{ meta.signIn ?? 'gh auth login' }}</code>{{ part }}</template></template></span>
     </h3>
     <div v-if="runs.length" role="list">
       <div v-for="r in runs" :key="r.id" class="run" role="listitem">
@@ -60,7 +74,7 @@ onUnmounted(() => { gone = true })
         </div>
       </div>
     </div>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}<template v-if="errorSignIn"> <button type="button" class="link" data-testid="gitlab-sign-in-list" @click="openGitLabSignIn(errorSignIn)">{{ t('gitlab.signInShort') }}</button></template></p>
     <p v-if="loading" class="empty">{{ t('common.loading') }}</p>
     <p v-else-if="!error && !runs.length" class="empty">{{ t('ciRuns.none') }}</p>
     <button v-if="hasMore && !loading" class="more" @click="more">{{ t('issues.more') }}</button>
@@ -87,4 +101,5 @@ button.fix { border-color: var(--c-running); color: var(--c-running); }
 .more { margin-top: 10px; }
 .empty { color: var(--fg-dim); }
 .error { color: var(--c-error); }
+button.link { padding: 0; border: none; background: none; color: var(--c-running); text-decoration: underline; }
 </style>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { ProjectStats } from '../model/store'
 import { t } from '../i18n'
 import { ciTooltip } from '../model/ciTooltip'
+import { canSignInToGitLab, openGitLabSignIn } from '../model/gitlab'
 
 const props = defineProps<{ stats?: ProjectStats; supported: boolean }>()
 
@@ -27,6 +28,11 @@ const verdict = computed(() => {
 const ciUrl = computed(() => (props.stats?.ciLink && /^https?:\/\//.test(props.stats.ciLink) ? props.stats.ciLink : undefined))
 const issuesUrl = computed(() => (props.stats?.issuesLink && /^https?:\/\//.test(props.stats.issuesLink) ? props.stats.issuesLink : undefined))
 const problems = computed(() => Object.values(props.stats?.errors ?? {}).filter(Boolean))
+/** A GitLab that could not be read without signing in (a private project), to offer signing in to. */
+const signInHost = computed(() => {
+  const s = props.stats
+  return s?.signInHost && s.authenticated === false && (problems.value.length || s.failure) && canSignInToGitLab() ? s.signInHost : undefined
+})
 const title = computed(() => {
   const s = props.stats
   if (!s) return ''
@@ -48,6 +54,7 @@ const title = computed(() => {
       <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" :title="ciTitle" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
       <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :title="ciTitle"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>
       <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? t('status.partial') : t('status.unavailable') }}</span>
+      <button v-if="signInHost" type="button" class="sign-in" data-testid="gitlab-sign-in-status" @click="openGitLabSignIn(signInHost)">{{ t('gitlab.signInShort') }}</button>
     </template>
   </div>
 </template>
@@ -63,4 +70,5 @@ const title = computed(() => {
 .pass { color: var(--c-done); }
 .fail { color: var(--c-error); }
 .warn { color: var(--c-await-text); }
+.sign-in { font: inherit; padding: 0; border: none; background: none; color: var(--c-running); text-decoration: underline; cursor: pointer; }
 </style>

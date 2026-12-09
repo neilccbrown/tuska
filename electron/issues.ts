@@ -7,7 +7,7 @@
  */
 import { detectForge, features } from './detect'
 import { ghGet, parseGitHubRepo } from './github'
-import { glGet, parseGitLabRepo } from './gitlab'
+import { glGet, parseGitLabRepo, type Via } from './gitlab'
 
 export interface Issue {
   /** Stable id within its tracker (GitHub: the issue number). */
@@ -47,6 +47,8 @@ export interface IssueList {
   authenticated?: boolean
   /** The command that signs in to this tracker, for the "anonymous" hint, e.g. "gh auth login". */
   signIn?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
 }
 
 export interface IssueTracker {
@@ -149,7 +151,7 @@ export const gitlabTracker: IssueTracker = {
   async list({ repoUrl, state, page, search }) {
     const r = parseGitLabRepo(repoUrl)
     if (!r) throw new Error('Not a GitLab repository')
-    const via = { glab: false, why: undefined as string | undefined }
+    const via: Via = { auth: false }
     const query: Record<string, string> = {
       issue_type: 'issue', // not incidents, tasks or test cases
       state: state === 'open' ? 'opened' : state,
@@ -168,8 +170,8 @@ export const gitlabTracker: IssueTracker = {
       issues,
       // The total is in a response header, which the CLI does not show; a full page may be followed by another.
       hasMore: Array.isArray(body) && body.length >= PAGE_SIZE,
-      authenticated: via.glab,
-      signIn: `glab auth login --hostname ${r.host}`,
+      authenticated: via.auth,
+      ...(via.auth ? {} : { signInHost: r.base }),
     }
   },
 }

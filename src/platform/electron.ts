@@ -1,6 +1,6 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -33,6 +33,9 @@ interface ElectronAPI {
   openTerminal(cwd: string, command?: string): Promise<void>
   listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   listIssues(req: IssueQuery): Promise<IssueList>
+  gitlabAccounts(): Promise<GitLabAccounts>
+  gitlabSignIn(req: { url: string; clientId?: string }): Promise<{ authorizeUrl: string }>
+  gitlabSignOut(req: { base: string }): Promise<void>
   askProgress(req: { context: string; elapsedSeconds: number; harness: string }): Promise<{ answer: string }>
   askAiSearch(req: { query: string; digest: string; harness: string }): Promise<{ answer: string }>
   interruptAgent(taskId: string): Promise<boolean>
@@ -97,6 +100,9 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     openTerminal: (cwd, command) => api.openTerminal(cwd, command),
     listCiRuns: (req) => api.listCiRuns(req),
     listIssues: (req) => api.listIssues(req),
+    gitlabAccounts: () => api.gitlabAccounts(),
+    gitlabSignIn: (req) => api.gitlabSignIn(req),
+    gitlabSignOut: (req) => api.gitlabSignOut(req),
     askProgress: (req) => api.askProgress(req),
     askAiSearch: (req) => api.askAiSearch(req),
     interruptAgent: (taskId) => api.interruptAgent(taskId),

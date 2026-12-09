@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
@@ -9,6 +9,7 @@ import { checkoutHistory, commitDetail, projectDir, projectHistory } from './his
 import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
+import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from './gitlabAuth'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
@@ -28,6 +29,15 @@ allowDeleteRoot(app.getPath('userData'))
 setAuditLog(path.join(app.getPath('userData'), 'audit.log'))
 const stateFile = () => path.join(app.getPath('userData'), 'state.json')
 const checkoutsRoot = () => path.join(app.getPath('userData'), 'checkouts')
+// GitLab sign-ins are sealed with the OS keychain (Keychain, DPAPI, libsecret) when there is one.
+configureGitLabAuth({
+  file: path.join(app.getPath('userData'), 'gitlab-auth.json'),
+  box: {
+    available: () => safeStorage.isEncryptionAvailable(),
+    seal: (text) => safeStorage.encryptString(text).toString('base64'),
+    open: (sealed) => safeStorage.decryptString(Buffer.from(sealed, 'base64')),
+  },
+})
 
 const emitAgentEvent = (taskId: string, event: unknown) => {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('agent:event', { taskId, event })
@@ -251,6 +261,10 @@ handle('checkout:open-folder', (_e, cwd: string) => openFolder(validateCheckout(
 handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerminal(validateCheckout(checkoutsRoot(), cwd), typeof command === 'string' ? command : undefined))
 
 handle('issues:list', (_e, req: unknown) => listIssues(req))
+
+handle('gitlab:accounts', () => gitlabAccounts())
+handle('gitlab:sign-in', (_e, req: unknown) => startGitLabSignIn(req))
+handle('gitlab:sign-out', (_e, req: unknown) => gitlabSignOut(req))
 
 handle('app:busy-agents', (_e, n: unknown) => { busyAgents = Number.isFinite(n) ? Math.max(0, Math.floor(n as number)) : 0 })
 handle('telemetry:send', (_e, report: unknown) => sendTelemetry(report, app.getVersion(), { useDefault: app.isPackaged }))
