@@ -483,6 +483,22 @@ test('the AI tab sets the default model and effort for new tasks, globally or pe
   await expect(model).toHaveValue('haiku')
 })
 
+test('the "change pending" note only shows while a running request has a model or effort choice waiting for the next one', async ({ page }) => {
+  await startWithClaudeDefaults(page)
+  await addProject(page)
+  await newTask(page)
+  const pending = page.getByTestId('choice-pending')
+  await ask(page, 'glacial pending check', false)
+  await expect(page.getByRole('button', { name: 'Interrupt' })).toBeVisible() // the request is still running
+  await expect(pending).toHaveCount(0) // nothing was changed since the request started
+  await page.getByTestId('model-select').selectOption('haiku')
+  await expect(pending).toBeVisible()
+  await page.getByTestId('model-select').selectOption('') // back to what the request is using
+  await expect(pending).toHaveCount(0)
+  await page.getByTestId('effort-select').selectOption('low')
+  await expect(pending).toBeVisible()
+})
+
 test('"Default" names the model Claude actually used the last time none was chosen', async ({ page }) => {
   await startWithClaudeDefaults(page)
   await addProject(page)

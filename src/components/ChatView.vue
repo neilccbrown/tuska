@@ -237,6 +237,8 @@ const modelValue = computed({ get: () => props.task.model ?? aiFor(props.project
 /** The coding agent: chosen per task until the first message is sent, then fixed (a session cannot move between agents). New tasks start with the project's (or central) setting. */
 const agentValue = computed({ get: () => harnessOf(props.task), set: (v: HarnessId) => { props.task.harness = v === 'claude' ? undefined : v } })
 const agentLocked = computed(() => props.task.sessionStarted || props.task.messages.some((m) => m.kind === 'user'))
+// Only a model/effort choice that differs from what the running request was started with waits for the next one
+const choicePending = computed(() => isBusy(props.task) && props.task.runModel !== undefined && (modelValue.value !== props.task.runModel || effortValue.value !== props.task.runEffort))
 const effortValue = computed({ get: () => props.task.effort ?? aiFor(props.project).effort, set: (v: string) => { props.task.effort = v } })
 
 const toolError = ref('')
@@ -342,7 +344,7 @@ const diff = computed(() => {
             <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
           </select>
         </template>
-        <small v-if="isBusy(task)" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
+        <small v-if="choicePending && capabilitiesOf(task).effort" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
       </div>
     </header>
 
@@ -424,14 +426,15 @@ const diff = computed(() => {
 .finish-card p { margin: 0; color: var(--fg-dim); overflow-wrap: anywhere; }
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
-.head-main { flex: 1 1 0; min-width: 0; }
+.head-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .agent-choice { flex: 0 1 auto; max-width: 40%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .pending-note { color: var(--muted, var(--fg)); opacity: 0.7; font-size: 0.8rem; }
 .agent-choice select { width: 100%; min-width: 0; text-overflow: ellipsis; font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+.agent-choice select:disabled { background: var(--bg-hover); color: var(--fg-dim); opacity: 1; cursor: not-allowed; }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
 .diffstat .add { color: var(--c-done); }
 .diffstat .del { color: var(--c-error); }
-header { display: flex; align-items: flex-start; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+header { display: flex; align-items: stretch; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 1.077rem; }
 .desc { margin: 4px 0 0; min-height: 24px; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -441,7 +444,7 @@ h2 { margin: 0; font-size: 1.077rem; }
 .completions code { white-space: nowrap; }
 .cmd-desc { min-width: 0; color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resend { align-self: flex-start; margin: 4px 0; }
-.meta { color: var(--fg-dim); font-size: 0.923rem; margin-top: 2px; }
+.meta { color: var(--fg-dim); font-size: 0.923rem; margin-top: auto; padding-top: 2px; }
 code { font-size: 0.846rem; }
 .transcript { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
