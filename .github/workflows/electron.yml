@@ -255,7 +255,10 @@ jobs:
       - name: Test the AppImage
         if: matrix.test == 'appimage'
         # The runners lack FUSE 2, which an AppImage needs to mount itself, so it unpacks itself instead.
-        run: TUSKA_ELECTRON_EXE="$(ls release/*.AppImage)" xvfb-run -a npm run test:electron
+        # An artifact keeps no executable bit (see the tar above), so the downloaded file must be made runnable again.
+        run: |
+          chmod +x release/*.AppImage
+          TUSKA_ELECTRON_EXE="$(ls release/*.AppImage)" xvfb-run -a npm run test:electron
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
 
