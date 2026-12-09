@@ -43,7 +43,7 @@ describe('Copilot quota', () => {
       premium_interactions: { remainingPercentage: 40, resetDate: '2027-01-01T00:00:00Z' },
       chat: { isUnlimitedEntitlement: true, remainingPercentage: 100 },
     })
-    expect(ev).toEqual([{ type: 'allowance', harness: 'copilot', windows: [{ label: 'Premium requests', utilization: 0.6, resetsAt: 1798761600 }] }])
+    expect(ev).toEqual([{ type: 'allowance', harness: 'copilot', windows: [{ label: 'Premium', minutes: 44640, utilization: 0.6, resetsAt: 1798761600 }] }])
   })
   it.each([[undefined], [null], ['x'], [{}], [{ a: { remainingPercentage: 'x' } }]])('ignores unusable snapshots: %j', (s) => {
     expect(allowanceFromQuota(s)).toEqual([])

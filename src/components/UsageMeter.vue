@@ -199,7 +199,7 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
 .pct { font-variant-numeric: tabular-nums; font-weight: 600; }
 .dim { color: var(--fg-dim); }
 .credits { font-variant-numeric: tabular-nums; font-weight: 600; }
-.label.wide { width: auto; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+.label.wide { width: 6.5em; overflow: hidden; text-overflow: ellipsis; }
 .rate.fast { color: var(--c-await-text); }
 .rate.very-fast { color: var(--c-error); }
 </style>

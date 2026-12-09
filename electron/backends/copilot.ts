@@ -125,7 +125,7 @@ export function translateCopilotEvent(ev: { type: string; data?: any }, state: C
 }
 
 /** A friendlier name for Copilot's quota kinds ("premium_interactions" -> "Premium requests"). */
-const QUOTA_LABELS: Record<string, string> = { premium_interactions: 'Premium requests', chat: 'Chat', completions: 'Completions' }
+const QUOTA_LABELS: Record<string, string> = { premium_interactions: 'Premium', chat: 'Chat', completions: 'Completions' }
 
 /**
  * The per-quota snapshots that come with a usage event (`remainingPercentage`, `resetDate`, whether the quota is
@@ -136,7 +136,10 @@ export function allowanceFromQuota(snapshots: unknown): AgentEvent[] {
   const windows = Object.entries(snapshots as Record<string, any>).flatMap(([key, q]) => {
     if (!q || q.isUnlimitedEntitlement === true || q.hasQuota === false || !Number.isFinite(q.remainingPercentage)) return []
     const reset = Date.parse(String(q.resetDate ?? ''))
-    return [{ label: QUOTA_LABELS[key] ?? key.replace(/_/g, ' '), utilization: Math.min(1, Math.max(0, 1 - q.remainingPercentage / 100)), resetsAt: Number.isFinite(reset) ? Math.floor(reset / 1000) : undefined }]
+    // Copilot quotas are monthly: the window opens a calendar month before it resets, which gives the bar its elapsed-time track.
+    let minutes: number | undefined
+    if (Number.isFinite(reset)) { const start = new Date(reset); start.setUTCMonth(start.getUTCMonth() - 1); minutes = Math.round((reset - start.getTime()) / 60_000) }
+    return [{ label: QUOTA_LABELS[key] ?? key.replace(/_/g, ' '), minutes, utilization: Math.min(1, Math.max(0, 1 - q.remainingPercentage / 100)), resetsAt: Number.isFinite(reset) ? Math.floor(reset / 1000) : undefined }]
   })
   return windows.length ? [{ type: 'allowance', harness: 'copilot', windows }] : []
 }
