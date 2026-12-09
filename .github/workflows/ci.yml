@@ -48,7 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # No macOS: its runners are often short, which delays or cancels the whole run. The Electron workflow still builds and
+        # tests the app on macOS (and runs the source tests there), which is what release candidates and releases wait for.
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
 
