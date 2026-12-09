@@ -21,7 +21,7 @@ When you are happy with the changes made in your task, you click the "Contribute
 
 ## Notes
 
-You need to already have the "claude" command installed and on your path, and already logged in/authorised.
+You need to already have a coding harness such as Claude installed (for Claude, the "claude" command on your path), and already logged in/authorised.
 
 > **Status: early and experimental.** This is a working prototype, built quickly and still changing. It runs real
 > agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
@@ -44,7 +44,7 @@ I may or may not generalise some of this in future.
 
 ## How exactly are tasks kept separate?
 
-Each test is a separate clone of the project, so each task has a separate working directory.  If the project uses npm, the AI automatically tries to give each project a unique port to run dev servers (and e2e tests) on, so you can test each task separately.  (In future I'd like to have a more codified way to do this without needing AI to poke your source code.)
+Each task is a separate clone of the project, so each task has a separate working directory.  If the project uses npm, the AI automatically tries to give each project a unique port to run dev servers (and e2e tests) on, so you can test each task separately.  (In future I'd like to have a more codified way to do this without needing AI to poke your source code.)
 
 This does mean each task takes up a chunk of disk space.  When you are finished with a task and Archive it, the working copy is deleted (and only the AI session chat is retained), so the cost is only for each active (non-archived) task.
 
@@ -173,6 +173,7 @@ npm run dogfood          # run in the browser, with a button that git-pulls Tusk
 npm test                 # unit tests (Vitest), about a second
 npm run test:e2e         # browser tests (Playwright, using your installed Google Chrome)
 npm run test:all         # both
+npm run test:electron    # tests of the built Electron app (Playwright)
 npm run build            # type-check and build the interface
 npm run build:electron   # compile the Electron main process
 npm run typecheck:server # type-check the dev backend
@@ -181,7 +182,8 @@ npm run package          # build an installer locally, into release/
 
 The tests never call the real Claude: `tests/fixtures/fake-claude.mjs` is a stand-in `claude` that prints canned
 output, and projects are cloned from local fixture repositories. The browser tests run their own copy of the app on
-different ports (5273 and 8887), so they can run alongside `npm run dev`. See [tests/README.md](tests/README.md) and
+free ports chosen for each run, so they can run alongside `npm run dev`. The installer and package tests
+(`tests/install`) are described in [tests/README.md](tests/README.md), along with the rest of the test setup; see also
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Project layout
@@ -192,9 +194,15 @@ src/            the Vue 3 interface
   model/          state, transcript parsing, usage, persistence (pure logic, heavily unit-tested)
   platform/       the one interface to the host: Electron IPC or the browser dev backend
 electron/       main process and everything that touches git, processes and the network
+  backends/       one adapter per coding agent (Claude, Codex, Copilot, Pi)
 server/         the small HTTP + SSE backend that stands in for Electron in a browser
 tests/          unit tests, Playwright tests, and the fake claude
 docs/           architecture notes
+scripts/        dev server wrapper, release and build helpers
+site/           the download page published on GitHub Pages
+stats-worker/   the server that receives the anonymous usage statistics
+build/          packaging resources for the installers
+.github/        CI, release and Pages workflows
 ```
 
 ## Known limitations
@@ -202,7 +210,6 @@ docs/           architecture notes
 - Early prototype; expect rough edges and breaking changes to saved state.
 - The installers on the [releases page](https://github.com/neilccbrown/tuska/releases) are unsigned and unnotarised, so expect OS warnings on first launch.
 - The macOS installer is for Apple silicon only.
-- Windows has had only light testing, so expect more rough edges there.
 - Issues and CI status work for GitHub remotes only.
 - One user, one machine: no accounts, no sync.
 - Each task keeps its own `node_modules`, which can be large (about 600 MB for the project this was built around).
