@@ -96,6 +96,11 @@ export function splitVerification(text: string): { body: string; verification?: 
   return { body: text.slice(0, cut).trim(), verification: verification || undefined }
 }
 
+/** How the agents word a run that failed for want of a sign-in (or because one has expired). */
+const SIGN_IN_FAILURE = /invalid api key|please run \/login|not logged in|not signed in|authentication[_ ]?(error|failed)|failed to authenticate|oauth token has expired|\b401\b/i
+
+export const needsSignIn = (error: string) => SIGN_IN_FAILURE.test(error)
+
 /**
  * Replaces the raw failure text with advice when the cause is that the `claude` CLI is missing or not signed in
  * (the two things a new user is most likely to hit); anything else is passed through unchanged.
@@ -104,7 +109,7 @@ export function friendlyAgentError(text: string): string {
   if (/\bENOENT\b|command not found|not recognized as an internal or external command/i.test(text) && /claude/i.test(text)) {
     return `Tuska could not find the \`claude\` command. Install Claude Code (${HARNESSES.claude.installUrl}), or set CLAUDE_BIN to its full path, then send your prompt again.\n\n${text}`
   }
-  if (/invalid api key|please run \/login|not logged in|authentication[_ ]?(error|failed)|failed to authenticate|oauth token has expired|\b401\b/i.test(text)) {
+  if (needsSignIn(text)) {
     return `Claude Code is not signed in. Run \`claude\` in a terminal and use /login (or set ANTHROPIC_API_KEY), then send your prompt again.\n\n${text}`
   }
   return text

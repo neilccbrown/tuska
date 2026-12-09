@@ -274,6 +274,7 @@ export const fr: Messages = {
   'archive.note': 'L’archivage conserve la transcription, et par défaut la copie de travail reste sur le disque. Les tâches sans travail non enregistré voient leur copie de travail supprimée automatiquement.',
   'common.cancel': 'Annuler',
   'archive.anyway': 'Archiver quand même',
+  'archive.deleteFailed': 'Impossible de supprimer la copie de travail de {task}. Elle se trouve toujours dans {path}\n{error}',
   'archive.problem.uncommitted.one': '1 fichier avec des modifications non validées (y compris les nouveaux fichiers non suivis)',
   'archive.problem.uncommitted.many': '{n} fichiers avec des modifications non validées (y compris les nouveaux fichiers non suivis)',
   'archive.problem.unpushed.one': '1 commit non poussé vers un dépôt distant',

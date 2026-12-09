@@ -229,7 +229,7 @@ describe('PiBackend (with the fake pi)', () => {
     expect(asked).toEqual(['Bash'])
     expect(texts(waiting.events)).toBe('')
     const stubborn = await go('ignore-stop', stopOn('text'))
-    expect(stubborn.code).toBeNull() // killed
+    expect(stubborn.code).toBe(process.platform === 'win32' ? 1 : null) // killed: Windows has no signals to report
     expect(gateDirs()).toEqual([])
   }, 15000)
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { freshApp } from './helpers'
+import { addProject, ask, freshApp, newTask } from './helpers'
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
@@ -73,4 +73,27 @@ test('nothing is shown while the check has not answered', async ({ page }) => {
 test('the ordinary settings cog still opens on the first tab', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('tab', { name: 'Interface' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a sign-in that expires while the app is open brings up the warning and button, which a working run clears', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'all well')
+  const warning = page.getByTestId('agent-problem-claude')
+  await expect(warning).toHaveCount(0)
+
+  await ask(page, 'expire-midway', false)
+  await expect(warning).toContainText('Claude Code is not signed in.')
+  await expect(warning.getByRole('button', { name: 'Sign in (opens a terminal)' })).toBeVisible()
+
+  await ask(page, 'back again')
+  await expect(warning).toHaveCount(0)
+})
+
+test('an ordinary failed run raises no sign-in warning', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'please fail', false)
+  await expect(page.getByText('Simulated failure')).toBeVisible()
+  await expect(page.getByTestId('agent-problem-claude')).toHaveCount(0)
 })

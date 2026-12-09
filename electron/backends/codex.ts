@@ -5,7 +5,7 @@ import path from 'node:path'
 import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
 import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
-import { devServerEnv } from '../setup'
+import { devServerEnv, stopAgent } from '../setup'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
@@ -319,6 +319,6 @@ export class CodexBackend implements AgentBackend {
 
     // The prompt goes via stdin so it can never be mistaken for a CLI flag.
     child.stdin.end(req.prompt)
-    return { interrupt: () => { child.kill() } }
+    return { interrupt: () => { stopAgent(child) } }
   }
 }

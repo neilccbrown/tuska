@@ -30,7 +30,7 @@ import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRun, cancelPicker,
-  projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive,
+  projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, runSignIn, removalFailures, dismissRemovalFailure,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -178,6 +178,12 @@ watch(agentsInUse, (now, before) => {
 function checkAgent(h: HarnessId) {
   platform.checkAgent?.(h).then((r) => { agentProblems.value = { ...agentProblems.value, [h]: r.ok ? undefined : r.problem }; agentsOk.value = { ...agentsOk.value, [h]: r.ok ? true : undefined } }).catch(() => { /* ignore */ })
 }
+// A sign-in can expire while the app is open, which only a run finds out.
+watch(runSignIn, (run) => {
+  if (!run || (!run.signedOut && agentProblems.value[run.harness] !== 'signed-out')) return
+  agentProblems.value = { ...agentProblems.value, [run.harness]: run.signedOut ? 'signed-out' : undefined }
+  agentsOk.value = { ...agentsOk.value, [run.harness]: run.signedOut ? undefined : true }
+})
 // Signing in happens outside the app, so look again when the user comes back to it.
 const recheckSignedOut = () => { for (const h of HARNESS_IDS) if (agentProblems.value[h] === 'signed-out') checkAgent(h) }
 window.addEventListener('focus', recheckSignedOut)
@@ -317,6 +323,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
       <button class="add-project" :title="t('app.projectExplain')" @click="projectDialog = 'new'">{{ t('project.new') }}</button>
       </div>
       <p v-for="h in HARNESS_IDS.filter((x) => agentProblems[x])" :key="h" class="dogfood-note error" role="alert" :data-testid="`agent-problem-${h}`">{{ t(`agent.${agentProblems[h]}.${h}` as MessageKey) }}<template v-if="agentProblems[h] === 'missing'"> <a :href="HARNESSES[h].installUrl" target="_blank" rel="noopener noreferrer">{{ t('agent.install') }}</a></template><template v-if="canSignIn(h)"> <button type="button" class="sign-in" @click="signIn">{{ t('agent.signIn') }}</button><template v-if="signInError"> {{ signInError }}</template></template></p>
+      <p v-for="f in removalFailures" :key="f.taskId" class="dogfood-note error" role="alert" data-testid="removal-failure">{{ t('archive.deleteFailed', { task: f.task, path: f.path, error: f.error }) }} <button type="button" class="sign-in" @click="dismissRemovalFailure(f.taskId)">{{ t('common.close') }}</button></p>
       <p v-if="dogfoodState.message" class="dogfood-note" :class="{ error: dogfoodState.phase === 'error' }" role="status">{{ dogfoodState.message }}</p>
       <div class="side-foot">
         <button class="cog" :aria-label="t('settings.open')" :title="t('settings.open')" @click="openSettings()">

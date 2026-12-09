@@ -25,6 +25,10 @@
  *   "which settings" - also reports which settings sources it was told to read (the app limits it to the user's own)
  *   "which sandbox" - also reports whether it was started with sandbox settings (--settings) and what they enable
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
+ *   FAKE_CLAUDE_SIGNED_OUT=<file> - while that file exists, is signed out (`auth login` removes it)
+ *   "run-command" - starts a command that never ends (its id goes in FAKE_CLAUDE_COMMAND_PID_FILE) and waits
+ *   "expire-midway" - fails part-way through as the real CLI does when its sign-in expires (and signs out, if FAKE_CLAUDE_SIGNED_OUT is set)
+ *   FAKE_CLAUDE_PID_FILE set - writes its process id there as a run starts (to check the app really stops it)
  *   "--tools" given (the Engage pane's read-only session) - also reports the tools, permission mode and whether an approval tool was wired up
  *   "question"   - reports state needs-input (it is waiting for an answer)
  *   "--output-format text" with an <activity_log> (the "Progress?" button) - answers with what the log says was requested
@@ -41,11 +45,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { startCommand } from './run-command.mjs'
 
 const args = process.argv.slice(2)
 // The app's startup check (electron/backends/claude.ts): installed, and signed in. Answer at once rather than waiting for a prompt.
 if (args[0] === '--version') { console.log('0.0.0 (fake)'); process.exit(0) }
-if (args[0] === 'auth' && args[1] === 'status') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0) }
+// Signed out for as long as the file FAKE_CLAUDE_SIGNED_OUT names exists; `auth login` removes it.
+const signedOutFile = process.env.FAKE_CLAUDE_SIGNED_OUT
+const signedOut = !!signedOutFile && fs.existsSync(signedOutFile)
+if (args[0] === 'auth' && args[1] === 'status') { console.log(JSON.stringify({ loggedIn: !signedOut })); process.exit(signedOut ? 1 : 0) }
+if (args[0] === 'auth' && args[1] === 'login') { if (signedOutFile) fs.rmSync(signedOutFile, { force: true }); process.exit(0) }
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const resumed = args.includes('--resume')
 const sessionId = flag('--resume') ?? flag('--session-id') ?? 'no-session'
@@ -116,7 +125,13 @@ process.stdin.on('end', async () => {
     process.stdout.write(`Checking what ${cmd.split(' ')[0]} reports\n`)
     return
   }
+  if (process.env.FAKE_CLAUDE_PID_FILE) fs.writeFileSync(process.env.FAKE_CLAUDE_PID_FILE, String(process.pid))
   const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
+  if (signedOut) {
+    out({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login', duration_ms: 1, num_turns: 0, total_cost_usd: 0, permission_denials: [] })
+    process.exitCode = 1
+    return
+  }
   const cwd = process.cwd()
   const costTag = /\[cost:([\d.]+)\]/.exec(prompt)
   const turnCost = costTag ? Number(costTag[1]) : 0.01
@@ -152,6 +167,13 @@ process.stdin.on('end', async () => {
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
   rateEvent(turnCost / 2) // a reading part-way through the run, as the real CLI emits one per request
+
+  if (/expire-midway/.test(prompt)) {
+    if (signedOutFile) fs.writeFileSync(signedOutFile, '')
+    out({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 401 · OAuth token has expired · Please run /login', duration_ms: 1, num_turns: 1, total_cost_usd: total, permission_denials: [] })
+    process.exitCode = 1
+    return
+  }
 
   if (/\b(push|commit)\b/i.test(prompt)) {
     const sh = (cmd) => execSync(cmd, { cwd, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_NAME: 'f', GIT_AUTHOR_EMAIL: 'f@f', GIT_COMMITTER_NAME: 'f', GIT_COMMITTER_EMAIL: 'f@f' } })
@@ -190,6 +212,10 @@ process.stdin.on('end', async () => {
     }
   }
 
+  if (/run-command/.test(prompt)) {
+    startCommand(process.env.FAKE_CLAUDE_COMMAND_PID_FILE)
+    await new Promise((r) => setTimeout(r, 60_000))
+  }
   if (/slow/i.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
   if (/glacial/i.test(prompt)) await new Promise((r) => setTimeout(r, 4000))
   if (/endless/i.test(prompt)) await new Promise((r) => setTimeout(r, 20000))

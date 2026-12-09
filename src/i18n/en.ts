@@ -275,6 +275,7 @@ export const en = {
   'archive.note': 'Archiving keeps the transcript, and by default the working copy stays on disk. Tasks with nothing unsaved have their working copy deleted automatically.',
   'common.cancel': 'Cancel',
   'archive.anyway': 'Archive anyway',
+  'archive.deleteFailed': 'Could not delete the working copy of {task}. It is still at {path}\n{error}',
   'archive.problem.uncommitted.one': '1 file with uncommitted changes (including new, untracked files)',
   'archive.problem.uncommitted.many': '{n} files with uncommitted changes (including new, untracked files)',
   'archive.problem.unpushed.one': '1 commit not pushed to any remote',

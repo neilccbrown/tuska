@@ -11,9 +11,11 @@
  *   "fail"       - the turn fails with an error
  *   "signed-out" - exits non-zero without a result, saying it is not logged in
  *   "retry"      - sends a retry notice (an `error` event) before succeeding
+ *   "run-command" - starts a command that never ends (its id goes in CODEX_FAKE_COMMAND_PID_FILE) and waits
  * CODEX_FAKE_LOGGED_OUT=1 makes `login status` exit non-zero.
  */
 import fs from 'node:fs'
+import { startCommand } from './run-command.mjs'
 
 const args = process.argv.slice(2)
 if (args[0] === '--version') { console.log('codex-cli 0.0.0-fake'); process.exit(0) }
@@ -35,6 +37,10 @@ out({ type: 'thread.started', thread_id: threadId })
 out({ type: 'turn.started' })
 if (/retry/.test(prompt)) out({ type: 'error', message: 'Reconnecting... 1/5' })
 out({ type: 'item.started', item: { id: 'item_0', type: 'command_execution', command: "/bin/zsh -lc 'cat a.txt'", aggregated_output: '', exit_code: null, status: 'in_progress' } })
+if (/run-command/.test(prompt)) {
+  startCommand(process.env.CODEX_FAKE_COMMAND_PID_FILE)
+  await new Promise((r) => setTimeout(r, 60_000))
+}
 if (/slow/.test(prompt)) await new Promise((r) => setTimeout(r, 1500))
 out({ type: 'item.completed', item: { id: 'item_0', type: 'command_execution', command: "/bin/zsh -lc 'cat a.txt'", aggregated_output: 'hello\n', exit_code: 0, status: 'completed' } })
 if (/edit/.test(prompt)) out({ type: 'item.completed', item: { id: 'item_1', type: 'file_change', changes: [{ path: 'a.txt', kind: 'update' }], status: 'completed' } })
