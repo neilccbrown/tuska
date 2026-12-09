@@ -21,7 +21,7 @@ When you are happy with the changes made in your task, you click the "Contribute
 
 ## Notes
 
-You need to already have the "claude" command installed and on your path, and already logged in/authorised.
+You need to already have a coding harness such as Claude installed (for Claude, the "claude" command on your path), and already logged in/authorised.
 
 > **Status: early and experimental.** This is a working prototype, built quickly and still changing. It runs real
 > agents on your machine; please read [Security and privacy](#security-and-privacy) before pointing it at a repository
@@ -44,7 +44,7 @@ I may or may not generalise some of this in future.
 
 ## How exactly are tasks kept separate?
 
-Each test is a separate clone of the project, so each task has a separate working directory.  If the project uses npm, the AI automatically tries to give each project a unique port to run dev servers (and e2e tests) on, so you can test each task separately.  (In future I'd like to have a more codified way to do this without needing AI to poke your source code.)
+Each task is a separate clone of the project, so each task has a separate working directory.  If the project uses npm, the AI automatically tries to give each project a unique port to run dev servers (and e2e tests) on, so you can test each task separately.  (In future I'd like to have a more codified way to do this without needing AI to poke your source code.)
 
 This does mean each task takes up a chunk of disk space.  When you are finished with a task and Archive it, the working copy is deleted (and only the AI session chat is retained), so the cost is only for each active (non-archived) task.
 
@@ -92,26 +92,21 @@ Afraid not -- not really.  My research is mainly in programming education, so to
 
 ## Configuration (optional, for power users)
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `TUSKA_PERMISSION_MODE` | `auto` | How agents decide whether they may run something: `auto` (a classifier approves routine actions), `acceptEdits` (stricter: only edits and a short list of read-only commands run unprompted, everything else goes to an approval card), `manual`, `plan` or `dontAsk`. `bypassPermissions` is deliberately not accepted. |
-| `TUSKA_IGNORE_INSTALL_SCRIPTS` | unset | `1` adds `--ignore-scripts` to the dependency install. Your own npm configuration (for example `ignore-scripts=true`) is always respected. |
-| `TUSKA_SANDBOX` | unset | `1` runs the agent's shell commands inside Claude Code's OS sandbox (Seatbelt on macOS, bubblewrap on Linux/WSL2): writes only inside the task's checkout and temp folder, no reading of `~/.ssh`, `~/.aws`, `~/.config/gh` and similar, network only to git hosts and package registries (add more with `TUSKA_SANDBOX_DOMAINS`, comma-separated). `git` and `gh` run outside it so pushes keep working. It does not cover Claude's file tools, MCP servers or hooks, or the installs and dev servers the app starts. If the sandbox cannot start the run fails rather than going unsandboxed. |
-| `TUSKA_TRUST_PROJECT_CONFIG` | unset | By default agents read Claude Code settings from your own files only. A repository's own `.claude/settings.json` hooks and `.mcp.json` servers would otherwise run on your machine as soon as an agent starts in its checkout (`claude -p` shows no trust prompt). The repository's `CLAUDE.md` still applies. `1` lets agents use the repository's settings too; only do that if you trust every repository you add. |
-| `TUSKA_ENV_PASSTHROUGH` | unset | Programs the app starts (agents, dependency installs, dev servers) get an allow-listed environment, not everything the app was launched with, so tokens in your shell (`NPM_TOKEN`, cloud keys, ...) are not readable by a repository's scripts. List extra variables a project needs here, comma-separated: exact names or prefixes ending in `*`, e.g. `NPM_TOKEN,MYCORP_*`. See `electron/env.ts` for what is passed by default. |
-| `CLAUDE_BIN` | search `PATH` | Path to the `claude` executable. If unset and none is found, the copy inside the Claude desktop app is used (macOS and Windows). |
-| `TUSKA_DATA` | `~/.tuska-dev` (inside a Tuska task, `~/.tuska-dev-tasks/<checkout>-<hash>`) | Data directory for the **browser dev backend** (`npm run dev`). |
-| `TUSKA_SERVER_PORT` | `8787` (a free port inside a Tuska task) | Port of the dev backend. |
-| `TUSKA_WEB_PORT` | `5173` (`TUSKA_PORT` inside a Tuska task) | Port of the Vite dev server. |
-| `TUSKA_DEVTOOLS` | unset | `1` opens Chromium DevTools when Electron starts (F12 or Cmd/Ctrl+Shift+I toggles them anyway). |
+Behaviour such as permission mode, the OS sandbox, and which environment variables reach your project's scripts can be set with environment variables. See [docs/configuration.md](docs/configuration.md) for the full list.
 
 ## Where things are stored
 
-| | Electron | `npm run dev` (browser) |
+| | Release (Electron) | `npm run dev` (browser) |
 | --- | --- | --- |
-| App state (projects, tasks, transcripts, session ids) | `state.json` in Electron's per-user data folder (`~/Library/Application Support/tuska/` on macOS) | `~/.tuska-dev/state.json` |
+| App state (projects, tasks, transcripts, session ids) | `state.json` in Electron's per-user data folder (see below) | `~/.tuska-dev/state.json` |
 | Checkouts | `checkouts/<repo>/<task>/` in the same folder | `~/.tuska-dev/checkouts/…` |
-| Shared history ("planets") | `checkouts/_planets/` | `~/.tuska-dev/checkouts/_planets/` |
+| Shared history ("planets") | `checkouts/_planets/` in the same folder | `~/.tuska-dev/checkouts/_planets/` |
+
+Electron's per-user data folder is:
+
+- **macOS:** `~/Library/Application Support/tuska/`
+- **Windows:** `%APPDATA%\tuska\` (usually `C:\Users\<you>\AppData\Roaming\tuska\`)
+- **Linux:** `~/.config/tuska/` (or `$XDG_CONFIG_HOME/tuska/` if that is set)
 
 The two are deliberately separate. A dev server started from inside a Tuska task (for example when working on Tuska in
 Tuska) is separate again: it keeps everything in `~/.tuska-dev-tasks/<checkout>-<hash>/`, so it starts empty and cannot
@@ -130,7 +125,7 @@ This tool runs AI agents and project scripts **on your computer, with your permi
   commands run without asking you. In testing it let through commands like `gh issue view` and `pkill` unprompted, and
   this may change. Set `TUSKA_PERMISSION_MODE=acceptEdits` if you want to approve anything beyond edits yourself.
   `TUSKA_SANDBOX=1` additionally runs the agent's shell commands in an OS sandbox (see
-  [Configuration](#configuration-optional-for-power-users)); `git` and `gh` stay outside it so pushes work.
+  [Configuration](docs/configuration.md)); `git` and `gh` stay outside it so pushes work.
 - **New tasks install dependencies automatically**, which can run package install scripts, unless your npm
   configuration disables them (or you set `TUSKA_IGNORE_INSTALL_SCRIPTS=1`). Only add repositories you trust. Programs
   the app starts get an allow-listed environment, so tokens in your shell are not passed on unless you list them in
@@ -173,6 +168,7 @@ npm run dogfood          # run in the browser, with a button that git-pulls Tusk
 npm test                 # unit tests (Vitest), about a second
 npm run test:e2e         # browser tests (Playwright, using your installed Google Chrome)
 npm run test:all         # both
+npm run test:electron    # tests of the built Electron app (Playwright)
 npm run build            # type-check and build the interface
 npm run build:electron   # compile the Electron main process
 npm run typecheck:server # type-check the dev backend
@@ -181,7 +177,8 @@ npm run package          # build an installer locally, into release/
 
 The tests never call the real Claude: `tests/fixtures/fake-claude.mjs` is a stand-in `claude` that prints canned
 output, and projects are cloned from local fixture repositories. The browser tests run their own copy of the app on
-different ports (5273 and 8887), so they can run alongside `npm run dev`. See [tests/README.md](tests/README.md) and
+free ports chosen for each run, so they can run alongside `npm run dev`. The installer and package tests
+(`tests/install`) are described in [tests/README.md](tests/README.md), along with the rest of the test setup; see also
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Project layout
@@ -192,9 +189,15 @@ src/            the Vue 3 interface
   model/          state, transcript parsing, usage, persistence (pure logic, heavily unit-tested)
   platform/       the one interface to the host: Electron IPC or the browser dev backend
 electron/       main process and everything that touches git, processes and the network
+  backends/       one adapter per coding agent (Claude, Codex, Copilot, Pi)
 server/         the small HTTP + SSE backend that stands in for Electron in a browser
 tests/          unit tests, Playwright tests, and the fake claude
 docs/           architecture notes
+scripts/        dev server wrapper, release and build helpers
+site/           the download page published on GitHub Pages
+stats-worker/   the server that receives the anonymous usage statistics
+build/          packaging resources for the installers
+.github/        CI, release and Pages workflows
 ```
 
 ## Known limitations
@@ -202,7 +205,6 @@ docs/           architecture notes
 - Early prototype; expect rough edges and breaking changes to saved state.
 - The installers on the [releases page](https://github.com/neilccbrown/tuska/releases) are unsigned and unnotarised, so expect OS warnings on first launch.
 - The macOS installer is for Apple silicon only.
-- Windows has had only light testing, so expect more rough edges there.
 - Issues and CI status work for GitHub remotes only.
 - One user, one machine: no accounts, no sync.
 - Each task keeps its own `node_modules`, which can be large (about 600 MB for the project this was built around).
