@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
+import { platform } from '../platform'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
@@ -192,7 +193,10 @@ const section = ref('interface')
 // Each dialog starts on its first tab.
 watch(() => [props.open, props.project?.id], () => { section.value = sections.value.some((s) => s.id === props.section) ? props.section! : sections.value[0].id })
 
+// 0.0.0 is the package.json placeholder, so it means an unpackaged build.
+const appVersion = ref('')
 watch(() => props.open, (open) => {
+  if (open && !props.project && !appVersion.value) platform.getAppInfo().then((i) => { appVersion.value = i?.version === '0.0.0' ? 'dev' : i?.version ?? '' }).catch(() => {})
   if (open) dialog.value?.showModal()
   else if (dialog.value?.open) dialog.value.close()
 })
@@ -201,7 +205,10 @@ watch(() => props.open, (open) => {
 <template>
   <dialog ref="dialog" aria-labelledby="settings-title" @cancel.prevent="emit('close')" @click.self="emit('close')">
     <div class="box">
-      <h2 id="settings-title">{{ title }}</h2>
+      <div class="head">
+        <h2 id="settings-title">{{ title }}</h2>
+        <span v-if="!project && appVersion" class="version" data-testid="app-version">{{ appVersion }}</span>
+      </div>
       <div class="body">
         <div class="tabs" role="tablist" aria-orientation="vertical" :aria-label="t('settings.sections')" @keydown="onTabKey">
           <button
@@ -437,6 +444,8 @@ watch(() => props.open, (open) => {
 dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0; width: 80vw; height: 80vh; max-width: none; max-height: none; }
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .box { box-sizing: border-box; height: 100%; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.version { color: var(--fg-dim); font-size: .85rem; }
 h2 { margin: 0; font-size: 1.154rem; }
 .body { display: flex; gap: 16px; flex: 1; min-height: 0; }
 .tabs { flex: none; width: 130px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); padding-right: 10px; }

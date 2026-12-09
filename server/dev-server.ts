@@ -53,6 +53,7 @@
  * Origins, and requires a custom header (which cross-origin pages can't send without a CORS preflight).
  */
 import http from 'node:http'
+import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
@@ -79,6 +80,8 @@ import { devDataDir } from './dataDir'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
 const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
+/** The version in package.json (a 0.0.0 placeholder in the repo; releases stamp the real one from the tag), as Electron reports it. */
+const APP_VERSION: string = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const DATA_DIR = devDataDir(fileURLToPath(new URL('..', import.meta.url)))
 const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
@@ -139,7 +142,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return
   }
   if (req.method === 'GET' && url.pathname === '/api/info') {
-    return json(res, 200, { version: '0.1.0', details: `dev server, data in ${DATA_DIR}`, dogfood: DOGFOOD })
+    return json(res, 200, { version: APP_VERSION, details: `dev server, data in ${DATA_DIR}`, dogfood: DOGFOOD })
   }
   if (req.method === 'GET' && url.pathname === '/api/state') {
     const text = loadState(STATE_FILE)
@@ -151,7 +154,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/telemetry') {
     // The dev server (and so dogfood) is for developing Tuska: it never uses the built-in endpoint.
-    return json(res, 200, { sent: await sendTelemetry(JSON.parse(await readBody(req)), '0.1.0', { useDefault: false }) })
+    return json(res, 200, { sent: await sendTelemetry(JSON.parse(await readBody(req)), APP_VERSION, { useDefault: false }) })
   }
   if (req.method === 'GET' && url.pathname === '/api/dogfood/status') {
     if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
