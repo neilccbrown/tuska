@@ -3,7 +3,7 @@ import net from 'node:net'
 import { SAFE_ID, validateCheckout } from './agent'
 import { pathWith, resolveBinary } from './bin'
 import { buildEnv } from './env'
-import { devServerEnv, killTree } from './setup'
+import { devServerEnv, guardAgainstOrphans, killTree } from './setup'
 
 /**
  * Runs a project's dev server for a task, on the task's own port. The command is the one the user confirmed for the
@@ -100,6 +100,7 @@ export class DevServerRunner {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32', // own process group, so stopping it also stops what npm started
     })
+    guardAgainstOrphans(child)
     const run: Running = { child, log: [], stopping: false }
     this.running.set(taskId, run)
 

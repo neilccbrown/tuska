@@ -37,6 +37,14 @@
  *   "--output-format text" with <commit_diff> (the History view's "AI summary") - names the commit's subject and how many files the diff touches; "commit-summary-fail" in the prompt makes it fail
  *   "--output-format text" (the command summarizer) - prints "Checking what <first word of the command> reports"
  *   "unfinished" - reports state incomplete
+ *   "crash-midway" - is killed outright (SIGKILL, as the out-of-memory killer does) after its tool calls, with no result
+ *   "exit-quietly" - exits successfully after its tool calls without ever sending a result
+ *   "garbage-output" - mixes non-JSON, truncated JSON, unknown events, an orphan tool result and a 3 MB line into its stream, then carries on as normal
+ *   "hang-silent" - prints nothing at all and never ends (until it is stopped)
+ *   "stubborn" - ignores SIGTERM and never ends, so it takes a kill to stop it (its id goes in FAKE_CLAUDE_PID_FILE)
+ *   "flood" - writes ~6 MB to stderr and ~6 MB of non-JSON to stdout while it works, then finishes as normal
+ *   "stderr-then-crash" - writes a message to stderr and exits 3 without a result
+ *   FAKE_CLAUDE_UNEXECUTABLE is handled by the tests themselves (a launcher that cannot be run)
  * Like the real instruction, title/description are given only when the system prompt asks for them (the task has no title yet).
  */
 import { execSync } from 'node:child_process'
@@ -132,6 +140,8 @@ process.stdin.on('end', async () => {
     process.exitCode = 1
     return
   }
+  if (/hang-silent/.test(prompt)) { await new Promise(() => setInterval(() => {}, 1000)) }
+  if (/stubborn/.test(prompt)) { process.on('SIGTERM', () => {}); await new Promise(() => setInterval(() => {}, 1000)) }
   const cwd = process.cwd()
   const costTag = /\[cost:([\d.]+)\]/.exec(prompt)
   const turnCost = costTag ? Number(costTag[1]) : 0.01
@@ -167,6 +177,23 @@ process.stdin.on('end', async () => {
   toolUse('tool_2', 'Read', { file_path: path.join(cwd, 'README.md') })
   toolResult('tool_2', '1\thello')
   rateEvent(turnCost / 2) // a reading part-way through the run, as the real CLI emits one per request
+
+  if (/crash-midway/.test(prompt)) process.kill(process.pid, 'SIGKILL')
+  if (/exit-quietly/.test(prompt)) { process.exitCode = 0; return }
+  if (/stderr-then-crash/.test(prompt)) { process.stderr.write('fatal: the fake agent hit a snag\n'); process.exitCode = 3; return }
+  if (/garbage-output/.test(prompt)) {
+    process.stdout.write('this is not json at all\n')
+    process.stdout.write('{"type":"assistant","message":{"content":[{"type":"te\n') // cut off
+    process.stdout.write('{"type":"from-the-future","payload":{"deep":[1,2,3]}}\n')
+    process.stdout.write('null\n[]\n42\n"just a string"\n{"type":null}\n{}\n')
+    process.stdout.write('\u0000\u0001\ufffd binary \xff\xfe junk\n')
+    toolResult('no_such_tool_use', 'a result nobody asked for')
+    process.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(3 * 1024 * 1024) }] }, parent_tool_use_id: null }) + '\n')
+  }
+  if (/flood/.test(prompt)) {
+    const chunk = 'noise '.repeat(1000) + '\n'
+    for (let i = 0; i < 1000; i++) { process.stderr.write(chunk); process.stdout.write(chunk) }
+  }
 
   if (/expire-midway/.test(prompt)) {
     if (signedOutFile) fs.writeFileSync(signedOutFile, '')

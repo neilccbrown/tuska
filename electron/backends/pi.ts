@@ -8,7 +8,7 @@ import type { DirectRun } from '../approvals'
 import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
 import { safeRm, safeWrite } from '../safeRm'
-import { devServerEnv, stopAgent } from '../setup'
+import { devServerEnv, guardAgainstOrphans, stopAgent } from '../setup'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
@@ -200,6 +200,7 @@ export class PiBackend implements AgentBackend {
     safeWrite(gateFile, GATE_SOURCE)
 
     const child = spawn(...command(resolvePi() ?? 'pi', piArgs(req, gateFile)), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: piEnv(req.devPort, ctx.portGuardPath) })
+    guardAgainstOrphans(child)
 
     let buf = ''
     let stderr = ''

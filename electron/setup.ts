@@ -203,10 +203,66 @@ export function killTree(child: ChildProcess) {
  * Stops an agent's CLI. It is asked to stop, and stops the commands it is running itself. Windows has no way to ask: a
  * killed program is simply gone and what it started carries on, so the whole tree is killed there.
  */
-export function stopAgent(child: ChildProcess, signal?: NodeJS.Signals) {
-  if (process.platform === 'win32') killTree(child)
-  else child.kill(signal)
+export function stopAgent(child: ChildProcess, signal?: NodeJS.Signals, graceMs = STOP_GRACE_MS) {
+  if (process.platform === 'win32') return killTree(child)
+  child.kill(signal)
+  stopping.add(child)
+  child.once('exit', () => stopping.delete(child))
+  // A program that ignores the request would otherwise stay "running" for ever: give it a moment, then kill it.
+  const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL') }, graceMs)
+  timer.unref()
+  child.once('exit', () => clearTimeout(timer))
 }
+
+/** Programs that have been asked to stop and have not yet. */
+const stopping = new Set<ChildProcess>()
+
+/** Kills, now, everything that was asked to stop and is still there. */
+export function killStragglers() {
+  for (const c of stopping) if (c.exitCode === null && c.signalCode === null) { try { c.kill('SIGKILL') } catch { /* gone */ } }
+  stopping.clear()
+}
+
+/** True while something that was asked to stop is still running. */
+export const hasStragglers = () => stopping.size > 0
+
+/**
+ * On the way out: waits up to `ms` for what was asked to stop to do so (the agents stop the commands they started when they
+ * are asked, which a kill gives them no chance to), then kills whatever is left. Resolves when none is running.
+ */
+export function finishStopping(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const end = Date.now() + ms
+    const timer = setInterval(() => {
+      if (stopping.size && Date.now() < end) return
+      clearInterval(timer)
+      killStragglers()
+      resolve()
+    }, 25)
+  })
+}
+
+let watchdogPath: string | undefined
+/** Where the watchdog program is (unpacked from the app's archive, which `node` cannot read from). */
+export function setWatchdogPath(file: string | undefined) { watchdogPath = file }
+
+/**
+ * Has a separate small process kill `child` (and its process group) should the app be killed outright and so unable to.
+ * Costs one idle process per run, which ends with it. Never throws: without it things are just as they were.
+ */
+export function guardAgainstOrphans(child: ChildProcess) {
+  if (!watchdogPath || !child.pid) return
+  try {
+    const dog = spawn(process.execPath, [watchdogPath, String(process.pid), String(child.pid)], {
+      detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true, env: { ELECTRON_RUN_AS_NODE: '1' },
+    })
+    dog.on('error', () => { /* no watchdog: the run still works */ })
+    dog.unref()
+  } catch { /* as above */ }
+}
+
+/** How long an agent has to stop after being asked to, before it is killed. */
+export const STOP_GRACE_MS = 5000
 
 function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => void, timeoutMs: number, baseEnv: NodeJS.ProcessEnv): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {

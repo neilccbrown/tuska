@@ -9,9 +9,11 @@ files:
   - package.json
   # The GitHub Copilot runtime (about 250 MB per platform) is not shipped: Tuska runs the user's own Copilot CLI instead.
   - "!node_modules/@microsoft/copilot-sdk-*/**"
-# Loaded with `node --require` by the agent's child processes, which cannot read inside the asar archive.
+# Run by plain `node` (the guard is loaded with `--require` by the agent's child processes, the watchdog is a program of its
+# own), which cannot read inside the asar archive.
 asarUnpack:
   - dist-electron/port-guard.cjs
+  - dist-electron/watchdog.cjs
 # Each platform sets artifactName so the downloads on a release say which system they are for.
 # The hook makes the Linux files say x64 too, where ${arch} gives x86_64 or amd64.
 afterAllArtifactBuild: scripts/artifact-names.mjs

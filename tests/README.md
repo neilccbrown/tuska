@@ -33,6 +33,12 @@ what differs between systems and in a packaged build: npm and agent `.cmd` launc
 trees, quitting, paths with spaces, deleting checkouts, and agents that are missing, signed out or refused. Each test has its
 own user-data folder and a fake Claude.
 
+`TUSKA_ELECTRON_HIDDEN=1 npm run test:electron` keeps the windows off the screen and the Dock (source builds only), so the suite can run while you work; it loads `tests/electron/hidden-windows.cjs` into the app.
+
+`npm run test:electron:repeat` runs every Electron test three times, to find ones that only sometimes pass (run it now and then, and after changing timing-sensitive code).
+
+The failure specs (`agent-failures`, `tool-failures`, `forge-failures`, `resilience`) cover an agent that is killed, exits silently, babbles, floods or hangs (each a magic word in the fake Claude), run commands and dev servers that fail, odd state files, services that hang, a `gh` and a `git` that fail, hang or print rubbish (stand-ins first on the PATH, and the app's `fetch` replaced so nothing reaches GitHub), what the page may ask the browser for, the locked-down renderer, and axe in the Electron window. `tests/unit/fuzz.test.ts` feeds seeded random input to the parsers that face untrusted text (`FUZZ_SEED` and `FUZZ_ROUNDS` replay or extend a run), `tests/unit/stopping.test.ts` covers stopping programs and the watchdog that stops them if the app is killed, and `tests/unit/packaging.test.ts` checks that the files a packaged app runs with plain `node` are copied and unpacked.
+
 `TUSKA_ELECTRON_EXE` points the same tests at a packaged or installed app, and `TUSKA_ELECTRON_SANDBOX=1` leaves
 Chromium's sandbox on. The Electron workflow (run by hand, or by a release tag) runs them from source and packaged on
 Linux (x64 and ARM), macOS and Windows, then again against the installed `.deb`, the AppImage and the app as installed

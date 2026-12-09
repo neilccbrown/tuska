@@ -48,7 +48,8 @@ export async function launchApp(userData: string | undefined, extra: Record<stri
   edit?.(env)
   const app = await electron.launch({
     ...(exe ? { executablePath: path.resolve(exe) } : {}),
-    args: [...(exe ? [] : ['.']), ...(userData ? [`--user-data-dir=${userData}`] : [])],
+    // TUSKA_ELECTRON_HIDDEN=1 keeps the windows off the screen (source builds only: a packaged app is started as it is).
+    args: [...(exe || process.env.TUSKA_ELECTRON_HIDDEN !== '1' ? [] : ['-r', path.resolve('tests/electron/hidden-windows.cjs')]), ...(exe ? [] : ['.']), ...(userData ? [`--user-data-dir=${userData}`] : [])],
     env,
     chromiumSandbox: process.env.TUSKA_ELECTRON_SANDBOX === '1',
   })

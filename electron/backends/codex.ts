@@ -5,7 +5,7 @@ import path from 'node:path'
 import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
 import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
-import { devServerEnv, stopAgent } from '../setup'
+import { devServerEnv, guardAgainstOrphans, stopAgent } from '../setup'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
@@ -285,6 +285,7 @@ export class CodexBackend implements AgentBackend {
   start(req: SendRequest, ctx: BackendContext): BackendRun {
     const state = newCodexState()
     const child = spawn(...command(resolveCodex() ?? 'codex', codexArgs(req)), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: codexEnv(req.devPort, ctx.portGuardPath) })
+    guardAgainstOrphans(child)
 
     let buf = ''
     let stderr = ''

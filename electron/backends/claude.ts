@@ -6,7 +6,7 @@ import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '..
 import { command, desktopClaude, resolveBinary } from '../bin'
 import { readCommandDescriptions, readDefaultEffort } from '../commands'
 import { buildEnv } from '../env'
-import { devServerEnv, stopAgent } from '../setup'
+import { devServerEnv, guardAgainstOrphans, stopAgent } from '../setup'
 import { runInTerminal } from '../tools'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
@@ -249,15 +249,17 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
     }
     case 'assistant': {
       const out: AgentEvent[] = []
-      for (const block of ev.message?.content ?? []) {
-        if (block.type === 'text' && block.text?.trim()) out.push({ type: 'text', text: block.text, parentId })
-        else if (block.type === 'thinking' && block.thinking?.trim()) out.push({ type: 'thinking', text: block.thinking, parentId })
+      // Whatever the CLI prints is not to be trusted to have this shape: a stray null or string must not cost the line's other events.
+      for (const block of Array.isArray(ev.message?.content) ? ev.message.content : []) {
+        if (!block || typeof block !== 'object') continue
+        if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) out.push({ type: 'text', text: block.text, parentId })
+        else if (block.type === 'thinking' && typeof block.thinking === 'string' && block.thinking.trim()) out.push({ type: 'thinking', text: block.thinking, parentId })
         else if (block.type === 'tool_use') out.push({ type: 'tool_start', id: block.id, name: block.name, input: block.input ?? {}, parentId })
       }
       return out
     }
     case 'user': {
-      const blocks = (Array.isArray(ev.message?.content) ? ev.message.content : []).filter((b: any) => b.type === 'tool_result')
+      const blocks = (Array.isArray(ev.message?.content) ? ev.message.content : []).filter((b: any) => b?.type === 'tool_result')
       return blocks.map((b: any): AgentEvent => ({
         type: 'tool_end',
         id: b.tool_use_id,
@@ -278,7 +280,7 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
         costUsd: perPrompt?.costUsd,
         totalCostUsd: finite(ev.total_cost_usd) ? ev.total_cost_usd : undefined,
         tokens: perPrompt?.tokens,
-        denials: (ev.permission_denials ?? []).map((d: any) => ({ tool: String(d.tool_name), detail: summarizeInput(d.tool_input) })),
+        denials: (Array.isArray(ev.permission_denials) ? ev.permission_denials : []).map((d: any) => ({ tool: String(d?.tool_name), detail: summarizeInput(d?.tool_input) })),
         error: ev.is_error ? String(ev.result ?? 'The agent reported an error') : undefined,
       }]
     }
@@ -325,6 +327,7 @@ export class ClaudeBackend implements AgentBackend {
     if (approval) args.push(...approval.args)
     const child = spawn(...command(resolveClaude(), args), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(req.devPort, ctx.portGuardPath) })
 
+    guardAgainstOrphans(child)
     let buf = ''
     let stderr = ''
     let exited = false

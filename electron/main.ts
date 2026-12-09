@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
@@ -12,7 +12,7 @@ import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoSt
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
-import { killSetups, setupCheckout } from './setup'
+import { finishStopping, hasStragglers, killSetups, setupCheckout, setWatchdogPath } from './setup'
 import { loadState, saveState } from './state'
 import { checkForUpdate } from './updates'
 import { sendTelemetry } from './telemetry'
@@ -36,6 +36,7 @@ const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'appro
 // The guard is loaded by plain `node` processes the agent starts, which cannot read inside app.asar, so a packaged build
 // unpacks it (asarUnpack in electron-builder.yml) and we point at the unpacked copy.
 const portGuardPath = path.join(__dirname, 'port-guard.cjs').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1')
+setWatchdogPath(path.join(__dirname, 'watchdog.cjs').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'))
 const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath })
 
 const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath })
@@ -93,6 +94,17 @@ function createWindow() {
   })
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) e.preventDefault()
+  })
+
+  // A crashed page would otherwise stay blank until the user quits. The agents belong to this process and carry on, and the
+  // interface asks for the state again on load. Not in a loop: a page that keeps crashing is left alone after a few tries.
+  const crashes: number[] = []
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit' || win.isDestroyed()) return
+    const now = Date.now()
+    crashes.push(now)
+    while (crashes.length && now - crashes[0] > 60_000) crashes.shift()
+    if (crashes.length <= 3) win.webContents.reload()
   })
 
   // Developer tools (the browser-style HTML inspector). Always reachable with F12 or
@@ -239,12 +251,27 @@ handle('telemetry:send', (_e, report: unknown) => sendTelemetry(report, app.getV
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
+let stoppingForQuit = false
 app.on('before-quit', (e) => {
   if (!confirmQuit(BrowserWindow.getAllWindows()[0])) { e.preventDefault(); return }
+  if (stoppingForQuit) return // the second time round, once everything has had its chance to stop
   runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop()
+  if (hasStragglers()) {
+    // Agents are asked to stop, not killed, so that they can stop what they started. Give them a moment, then kill what is left.
+    stoppingForQuit = true
+    e.preventDefault()
+    void finishStopping(3000).then(() => app.quit())
+  }
 })
 
+/** The only things the interface asks the browser for: putting text on the clipboard (the Copy path button). */
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write'])
+
 app.whenReady().then(async () => {
+  // Electron grants every permission request (camera, microphone, location, notifications...) unless told otherwise, and
+  // the page shows text from agents and repositories. Nothing it needs is on that list.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)))
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission))
   await broker.start()
   createWindow()
   app.on('activate', () => {

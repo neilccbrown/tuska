@@ -11,7 +11,9 @@ export function loadState(file: string): string | null {
     return null
   }
   try {
-    JSON.parse(text)
+    // Valid JSON is not enough: `null`, a list or a string would load as a state with nothing in it, and blank the interface.
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('not a state object')
     return text
   } catch {
     safeRename(file, `${file}.corrupt-${Date.now()}`)
