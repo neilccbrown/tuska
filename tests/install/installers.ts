@@ -22,7 +22,7 @@ const run = (command: string, args: string[]) => execFileSync(command, args, { e
 
 /** Without blocking: the test must still answer an app it started, which an installer may be asking to close. */
 const runAsync = (command: string, args: string[], opts: { windowsVerbatimArguments?: boolean } = {}) =>
-  promisify(execFile)(command, args, { ...opts, maxBuffer: 16 * 1024 * 1024 })
+  promisify(execFile)(command, args, { ...opts, maxBuffer: 16 * 1024 * 1024, timeout: 5 * 60_000 })
 
 const powershell = (script: string) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]).trim()
 

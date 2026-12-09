@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as current from '../e2e/helpers'
-import { checkoutPath, closeApp, launchApp, repoWith, tempDir } from '../electron/helpers'
+import { checkoutPath, closeApp, expectGone, isAlive, launchApp, repoWith, tempDir } from '../electron/helpers'
 import { scriptBin } from '../scriptBin'
 import { installer } from './installers'
 
@@ -23,6 +23,7 @@ const SCENARIOS = [
   { name: 'from the latest release', ...release, whileRunning: false },
   { name: 'from the latest release candidate', ...candidate, whileRunning: false },
   { name: 'while the old version is open', ...release, whileRunning: true },
+  { name: 'while an agent is working', ...release, whileRunning: true, agentWorking: true },
 ]
 
 const versionIn = (file: string) => /^Tuska-(.+?)-(?:linux|windows)-/.exec(path.basename(file))![1]
@@ -31,7 +32,7 @@ const appInfo = (page: Page) => page.evaluate(() => (window as unknown as { elec
 
 const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
 
-for (const { name, from, tests, whileRunning } of SCENARIOS) {
+for (const { name, from, tests, whileRunning, agentWorking } of SCENARIOS) {
   test(`upgrading ${name} keeps projects and conversations, and uninstalling keeps them too`, async () => {
     test.skip(!next || !from, 'needs TUSKA_INSTALLER and an earlier package')
     // It installs over any real copy and uses the real data folder, as an upgrade would.
@@ -43,6 +44,8 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
       CLAUDE_BIN: scriptBin(path.resolve('tests/fixtures/fake-claude.mjs')),
       CLAUDE_CONFIG_DIR: path.join(scratch, 'claude-config'),
       TUSKA_ENV_PASSTHROUGH: 'FAKE_CLAUDE_*',
+      FAKE_CLAUDE_PID_FILE: path.join(scratch, 'agent.pid'),
+      FAKE_CLAUDE_COMMAND_PID_FILE: path.join(scratch, 'command.pid'),
       TUSKA_ALLOW_LOCAL_GIT: '1',
     }
     process.env.TUSKA_ELECTRON_EXE = pkg.exe
@@ -60,6 +63,8 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
     try {
       let checkout = ''
       let running: Awaited<ReturnType<typeof open>> | undefined
+      let agent = 0
+      let command = 0
       await test.step(`install ${versionIn(from!)} and use it`, async () => {
         await pkg.install(from!)
         installed = true
@@ -71,6 +76,14 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
         await old.newTask(page)
         await old.ask(page, 'before the upgrade')
         checkout = await checkoutPath(page)
+        if (agentWorking) {
+          // "run-command" has the agent start a command that never ends and wait for it, so it is still at work throughout.
+          await current.prompt(page).fill('run-command')
+          await current.prompt(page).press('Enter')
+          await expect.poll(() => fs.existsSync(appEnv.FAKE_CLAUDE_COMMAND_PID_FILE), { timeout: 30_000 }).toBe(true)
+          agent = Number(fs.readFileSync(appEnv.FAKE_CLAUDE_PID_FILE, 'utf8'))
+          command = Number(fs.readFileSync(appEnv.FAKE_CLAUDE_COMMAND_PID_FILE, 'utf8'))
+        }
         await page.waitForTimeout(2000) // for the state to be saved
         if (whileRunning) running = opened
         else await closeApp(app)
@@ -87,9 +100,12 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
           if (pkg.closesRunningApp) await expect.poll(() => hasExited(child), { timeout: 60_000 }).toBe(true)
           else {
             expect((await appInfo(page)).version).toBe(versionIn(from!))
-            await closeApp(app)
+            if (agentWorking) expect([isAlive(agent), isAlive(command)], 'the agent is left to carry on').toEqual([true, true])
+            await closeApp(app) // "Quit anyway"
             await expect.poll(() => hasExited(child)).toBe(true)
           }
+          // Either way the agent, and the command it started, do not outlive the app.
+          if (agentWorking) for (const pid of [agent, command]) await expectGone(pid)
         })
       }
 
@@ -99,6 +115,7 @@ for (const { name, from, tests, whileRunning } of SCENARIOS) {
         expect(dir).toBe(userData)
         await current.taskRow(page, 'Task 1').click()
         await expect(page.getByText('You said: before the upgrade')).toBeVisible()
+        if (agentWorking) await expect(page.getByText('run-command', { exact: true })).toBeVisible() // the prompt that was cut short
         expect(fs.existsSync(path.join(checkout, 'README.md'))).toBe(true)
         await current.ask(page, 'after the upgrade')
         await expect(page.getByText('Session was resumed.')).toBeVisible()

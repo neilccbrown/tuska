@@ -41,7 +41,7 @@ by the Windows installer.
 `tests/install` (`playwright.install.config.ts`) tests the packages themselves on Linux and Windows: installs an earlier
 published package, uses it, upgrades it to the new build, checks the version, shortcuts and that projects and
 conversations carried over, then uninstalls. It does this from the latest release, from the latest release candidate, and
-with the old app left open (the Windows installer closes it; apt leaves it running). It changes the machine and uses the
+with the old app left open (the Windows installer closes it; apt leaves it running), and with an agent at work in it. It changes the machine and uses the
 real data folder, so it only runs on CI.
 
 ## Setup and dev-server port tests
