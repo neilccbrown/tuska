@@ -34,6 +34,12 @@ const call = (page: Page, name: string, req: unknown): Promise<{ ok: true; value
 /** What was asked of the (stubbed) network about the test repository; the app's own update check also goes through it. */
 const fetched = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { fetched: string[] }).fetched.filter((u) => !/releases\/latest/.test(u)))
 
+/** What the app asked of the stand-in `gh` when its script logs `$*`, leaving out the sign-in probe the Copilot check makes at startup. */
+const ghCalls = (world: World) => {
+  const f = path.join(world.scratch, 'bin', 'gh.ran')
+  return (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : []).filter((l) => l && !/^auth token\b/.test(l))
+}
+
 test('a working gh is used, and the result is marked as signed in', async ({ world }) => {
   const { page, app } = await launchWithGh(world, `cat <<'EOF'\n${JSON.stringify(runs)}\nEOF`)
   const r = await call(page, 'listCiRuns', { ciUrl: CI_URL })
@@ -108,21 +114,21 @@ test.describe('requests the interface should never make are refused before anyth
     ['null', null],
   ] as const) {
     test(`${name}`, async ({ world }) => {
-      const { page, app } = await launchWithGh(world, 'echo SHOULD-NOT-RUN > "$0.ran"')
+      const { page, app } = await launchWithGh(world, 'echo "$*" >> "$0.ran"')
       const r = await call(page, 'listCiRuns', req)
       expect(r.ok).toBe(false)
-      expect(fs.existsSync(path.join(world.scratch, 'bin', 'gh.ran'))).toBe(false)
+      expect(ghCalls(world)).toEqual([])
       expect(await fetched(app)).toEqual([])
     })
   }
 
   test('a repository address that tries to reach somewhere else in the API is not a GitHub repository', async ({ world }) => {
-    const { page, app } = await launchWithGh(world, 'echo SHOULD-NOT-RUN > "$0.ran"')
+    const { page, app } = await launchWithGh(world, 'echo "$*" >> "$0.ran"')
     for (const ciUrl of ['https://github.com/../../user', 'https://github.com/a/b/../../../admin', 'https://evil.example/github.com/a/b', 'https://github.com/a b/c', "https://github.com/a/b';rm -rf ~;'"]) {
       const r = await call(page, 'listCiRuns', { ciUrl })
       expect(r.ok, ciUrl).toBe(false)
     }
-    expect(fs.existsSync(path.join(world.scratch, 'bin', 'gh.ran'))).toBe(false)
+    expect(ghCalls(world)).toEqual([])
     // A host that is not GitHub is asked once whether it is a GitLab (an anonymous GET of its /api/v4/version, see detect.ts),
     // so that is all that may leave the app: nothing reaches GitHub's API, and nothing goes anywhere but the address's own host.
     expect((await fetched(app)).filter((u) => u !== 'https://evil.example/api/v4/version')).toEqual([])
