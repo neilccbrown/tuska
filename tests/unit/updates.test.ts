@@ -26,6 +26,13 @@ describe('checkForUpdate', () => {
     await checkForUpdate(file, '2026.1205.1', t0 + 25 * 3600_000, fetchTag)
     expect(calls).toBe(2)
   })
+  it('skips the cache when forced, and falls back to it if the request fails', async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'upd-')), 'c.json')
+    const t0 = 1_000_000_000_000
+    await checkForUpdate(file, '2026.1204.1', t0, async () => 'v2026.1205.1')
+    expect((await checkForUpdate(file, '2026.1204.1', t0 + 60_000, async () => 'v2026.1205.2', true))?.version).toBe('2026.1205.2')
+    expect((await checkForUpdate(file, '2026.1204.1', t0 + 120_000, async () => { throw new Error('offline') }, true))?.version).toBe('2026.1205.2')
+  })
   it('returns null when the check fails', async () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'upd-')), 'c.json')
     expect(await checkForUpdate(file, '2026.1204.1', 1, async () => { throw new Error('offline') })).toBeNull()

@@ -51,11 +51,12 @@ async function fetchLatest(): Promise<string> {
 
 /**
  * The newer release, if there is one. Asks GitHub at most once a day (the answer is kept in `cacheFile`); a failed
- * check is not recorded, so it is retried on the next call. Never throws.
+ * check is not recorded, so it is retried on the next call. With `force` (used on launch) the cache is skipped, so a
+ * release made since the last check shows up straight away; it is still the fallback if the request fails. Never throws.
  */
-export async function checkForUpdate(cacheFile: string, current: string, now = Date.now(), fetchTag: () => Promise<string> = fetchLatest): Promise<UpdateInfo | null> {
+export async function checkForUpdate(cacheFile: string, current: string, now = Date.now(), fetchTag: () => Promise<string> = fetchLatest, force = false): Promise<UpdateInfo | null> {
   let cache = readCache(cacheFile)
-  if (!cache || now - cache.checkedAt >= DAY_MS || cache.checkedAt > now) {
+  if (force || !cache || now - cache.checkedAt >= DAY_MS || cache.checkedAt > now) {
     try {
       cache = { checkedAt: now, latest: await fetchTag() }
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true })

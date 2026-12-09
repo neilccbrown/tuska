@@ -135,7 +135,14 @@ handle('app:info', () => ({
   checkoutsRoot: checkoutsRoot(),
 }))
 
-handle('app:checkUpdate', () => checkForUpdate(path.join(app.getPath('userData'), 'update-check.json'), app.getVersion()))
+// The first check after launch always asks GitHub (the once-a-day cache could otherwise hide a release made minutes
+// ago); later ones, from the renderer's hourly timer, use the cache.
+let updateCheckedThisLaunch = false
+handle('app:checkUpdate', () => {
+  const force = !updateCheckedThisLaunch
+  updateCheckedThisLaunch = true
+  return checkForUpdate(path.join(app.getPath('userData'), 'update-check.json'), app.getVersion(), Date.now(), undefined, force)
+})
 
 handle('agent:check', (_e, harness?: unknown) => runner.backend(isHarnessId(harness) ? harness : 'claude').check())
 
