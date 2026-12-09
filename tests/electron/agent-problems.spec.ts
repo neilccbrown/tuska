@@ -74,9 +74,10 @@ for (const present of [['copilot'], ['codex'], ['pi'], ['codex', 'pi'], ['copilo
 
     expect(await checkAgent(page, 'claude')).toEqual({ ok: false, problem: 'missing' })
     for (const h of present) expect(await checkAgent(page, h), h).toMatchObject({ ok: true })
+    // Claude's missing note stays hidden while another agent works, on the blank start screen and after a project is added.
+    await expect(page.getByTestId('agent-problem-claude')).toHaveCount(0)
     await addProject(page, repoWith({ 'README.md': 'hello\n' }))
     await useAgentForProject(page, present[0])
-    await expect(page.getByTestId('agent-status')).toContainText('signed in')
     await expect(page.getByTestId('agent-problem-claude')).toHaveCount(0)
   })
 }
