@@ -388,6 +388,7 @@ export const de: Messages = {
   'chat.model.title': 'KI-Modell, das diese Aufgabe für die nächste Eingabe verwendet',
   'chat.effort.title': 'Aufwandsstufe, die diese Aufgabe für die nächste Eingabe verwendet',
   'chat.now': ' (jetzt: {value})',
+  'chat.choice.pending': 'Änderung wird erst nach Abschluss der Anfrage wirksam',
   'chat.model.option': 'Modell: {value}',
   'chat.effort.option': 'Aufwand: {value}',
   'chat.desc.expand': 'Zum Aufklappen klicken',

@@ -265,6 +265,7 @@ const diff = computed(() => {
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
         <span v-if="diff" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ t('chat.diff.sr', { added: diff.added, removed: diff.removed }) }}</span></span>
         <span v-if="capabilitiesOf(task).effort" ref="choices" class="agent-choice">
+          <span class="agent-selects">
           <span class="sel" :class="{ compact }" data-face="Model">
             <select v-model="modelValue" data-testid="model-select" :aria-label="t('chat.model.aria')" :title="t('chat.model.title') + (compact ? t('chat.now', { value: choiceLabel(modelValue, defaultModelLabel()) }) : '')">
               <option value="">{{ t('chat.model.option', { value: defaultModelLabel() }) }}</option>
@@ -277,6 +278,8 @@ const diff = computed(() => {
               <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
             </select>
           </span>
+          </span>
+          <small v-if="isBusy(task)" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
         </span>
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : t('chat.desc.expand')" role="button" tabindex="0" :aria-expanded="descOpen" :aria-label="`${t('chat.descToggle')}: ${task.description}`" @click="descOpen = !descOpen" @keydown.enter.prevent="descOpen = !descOpen" @keydown.space.prevent="descOpen = !descOpen">{{ task.description }}</p>
@@ -416,7 +419,9 @@ const diff = computed(() => {
 .finish-card p { margin: 0; color: var(--fg-dim); overflow-wrap: anywhere; }
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
-.agent-choice { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.agent-choice { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.agent-selects { display: flex; gap: 6px; }
+.pending-note { color: var(--muted, var(--fg)); opacity: 0.7; font-size: 0.8rem; }
 .sel { position: relative; display: inline-flex; }
 .sel.compact select { width: 5.4rem; color: transparent; }
 .sel.compact select option { color: var(--fg); background: var(--bg); }

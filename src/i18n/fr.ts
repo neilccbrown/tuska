@@ -388,6 +388,7 @@ export const fr: Messages = {
   'chat.model.title': 'Modèle d’IA que cette tâche utilise pour sa prochaine invite',
   'chat.effort.title': 'Niveau d’effort que cette tâche utilise pour sa prochaine invite',
   'chat.now': ' (actuellement : {value})',
+  'chat.choice.pending': 'Changement en attente jusqu’à la fin de la requête',
   'chat.model.option': 'Modèle : {value}',
   'chat.effort.option': 'Effort : {value}',
   'chat.desc.expand': 'Cliquer pour déplier',

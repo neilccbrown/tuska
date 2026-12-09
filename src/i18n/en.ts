@@ -389,6 +389,7 @@ export const en = {
   'chat.model.title': 'AI model this task uses for its next prompt',
   'chat.effort.title': 'Effort level this task uses for its next prompt',
   'chat.now': ' (now: {value})',
+  'chat.choice.pending': 'Change pending until request finished',
   'chat.model.option': 'Model: {value}',
   'chat.effort.option': 'Effort: {value}',
   'chat.desc.expand': 'Click to expand',
