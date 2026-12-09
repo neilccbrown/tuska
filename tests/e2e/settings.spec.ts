@@ -442,7 +442,15 @@ test('the global Git tab has no target branch (that is per project), and the pro
   await expect(dialog.getByRole('tab', { name: 'Interface' })).toHaveCount(0)
 })
 
+// A fresh install now starts on Sonnet at medium effort; these tests are about "Default" (Claude's own choice)
+const startWithClaudeDefaults = async (page: Page) => {
+  await page.evaluate(() => localStorage.setItem('tuska.ai', JSON.stringify({ model: '', effort: '' })))
+  await page.reload()
+  await expect(page.getByRole('button', { name: '+ Add project' })).toBeVisible()
+}
+
 test('the AI tab sets the default model and effort for new tasks, globally or per project, and a task can still change its own', async ({ page }) => {
+  await startWithClaudeDefaults(page)
   await addProject(page)
   await newTask(page)
   const model = page.getByTestId('model-select')
@@ -476,6 +484,7 @@ test('the AI tab sets the default model and effort for new tasks, globally or pe
 })
 
 test('"Default" names the model Claude actually used the last time none was chosen', async ({ page }) => {
+  await startWithClaudeDefaults(page)
   await addProject(page)
   await newTask(page)
   await expect(page.getByTestId('model-select').locator('option').first()).toHaveText('Model: Default')

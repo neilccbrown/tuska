@@ -33,7 +33,9 @@ describe('allocatePort', () => {
   it('never gives the same port twice, even for simultaneous requests that have not saved yet', async () => {
     const ports = await Promise.all(Array.from({ length: 8 }, () => alloc([], R)))
     expect(new Set(ports).size).toBe(8)
-    expect(ports.sort()).toEqual(Array.from({ length: 8 }, (_, i) => R[0] + i))
+    // Something else on the machine may hold a port in the range, so do not demand a contiguous run
+    for (const p of ports) expect(p).toBeGreaterThanOrEqual(R[0])
+    for (const p of ports) expect(p).toBeLessThanOrEqual(R[1])
   })
   it('stays collision-free across successive calls even if the caller forgets to pass earlier ports', async () => {
     const a = await alloc([], R), b = await alloc([], R)
