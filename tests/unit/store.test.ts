@@ -14,6 +14,7 @@ let removed: string[] = []
 let removeFails = false
 let removeForce: (boolean | undefined)[] = []
 let sent: any[] = []
+let attached: any[] = []
 let devStarts: any[] = []
 let devStops: string[] = []
 let devStartFails: string | undefined
@@ -58,6 +59,7 @@ async function loadStore() {
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
         probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
         sendPrompt: async (r: any) => { sent.push(r) },
+        attachFile: async (r: any) => { attached.push(r); return { path: `.tuska-attachments/${r.name}`, name: r.name, size: atob(r.data).length } },
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
         stopDevServer: async (id: string) => { devStops.push(id) },
         respondApproval: async (id: string, d: any) => { answers.push([id, d]); if (answerFails) throw new Error('no longer pending') },
@@ -79,7 +81,7 @@ async function loadStore() {
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   removed = []; removeForce = []; removeFails = false
   devStarts = []; devStops = []; devStartFails = undefined; savedState = null
-  checks = 0; statsRequests = []; sent = []; answers = []; answerFails = false
+  checks = 0; statsRequests = []; sent = []; attached = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
   store.projects.value = []; store.projectStats.value = {}; store.archiveRequest.value = null; store.selectedId.value = undefined
@@ -341,6 +343,43 @@ describe('sending a prompt', () => {
 
 describe('queued messages', () => {
   const finishRun = (id: string) => { agentCb!({ taskId: id, event: { type: 'result', ok: true, durationMs: 1, turns: 1, costUsd: 0, totalCostUsd: 0, denials: [] } }); agentCb!({ taskId: id, event: { type: 'process_exit', code: 0, stderr: '' } }) }
+  it('sends attached images inline and every attachment by path, also for a message that waited in the queue', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('att', { status: 'idle' })] }]
+    const t = S.projects.value[0].tasks[0]
+    const file = (name: string, type: string, bytes: number) => ({ name, type, arrayBuffer: async () => new Uint8Array(bytes).buffer }) as unknown as File
+    await S.attachFile(t, file('shot.png', 'image/png', 3))
+    await S.attachFile(t, file('notes.txt', 'text/plain', 2))
+    await S.attachFile(t, file('huge.png', 'image/png', 4 * 1024 * 1024))
+    expect(t.attachments!.map((a) => [a.name, !!a.inline])).toEqual([['shot.png', true], ['notes.txt', false], ['huge.png', false]])
+    t.draft = 'look'; sent = []
+    S.sendPrompt(t)
+    expect(sent[0].images).toEqual(['.tuska-attachments/shot.png'])
+    expect(sent[0].prompt).toContain('- .tuska-attachments/shot.png (image, attached to this message)')
+    expect(sent[0].prompt).toContain('- .tuska-attachments/notes.txt\n')
+    expect(t.attachments).toBeUndefined()
+    // Now busy: the next message waits, keeping its images, and goes out with them.
+    await S.attachFile(t, file('b.png', 'image/png', 3)); t.draft = 'again'
+    S.sendPrompt(t)
+    expect(t.queued![0].images).toEqual(['.tuska-attachments/b.png'])
+    finishRun('att')
+    expect(sent[1].images).toEqual(['.tuska-attachments/b.png'])
+    finishRun('att')
+  })
+  it('sends an attachment on its own, without text, and none when the checkout is not ready', async () => {
+    const S = await loadStore()
+    S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('only', { status: 'idle' }), ready('cloning2', { status: 'idle', checkout: { state: 'cloning', percent: 5, log: [] } })] }]
+    const [t, c] = S.projects.value[0].tasks
+    const f = { name: 'a.txt', type: 'text/plain', arrayBuffer: async () => new Uint8Array(1).buffer } as unknown as File
+    await S.attachFile(c, f)
+    expect(c.attachments).toBeUndefined()
+    await S.attachFile(t, f)
+    sent = []
+    S.sendPrompt(t)
+    expect(sent[0].prompt).toBe('Attached files (in the working copy; read them as needed):\n- .tuska-attachments/a.txt')
+    expect(sent[0].images).toBeUndefined()
+    S.removeAttachment(t, 'x'); finishRun('only')
+  })
   it('holds messages sent while busy, lets any be cancelled, and sends the rest in order as the agent frees up', async () => {
     const S = await loadStore()
     S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('q1', { status: 'running' })] }]
@@ -1026,6 +1065,13 @@ describe('losing contact with the agents', () => {
     expect(t.draft).toBe('typing…')
     expect(t.messages.filter((m) => m.kind === 'user').map((m) => m.text)).toEqual(['first', 'do the thing', 'do the thing'])
     expect(canResend(t)).toBe(false) // running again
+  })
+  it('resends the images of an interrupted prompt along with its text', () => {
+    S.projects.value[0].tasks.push(ready('cutimg', { status: 'running', messages: [{ kind: 'user', text: 'look', images: ['.tuska-attachments/a.png'] }] }))
+    S.syncAgents(['alive'])
+    S.resendLastPrompt(task('cutimg'))
+    expect(sent.at(-1)).toMatchObject({ taskId: 'cutimg', prompt: 'look', images: ['.tuska-attachments/a.png'] })
+    expect(task('cutimg').messages.at(-1)).toMatchObject({ kind: 'user', images: ['.tuska-attachments/a.png'] })
   })
   it('does not offer to resend after an ordinary failure', () => {
     const t = ready('plain', { status: 'error', messages: [{ kind: 'user', text: 'x' }, { kind: 'error', text: 'boom' }] })

@@ -29,7 +29,7 @@ exposes the same calls over HTTP (commands) and Server-Sent Events (progress and
 ## Agent runs
 
 A coding harness is a *backend* (`electron/backends/types.ts`): it starts one prompt's run, reports what the agent says as
-harness-neutral events, and says what it can do (`capabilities`: usage meter, cost, effort, slash commands, approvals).
+harness-neutral events, and says what it can do (`capabilities`: usage meter, cost, effort, slash commands, approvals, inline images).
 `AgentRunner` in `electron/agent.ts` does what is common to all of them (one run per task at a time, interrupts, noticing a
 push). Claude Code is the only backend so far (`electron/backends/claude.ts`).
 

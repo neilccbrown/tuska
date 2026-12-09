@@ -65,7 +65,7 @@ import { allowFile, setAuditLog } from '../electron/safeRm'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from '../electron/history'
 import { summarizeCommit } from '../electron/commitSummary'
-import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
+import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
@@ -221,6 +221,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === 'POST' && url.pathname === '/api/checkout-file-write') {
     const { cwd, path: file, text, baseVersion, force } = JSON.parse(await readBody(req))
     return json(res, 200, writeCheckoutFile(validateCheckout(CHECKOUTS, cwd), file, text, baseVersion, !!force))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/attach') {
+    const { cwd, name, data } = JSON.parse(await readBody(req))
+    return json(res, 200, saveAttachment(validateCheckout(CHECKOUTS, cwd), name, data))
   }
   if (req.method === 'POST' && url.pathname === '/api/open-file') {
     const { cwd, path: file } = JSON.parse(await readBody(req))

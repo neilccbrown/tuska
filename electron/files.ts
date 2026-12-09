@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { classifyFile, git, grepLiteral, MAX_FILE_BYTES, type ContentSearchResult, type FileRead } from './planet'
-import { safeWrite } from './safeRm'
+import { safeAppend, safeWrite } from './safeRm'
 
 /**
  * Reading and editing files in a task's own checkout (its "satellite"). The shared planet is never written to; edits
@@ -63,4 +63,41 @@ export function writeCheckoutFile(cwd: string, file: unknown, text: unknown, bas
   safeWrite(real, text, 'utf8') // in place, so the file keeps its permissions
   const saved = classifyFile(Buffer.from(text, 'utf8'))
   return { ok: true, version: saved.kind === 'text' ? saved.version : '' }
+}
+
+/** Where pasted or dropped files go: inside the checkout, so every coding agent can read them, but never committed. */
+export const ATTACHMENT_DIR = '.tuska-attachments'
+export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+
+/** A file name that is safe to create: no directories, no odd characters, never hidden, not empty, not too long. */
+export function safeAttachmentName(name: unknown): string {
+  const base = String(name ?? '').split(/[\\/]/).pop() ?? ''
+  const clean = base.replace(/[^\w.\- ]+/g, '_').replace(/^\.+/, '').trim()
+  const dot = clean.lastIndexOf('.')
+  const ext = dot > 0 ? clean.slice(dot).slice(0, 16) : ''
+  const stem = (dot > 0 ? clean.slice(0, dot) : clean).slice(0, 80)
+  return `${stem || 'file'}${ext}`
+}
+
+/**
+ * Saves a file attached to a chat message (base64 from the UI) in the checkout's attachment folder, which is hidden
+ * from git through the checkout's private ignore file. Returns the checkout-relative path the agent is told about.
+ */
+export function saveAttachment(cwd: string, name: unknown, base64: unknown): { path: string; name: string; size: number } {
+  if (typeof base64 !== 'string') throw new Error('Nothing to attach')
+  const data = Buffer.from(base64, 'base64')
+  if (data.length > MAX_ATTACHMENT_BYTES) throw new Error(`That file is too large to attach (the limit is ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`)
+  const clean = safeAttachmentName(name)
+  const dir = path.join(cwd, ATTACHMENT_DIR)
+  fs.mkdirSync(dir, { recursive: true })
+  const exclude = path.join(cwd, '.git', 'info', 'exclude')
+  fs.mkdirSync(path.dirname(exclude), { recursive: true })
+  const existing = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : ''
+  if (!existing.split('\n').includes(`/${ATTACHMENT_DIR}/`)) safeAppend(exclude, `${existing && !existing.endsWith('\n') ? '\n' : ''}# added by tuska: files attached to chat messages\n/${ATTACHMENT_DIR}/\n`)
+  let n = 0
+  let file: string
+  do file = path.join(dir, n++ ? clean.replace(/(\.[^.]*)?$/, (ext) => `-${n}${ext}`) : clean)
+  while (fs.existsSync(file))
+  safeWrite(file, data)
+  return { path: `${ATTACHMENT_DIR}/${path.basename(file)}`, name: path.basename(file), size: data.length }
 }

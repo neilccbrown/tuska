@@ -298,6 +298,12 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
 /** What a read-only session may do: look at files and read git history. Anything else is refused outright (dontAsk). */
 const READ_ONLY_TOOLS = ['Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git status:*)', 'Bash(git blame:*)', 'Read', 'Grep', 'Glob']
 
+/** A prompt with images, as the one line of `--input-format stream-json` that carries it (the images come first, then the text). */
+export function streamJsonPrompt(prompt: string, images: { mediaType: string; data: string }[]): string {
+  const content = [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })), { type: 'text', text: prompt }]
+  return JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n'
+}
+
 /** Runs one `claude -p` process per prompt, chained into a single conversation via session id. */
 export class ClaudeBackend implements AgentBackend {
   readonly id = 'claude'
@@ -312,6 +318,7 @@ export class ClaudeBackend implements AgentBackend {
     const gitlabRepos = !req.readOnly && ctx.broker?.ready ? gitlabReposOf(req.cwd) : []
     const args = [
       '-p',
+      ...(req.images?.length ? ['--input-format', 'stream-json'] : []),
       '--output-format', 'stream-json',
       '--verbose',
       ...(req.readOnly ? ['--tools', 'Bash,Read,Grep,Glob', '--allowedTools', ...READ_ONLY_TOOLS, '--permission-mode', 'dontAsk'] : ['--permission-mode', permissionMode()]),
@@ -362,7 +369,7 @@ export class ClaudeBackend implements AgentBackend {
     child.on('close', (code) => finish(code, stderr))
 
     // Prompt goes via stdin so it can never be mistaken for a CLI flag.
-    child.stdin.end(req.prompt)
+    child.stdin.end(req.images?.length ? streamJsonPrompt(req.prompt, req.images) : req.prompt)
     return { interrupt: () => { stopAgent(child) } }
   }
 }

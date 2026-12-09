@@ -105,6 +105,14 @@ let prompt = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (d) => (prompt += d))
 process.stdin.on('end', async () => {
+  // `--input-format stream-json`: one JSON line holding the message (images and text), as when images are attached.
+  let imageReport = ''
+  if (flag('--input-format') === 'stream-json') {
+    const content = JSON.parse(prompt.split('\n')[0]).message.content
+    const images = content.filter((c) => c.type === 'image')
+    prompt = content.filter((c) => c.type === 'text').map((c) => c.text).join('')
+    imageReport = `\n\nSaw ${images.length} inline image(s): ${images.map((i) => `${i.source.media_type} ${Buffer.from(i.source.data, 'base64').length} bytes`).join(', ')}.`
+  }
   // The command summarizer runs as `claude -p --output-format text`: answer with a canned one-liner (or fail), no session.
   if (flag('--output-format') === 'text') {
     if (prompt.includes('<search_query>')) {
@@ -266,7 +274,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(!asked ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}${imageReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

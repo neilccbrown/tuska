@@ -7,7 +7,7 @@ import type { DoneWhen } from '../model/types'
 import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy, queueHeld } from '../model/taskState'
-import { hasUnsavedWork, jumpTo, repoStates } from '../model/store'
+import { attachFile, hasUnsavedWork, jumpTo, removeAttachment, repoStates } from '../model/store'
 import { platform } from '../platform'
 import { terminalCommandFor } from '../model/settings'
 import { displayFor } from '../model/display'
@@ -91,7 +91,29 @@ const nothingToContribute = computed(() => {
 })
 const progressPending = computed(() => props.task.messages.some((m) => m.kind === 'note' && m.pending))
 const canEngage = () => !!props.task.type && props.task.checkout?.state === 'ready'
-const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && !!draft.value.trim()
+const canSend = () => !!props.task.type && props.task.checkout?.state === 'ready' && (!!draft.value.trim() || !!props.task.attachments?.length)
+
+// Files pasted into the box (a screenshot, say) or dropped on it are saved in the checkout and listed in the prompt.
+const dragging = ref(false)
+async function attachAll(files: File[]) {
+  for (const f of files) await attachFile(props.task, f)
+}
+function onPaste(e: ClipboardEvent) {
+  const files = [...(e.clipboardData?.files ?? [])]
+  if (!files.length || props.task.checkout?.state !== 'ready') return // plain text pastes as usual
+  e.preventDefault()
+  void attachAll(files)
+}
+function onDrop(e: DragEvent) {
+  dragging.value = false
+  const files = [...(e.dataTransfer?.files ?? [])]
+  if (!files.length || props.task.checkout?.state !== 'ready') return
+  e.preventDefault()
+  void attachAll(files)
+}
+function onDragOver(e: DragEvent) {
+  if (e.dataTransfer?.types.includes('Files') && props.task.checkout?.state === 'ready') { e.preventDefault(); dragging.value = true }
+}
 
 // On a task with no type yet the first keystroke turns it into a free text task, and emptying the box again is reported
 // so that an unsent task can offer the type choices once more. The text is read from the box itself:
@@ -370,13 +392,16 @@ const diff = computed(() => {
     </div>
     <div v-if="task.finishError" class="finish failed" role="alert"><a v-if="task.finishErrorUrl" :href="task.finishErrorUrl" target="_blank" rel="noopener noreferrer" :title="t('chat.ci.title')">{{ task.finishError }}</a><template v-else>{{ task.finishError }}</template><button v-if="task.finishCiFailed" type="button" class="auto-fix" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.autoFix.title')" @click="emit('autoFix')">{{ t('chat.autoFix') }}</button></div>
 
-    <form class="input" @submit.prevent="submit">
+    <form class="input" :class="{ dragging }" @submit.prevent="submit" @dragover="onDragOver" @dragleave="dragging = false" @drop="onDrop">
+      <ul v-if="task.attachments?.length" class="attachments" :aria-label="t('chat.attachments')" data-testid="attachments">
+        <li v-for="a in task.attachments" :key="a.path"><span class="att-name" :title="a.path">{{ a.name }}</span><button type="button" class="att-remove" :aria-label="t('chat.attachment.remove', { name: a.name })" @click="removeAttachment(task, a.path)">×</button></li>
+      </ul>
       <ul v-if="completions.length" id="slash-completions" class="completions" role="listbox" :aria-label="t('chat.commands')" data-testid="slash-completions">
         <li v-for="(c, i) in completions" :key="c.name" :id="`slash-option-${i}`" role="option" :aria-selected="i === picked" :class="{ picked: i === picked }" @mousedown.prevent="complete(c.name)">
           <code>/{{ c.name }}</code><span v-if="c.description" class="cmd-desc">{{ c.description }}</span>
         </li>
       </ul>
-      <textarea ref="box" data-chat-input v-model="draft" rows="4" spellcheck="true" :aria-label="t('chat.input')" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="completions.length > 0" aria-controls="slash-completions" :aria-activedescendant="completions.length ? `slash-option-${picked}` : undefined" @keydown="onKey" @input="onInput"
+      <textarea ref="box" data-chat-input v-model="draft" rows="4" spellcheck="true" :aria-label="t('chat.input')" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="completions.length > 0" aria-controls="slash-completions" :aria-activedescendant="completions.length ? `slash-option-${picked}` : undefined" @keydown="onKey" @input="onInput" @paste="onPaste"
         :placeholder="placeholder" />
       <div class="actions">
         <button type="button" class="secondary" :disabled="!canEngage()" :aria-pressed="engaged" :title="t('chat.engage.title')" @click="emit('engage')">{{ t('chat.engage') }}</button>
@@ -460,6 +485,11 @@ code { font-size: 0.846rem; }
 button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .actions { display: flex; flex-direction: column; gap: 6px; }
 textarea { flex: 1; resize: none; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.input.dragging textarea { outline: 2px dashed var(--c-running); outline-offset: -1px; }
+.attachments { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.attachments li { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--border); border-radius: 12px; font-size: 0.846rem; max-width: 100%; }
+.att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-remove { border: 0; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; }
 textarea:focus { outline: 2px solid var(--c-running); outline-offset: -1px; }
 button { font: inherit; padding: 7px 16px; border: 0; border-radius: 6px; background: var(--c-running); color: var(--on-accent); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }

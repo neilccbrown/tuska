@@ -3,14 +3,16 @@ import fs from 'node:fs'
 import { safeRm } from './safeRm'
 import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
-import { isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
+import { HARNESSES, isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
 import type { ApprovalBroker } from './approvals'
 import { ClaudeBackend } from './backends/claude'
 import { CodexBackend } from './backends/codex'
 import { CopilotBackend } from './backends/copilot'
 import { PiBackend } from './backends/pi'
 import type { AgentBackend, BackendRun, SendRequest } from './backends/types'
+import { inlineImageType } from './attachments'
 import { buildEnv } from './env'
+import { ATTACHMENT_DIR, resolveInCheckout } from './files'
 import { isAllowedGitUrl } from './gitUrl'
 import { configureSatelliteRemotes, createSatellite, ensurePlanet, fetchFromPlanet, UPSTREAM, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
@@ -406,7 +408,22 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
   }
   if (req.harness !== undefined && req.harness !== null && !isHarnessId(req.harness)) throw new Error('Invalid coding agent')
   const harness = isHarnessId(req.harness) ? req.harness : undefined
-  return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, ...(req.named === true ? { named: true } : {}), extraInstructions, model, effort, ...(req.readOnly === true ? { readOnly: true } : {}) } }
+  const images = harnessImages(cwd, req.images, harness)
+  return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, ...(req.named === true ? { named: true } : {}), extraInstructions, model, effort, ...(req.readOnly === true ? { readOnly: true } : {}), ...(images.length ? { images } : {}) } }
+}
+
+/** Reads the attached images named in a send request (checkout-relative paths inside the attachment folder). Nothing for a harness that cannot take them inline. */
+function harnessImages(cwd: string, paths: unknown, harness: HarnessId | undefined): NonNullable<SendRequest['images']> {
+  if (paths === undefined || paths === null) return []
+  if (!Array.isArray(paths) || paths.length > 20) throw new Error('Invalid images')
+  if (!HARNESSES[harness ?? 'claude'].capabilities.images) return []
+  return paths.map((p) => {
+    if (typeof p !== 'string' || !p.startsWith(`${ATTACHMENT_DIR}/`)) throw new Error('Invalid image path')
+    const real = resolveInCheckout(cwd, p)
+    const mediaType = inlineImageType(real, fs.statSync(real).size)
+    if (!mediaType) throw new Error('That image cannot be sent inline')
+    return { mediaType, data: fs.readFileSync(real).toString('base64'), path: real, name: path.basename(real) }
+  })
 }
 
 /**

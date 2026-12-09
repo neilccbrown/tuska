@@ -85,6 +85,16 @@ describe('how codex is started', () => {
     expect(a).not.toContain('resume')
     expect(a).not.toContain('p') // the prompt itself never goes on the command line
   })
+  it('attaches images with --image, ahead of the config flags so the closing - is never read as a file', () => {
+    const images = [{ mediaType: 'image/png', data: 'QQ==', path: '/work/c/.tuska-attachments/a.png', name: 'a.png' }, { mediaType: 'image/gif', data: 'QQ==', path: '/work/c/.tuska-attachments/b.gif', name: 'b.gif' }]
+    for (const resume of [false, true]) {
+      const a = codexArgs(req({ resume, images }), {})
+      expect(a.filter((x, i) => a[i - 1] === '--image')).toEqual(['/work/c/.tuska-attachments/a.png', '/work/c/.tuska-attachments/b.gif'])
+      expect(a[a.lastIndexOf('--image') + 2]).toBe('-c') // another flag follows the last image
+      expect(a.at(-1)).toBe('-')
+    }
+    expect(codexArgs(req(), {})).not.toContain('--image')
+  })
   it('continues a conversation by its thread id', () => {
     const a = codexArgs(req({ resume: true }), {})
     expect(a.slice(0, 3)).toEqual(['exec', 'resume', '--json'])

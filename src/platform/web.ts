@@ -178,6 +178,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/checkout-file', JSON.stringify(req))
   },
+  async attachFile(req) {
+    await needBackend()
+    return api('POST', '/api/attach', JSON.stringify(req))
+  },
   async writeCheckoutFile(req) {
     await needBackend()
     return api('POST', '/api/checkout-file-write', JSON.stringify(req))

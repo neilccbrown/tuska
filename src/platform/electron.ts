@@ -50,6 +50,7 @@ interface ElectronAPI {
   searchCheckoutContent(req: { cwd: string; query: string; matchCase: boolean }): Promise<ContentSearchResult>
   readCheckoutFile(req: { cwd: string; path: string }): Promise<FileRead>
   writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
+  attachFile(req: { cwd: string; name: string; data: string }): Promise<{ path: string; name: string; size: number }>
   sendPrompt(req: SendPromptRequest): Promise<void>
   sendTelemetry(report: ClientReport): Promise<boolean>
   loadState(): Promise<string | null>
@@ -117,6 +118,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     searchCheckoutContent: (req) => api.searchCheckoutContent(req),
     readCheckoutFile: (req) => api.readCheckoutFile(req),
     writeCheckoutFile: (req) => api.writeCheckoutFile(req),
+    attachFile: (req) => api.attachFile(req),
     sendPrompt: (req) => api.sendPrompt(req),
     sendTelemetry: (report) => api.sendTelemetry(report),
     loadState: () => api.loadState(),

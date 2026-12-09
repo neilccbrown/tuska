@@ -7,7 +7,7 @@ import { findForkParent } from './github'
 import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
 import { summarizeCommit } from './commitSummary'
-import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, searchCheckoutContent, writeCheckoutFile } from './files'
+import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
 import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from './gitlabAuth'
 import { planetHeadSha } from './planet'
@@ -179,6 +179,9 @@ handle('checkout:search', (_e, req: { cwd?: unknown; query?: unknown; matchCase?
 handle('checkout:read', (_e, req: { cwd?: unknown; path?: unknown }) => readCheckoutFile(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path))
 handle('checkout:write', (_e, req: { cwd?: unknown; path?: unknown; text?: unknown; baseVersion?: unknown; force?: unknown }) =>
   writeCheckoutFile(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.path, req?.text, req?.baseVersion, !!req?.force))
+
+handle('checkout:attach', (_e, req: { cwd?: unknown; name?: unknown; data?: unknown }) =>
+  saveAttachment(validateCheckout(checkoutsRoot(), String(req?.cwd)), req?.name, req?.data))
 
 handle('history:list', async (_e, req: { gitUrl?: unknown; cwd?: unknown }) => {
   if (req?.cwd === undefined) return projectHistory(checkoutsRoot(), String(req?.gitUrl))

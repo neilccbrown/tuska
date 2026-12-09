@@ -226,6 +226,8 @@ export const en = {
   'a11y.resize': 'Resize pane',
   'chat.commands': 'Slash commands',
   'chat.input': 'Prompt',
+  'chat.attachments': 'Attached files',
+  'chat.attachment.remove': 'Remove {name}',
   'shortcuts.title': 'Keyboard shortcuts',
   'shortcuts.action': 'Action',
   'shortcuts.keys': 'Keys',

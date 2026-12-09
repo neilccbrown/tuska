@@ -163,6 +163,12 @@ describe('PiBackend (with the fake pi)', () => {
   const result = (events: any[]) => events.filter((e) => e.type === 'result')
   const texts = (events: any[]) => events.filter((e) => e.type === 'text').map((e) => e.text).join('\n')
 
+  it('gives attached images to the model as part of the prompt', async () => {
+    const images = [{ mediaType: 'image/png', data: Buffer.from('abc').toString('base64'), path: '/x/a.png', name: 'a.png' }]
+    expect(texts((await go('look', undefined, { images })).events)).toContain('Saw 1 image(s): image image/png 3 bytes.')
+    expect(texts((await go('look')).events)).not.toContain('Saw')
+  })
+
   it('runs a prompt, then continues the same conversation, leaving nothing behind', async () => {
     const sessionId = '11111111-1111-1111-1111-111111111111'
     const first = await go('hello', undefined, { sessionId })

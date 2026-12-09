@@ -246,7 +246,7 @@ export class PiBackend implements AgentBackend {
           if (!gated) return settle(NO_GATE)
           const model = ev.data?.model
           ctx.emit({ type: 'session', model: model && model.id !== 'unknown' ? `${model.provider}/${model.id}` : '', cwd: req.cwd, toolCount: 0 })
-          send({ id: 'prompt', type: 'prompt', message: req.prompt })
+          send({ id: 'prompt', type: 'prompt', message: req.prompt, ...(req.images?.length ? { images: req.images.map((i) => ({ type: 'image', data: i.data, mimeType: i.mediaType })) } : {}) })
         } else if (ev.command === 'prompt') {
           if (!ev.success) settle(text(ev.error) || 'pi refused the prompt')
           else if (ev.data?.disposition === 'handled') settle() // a command of pi's own: no model run follows

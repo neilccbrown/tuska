@@ -83,7 +83,7 @@ async function tool(id, toolName, input, result) {
 let aborted = () => {}
 let ignoreStop = false
 
-async function prompt(id, message) {
+async function prompt(id, message, images = []) {
   if (/refuse/.test(message)) return out({ id, type: 'response', command: 'prompt', success: false, error: 'No API key found for the selected model.' })
   if (/^\/hello/.test(message)) {
     ctx.ui.notify('Hello from a pi command')
@@ -107,6 +107,7 @@ async function prompt(id, message) {
   if (/\bfail\b/.test(message)) { reply([], 'error', { errorMessage: 'The model is unavailable' }); return out({ type: 'agent_settled' }) }
   if (/retry-ok/.test(message)) reply([], 'error', { errorMessage: '529 overloaded' })
   if (/which args/.test(message)) notes.push(`Args: ${args.filter((a) => !a.includes('\n')).join(' ')}\nCwd: ${process.cwd()}\nInstructions mention task-meta: ${/task-meta/.test(value('--append-system-prompt') ?? '')}`)
+  if (images.length) notes.push(`Saw ${images.length} image(s): ${images.map((i) => `${i.type} ${i.mimeType} ${Buffer.from(i.data, 'base64').length} bytes`).join(', ')}.`)
   if (/which env/.test(message)) notes.push(['PI_CODING_AGENT_DIR', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_OAUTH_TOKEN', 'GITHUB_TOKEN', 'NPM_TOKEN', 'PORT'].map((k) => `${k}: ${process.env[k] === undefined ? 'unset' : 'set'}`).join('\n'))
   fs.writeFileSync(marker, '')
   reply([{ type: 'thinking', thinking: 'Thinking it over' }, { type: 'text', text: [`Session was ${resumed ? 'resumed' : 'new'}.`, ...notes, `The request was: ${message.trim()}`].join(' ') }])
@@ -121,7 +122,7 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
     const record = JSON.parse(buf.slice(0, nl))
     buf = buf.slice(nl + 1)
     if (record.type === 'get_state') out({ id: record.id, type: 'response', command: 'get_state', success: true, data: { model: mode === 'no-models' ? { id: 'unknown', provider: 'unknown' } : { id: 'fake-model', provider: 'fake' } } })
-    else if (record.type === 'prompt') void prompt(record.id, record.message)
+    else if (record.type === 'prompt') void prompt(record.id, record.message, record.images)
     else if (record.type === 'extension_ui_response') pending.get(record.id)?.(record.cancelled ? { cancelled: true } : { value: record.value })
     else if (record.type === 'abort') aborted()
   }

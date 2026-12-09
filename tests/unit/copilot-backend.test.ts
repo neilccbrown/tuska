@@ -170,13 +170,14 @@ interface Script {
 }
 
 function fakeSdk(script: Script = {}) {
-  const log = { clientOptions: [] as any[], created: [] as any[], resumed: [] as any[], sent: [] as string[], aborted: 0, disconnected: 0, stopped: 0, started: 0 }
+  const log = { clientOptions: [] as any[], created: [] as any[], resumed: [] as any[], sent: [] as string[], attachments: [] as any[], aborted: 0, disconnected: 0, stopped: 0, started: 0 }
   const session: CopilotSessionLike = (() => {
     let handler: (e: { type: string; data?: any }) => void = () => {}
     return {
       on(h) { handler = h; return () => {} },
-      async send({ prompt }) {
+      async send({ prompt, attachments }) {
         log.sent.push(prompt)
+        log.attachments.push(attachments)
         if (script.sendError) throw new Error(script.sendError)
         for (const e of script.events ?? [{ type: 'session.idle' }]) setTimeout(() => handler(e), 0)
       },
@@ -335,6 +336,21 @@ describe('AgentRunner with the Copilot harness', () => {
     })
     expect(events.map((e) => e.type)).toEqual(['session', 'text', 'result', 'process_exit'])
     expect(events.at(-1)).toMatchObject({ code: null })
+  })
+
+  it('sends attached images as blob attachments, and none when there are none', async () => {
+    const cwd = await cloneRepo(root, 'img1', `file://${origin}`)
+    const { sdk, log } = fakeSdk()
+    const send = (images?: any[]) => new Promise<void>((resolve) => {
+      const runner = new AgentRunner((_id, ev) => { if (ev.type === 'process_exit') resolve() }, undefined, { backends: { copilot: new CopilotBackend(async () => sdk) } })
+      runner.send('img1', { harness: 'copilot', cwd, sessionId: SESSION, resume: false, prompt: 'hi', ...(images ? { images } : {}) } as any)
+    })
+    await send()
+    expect(log.attachments[0]).toBeUndefined()
+    // The runner passes the request on as validated, so give the backend the shape validateSend produces.
+    const backend = new CopilotBackend(async () => sdk)
+    await new Promise<void>((resolve) => backend.start({ harness: 'copilot', cwd, sessionId: SESSION, resume: false, prompt: 'hi', images: [{ mediaType: 'image/png', data: 'QQ==', path: '/x/a.png', name: 'a.png' }] }, { taskId: 'img1', emit: () => {}, exit: () => resolve() }))
+    expect(log.attachments[1]).toEqual([{ type: 'blob', data: 'QQ==', mimeType: 'image/png', displayName: 'a.png' }])
   })
 
   it('reports an interrupted Copilot run as deliberate', async () => {

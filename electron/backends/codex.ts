@@ -58,7 +58,9 @@ export function codexArgs(req: SendRequest, env: NodeJS.ProcessEnv = process.env
     ...(req.model ? [`model=${toml(req.model)}`] : []),
   ].flatMap((c) => ['-c', c])
   // A new conversation is made in the checkout (-C); a continued one runs where it is started, as `resume` has no -C.
-  return req.resume ? ['exec', 'resume', '--json', ...config, req.sessionId, '-'] : ['exec', '--json', '-C', req.cwd, ...config, '-']
+  // `--image` goes before the config flags, never right before the `-`, which it could otherwise take for another file.
+  const images = (req.images ?? []).flatMap((i) => ['--image', i.path])
+  return req.resume ? ['exec', 'resume', '--json', ...images, ...config, req.sessionId, '-'] : ['exec', '--json', '-C', req.cwd, ...images, ...config, '-']
 }
 
 function run(bin: string, args: string[]): Promise<{ err: { code?: string | number } | null }> {

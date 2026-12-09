@@ -21,6 +21,8 @@ export interface SendRequest {
   model?: string
   /** Claude only: a session that may look at the checkout (read files, read-only git) but change nothing and never asks for approval. */
   readOnly?: boolean
+  /** Images to give the model as part of the message (only for a harness whose `images` capability is set). */
+  images?: { mediaType: string; data: string; /** The file itself, for a harness that takes a path. */ path: string; name: string }[]
   /** An effort level; the harness's own default when absent. */
   effort?: string
 }

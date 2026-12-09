@@ -4,7 +4,8 @@ import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, needsSignIn, provisionalTitle, clearBackground } from './events'
 import { decideFinish, doneWhenFor, loadFinishTiming } from './finish'
-import { harnessOf } from './harness'
+import { capabilitiesOf, harnessOf } from './harness'
+import { inlineImageType } from '../../electron/attachments'
 import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
 import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor } from './settings'
@@ -604,13 +605,43 @@ export function interruptTask(task: Task) {
   platform.interruptAgent(task.id).catch((e) => task.messages.push({ kind: 'error', text: `Could not interrupt: ${String(e?.message ?? e)}` }))
 }
 
+/** The prompt text with the files attached to it listed by path, which is how every coding agent gets to read them. */
+export function withAttachments(text: string, files: { path: string; inline?: boolean }[] | undefined): string {
+  if (!files?.length) return text
+  const list = files.map((f) => `- ${f.path}${f.inline ? ' (image, attached to this message)' : ''}`).join('\n')
+  return `${text}${text ? '\n\n' : ''}Attached files (in the working copy; read them as needed):\n${list}`
+}
+
+/** Saves a pasted or dropped file in the checkout and adds it to the message being written. */
+export async function attachFile(task: Task, file: File) {
+  if (task.checkout?.state !== 'ready') return
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  try {
+    const saved = await platform.attachFile({ cwd: task.checkout.path, name: file.name || (file.type.startsWith('image/') ? 'image.' + (file.type.split('/')[1] || 'png') : 'file'), data: btoa(bin) })
+    // An image the agent can take as part of the message goes that way; any other file is only given by path.
+    const inline = capabilitiesOf(task).images && !!inlineImageType(saved.name, saved.size)
+    ;(task.attachments ??= []).push({ name: saved.name, path: saved.path, ...(inline ? { inline } : {}) })
+  } catch (e) {
+    task.messages.push({ kind: 'error', text: `Could not attach ${file.name || 'the file'}: ${String((e as Error)?.message ?? e)}` })
+  }
+}
+
+export function removeAttachment(task: Task, path: string) {
+  task.attachments = task.attachments?.filter((a) => a.path !== path)
+  if (!task.attachments?.length) task.attachments = undefined
+}
+
 export function sendPrompt(task: Task) {
-  const text = task.draft.trim()
-  if (!text || task.checkout?.state !== 'ready') return
+  if ((!task.draft.trim() && !task.attachments?.length) || task.checkout?.state !== 'ready') return
+  const text = withAttachments(task.draft.trim(), task.attachments)
+  const images = task.attachments?.filter((a) => a.inline).map((a) => a.path)
   task.draft = ''
+  task.attachments = undefined
   // While the agent is busy the message waits its turn.
-  if (isBusy(task) || task.queued?.length) (task.queued ??= []).push({ id: uuid(), text })
-  else dispatchPrompt(task, text)
+  if (isBusy(task) || task.queued?.length) (task.queued ??= []).push({ id: uuid(), text, ...(images?.length ? { images } : {}) })
+  else dispatchPrompt(task, text, false, images)
 }
 
 /** Withdraws a queued message before it is sent. */
@@ -628,7 +659,7 @@ function sendNextQueued(task: Task, afterFailure = false) {
   if (!task.queued?.length || isBusy(task) || (task.status === 'error' && !afterFailure) || task.checkout?.state !== 'ready') return
   const next = task.queued.shift()!
   if (!task.queued.length) task.queued = undefined
-  dispatchPrompt(task, next.text)
+  dispatchPrompt(task, next.text, false, next.images)
 }
 
 /** The "Send now" button on a queue held back by a failed run: sends the next message, and the rest follow as usual. */
@@ -917,13 +948,13 @@ export function autoFixCi(task: Task) {
 export function resendLastPrompt(task: Task) {
   if (!canResend(task)) return
   const last = [...task.messages].reverse().find((m) => m.kind === 'user')
-  if (last?.kind === 'user') dispatchPrompt(task, last.text)
+  if (last?.kind === 'user') dispatchPrompt(task, last.text, false, last.images)
 }
 
-function dispatchPrompt(task: Task, text: string, isUpload = false) {
+function dispatchPrompt(task: Task, text: string, isUpload = false, images?: string[]) {
   const project = projects.value.find((p) => p.tasks.includes(task))
   if (task.checkout?.state !== 'ready') return
-  task.messages.push({ kind: 'user', text })
+  task.messages.push({ kind: 'user', text, ...(images?.length ? { images } : {}) })
   // Any new prompt ends a pending "Done"; only the Upload prompt itself turns the button into "Done".
   task.uploaded = isUpload || undefined
   task.finish = undefined
@@ -951,7 +982,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false) {
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
+    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }

@@ -1,8 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { cloneRepo, readProjectFile, validateCheckout } from '../../electron/agent'
-import { listCheckoutFiles, readCheckoutFile, resolveInCheckout, searchCheckoutContent, writeCheckoutFile } from '../../electron/files'
+import { cloneRepo, readProjectFile, validateCheckout, validateSend } from '../../electron/agent'
+import { inlineImageType, MAX_INLINE_IMAGE_BYTES } from '../../electron/attachments'
+import { streamJsonPrompt } from '../../electron/backends/claude'
+import { listCheckoutFiles, MAX_ATTACHMENT_BYTES, readCheckoutFile, resolveInCheckout, safeAttachmentName, saveAttachment, searchCheckoutContent, writeCheckoutFile } from '../../electron/files'
 import { ensurePlanet, MAX_FILE_BYTES, planetPath } from '../../electron/planet'
 import { git, makeRepo, tmpDir } from './helpers'
 
@@ -119,5 +121,62 @@ describe('reading from the planet', () => {
     await ensurePlanet(root, url)
     fs.writeFileSync(path.join(sat, 'src/a.txt'), 'changed in the checkout\n')
     expect(await readProjectFile(root, url, 'src/a.txt')).toMatchObject({ text: 'one\ntwo\n' })
+  })
+})
+
+describe('attachments', () => {
+  const b64 = (s: string) => Buffer.from(s).toString('base64')
+  it('saves a file in the checkout, hidden from git, without overwriting', async () => {
+    const a = saveAttachment(sat, 'pic.png', b64('one'))
+    const b = saveAttachment(sat, 'pic.png', b64('two'))
+    expect(a.path).toBe('.tuska-attachments/pic.png')
+    expect(b.name).toBe('pic-2.png')
+    expect(b.path).toBe('.tuska-attachments/pic-2.png')
+    expect(fs.readFileSync(path.join(sat, a.path), 'utf8')).toBe('one')
+    expect(String(git(sat, 'status --porcelain'))).toBe('')
+    saveAttachment(sat, 'x.txt', b64('x'))
+    expect(fs.readFileSync(path.join(sat, '.git/info/exclude'), 'utf8').match(/tuska-attachments/g)).toHaveLength(1) // added once
+  })
+  it('cleans awkward names so nothing escapes the folder', () => {
+    expect(safeAttachmentName('../../etc/passwd')).toBe('passwd')
+    expect(safeAttachmentName('..\\evil.sh')).toBe('evil.sh')
+    expect(safeAttachmentName('.hidden')).toBe('hidden')
+    expect(safeAttachmentName('')).toBe('file')
+    expect(safeAttachmentName('a b$%.png')).toBe('a b_.png')
+  })
+  it('refuses a file over the limit and a missing payload', () => {
+    expect(() => saveAttachment(sat, 'big.bin', Buffer.alloc(MAX_ATTACHMENT_BYTES + 1).toString('base64'))).toThrow(/too large/)
+    expect(() => saveAttachment(sat, 'a', undefined)).toThrow()
+  })
+})
+
+describe('attached images sent inline', () => {
+  const base = () => ({ taskId: 't1', cwd: sat, sessionId: '11111111-1111-4111-8111-111111111111', prompt: 'p' })
+  const png = Buffer.from('not really a png').toString('base64')
+  it('reads the named images for every harness, with the file path for those that take a path', () => {
+    const a = saveAttachment(sat, 'pic.PNG', png)
+    expect(validateSend(root, { ...base(), images: [a.path] }).req.images).toEqual([{ mediaType: 'image/png', data: png, path: fs.realpathSync(path.join(sat, a.path)), name: 'pic.PNG' }])
+    expect(validateSend(root, { ...base(), images: [] }).req.images).toBeUndefined()
+    for (const harness of ['claude', 'codex', 'copilot', 'pi']) expect(validateSend(root, { ...base(), harness, images: [a.path] }).req.images).toHaveLength(1)
+  })
+  it('refuses paths outside the attachment folder, odd types and bad shapes', () => {
+    saveAttachment(sat, 'doc.pdf', png)
+    expect(() => validateSend(root, { ...base(), images: ['README.md'] })).toThrow(/Invalid image path/)
+    expect(() => validateSend(root, { ...base(), images: ['.tuska-attachments/../README.md'] })).toThrow()
+    expect(() => validateSend(root, { ...base(), images: ['.tuska-attachments/doc.pdf'] })).toThrow(/inline/)
+    expect(() => validateSend(root, { ...base(), images: ['.tuska-attachments/missing.png'] })).toThrow()
+    expect(() => validateSend(root, { ...base(), images: 'x' })).toThrow(/Invalid images/)
+  })
+  it('chooses inline only for supported image types under the size limit', () => {
+    expect(inlineImageType('a.png', 10)).toBe('image/png')
+    expect(inlineImageType('a.JPG', 10)).toBe('image/jpeg')
+    expect(inlineImageType('a.pdf', 10)).toBeUndefined()
+    expect(inlineImageType('noext', 10)).toBeUndefined()
+    expect(inlineImageType('a.png', MAX_INLINE_IMAGE_BYTES + 1)).toBeUndefined()
+  })
+  it('builds the one stream-json line, images before text', () => {
+    const line = streamJsonPrompt('hi', [{ mediaType: 'image/png', data: 'QQ==' }])
+    expect(line.endsWith('\n')).toBe(true)
+    expect(JSON.parse(line)).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QQ==' } }, { type: 'text', text: 'hi' }] } })
   })
 })

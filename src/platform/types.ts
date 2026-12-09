@@ -24,6 +24,8 @@ export interface SendPromptRequest {
   model?: string
   /** Effort level for `--effort`; omitted for Claude's default. */
   effort?: string
+  /** Attached images (checkout-relative paths in the attachment folder) to give the model inline. Claude Code only for now. */
+  images?: string[]
   /** A session that can only look (read files, read-only git), never change anything or ask for approval. Claude Code only. */
   readOnly?: boolean
 }
@@ -404,6 +406,8 @@ export interface Platform {
   /** Saves text over a file in a task's checkout. Reports a conflict (writing nothing) if the file changed since `baseVersion`, unless `force`. */
   writeCheckoutFile(req: { cwd: string; path: string; text: string; baseVersion: string; force?: boolean }): Promise<FileWriteResult>
   /** Sends a prompt to the task's agent session (rejects if busy or no checkout). */
+  /** Saves a pasted or dropped file (base64) in the checkout where the agent can read it; resolves to its checkout-relative path. */
+  attachFile(req: { cwd: string; name: string; data: string }): Promise<{ path: string; name: string; size: number }>
   sendPrompt(req: SendPromptRequest): Promise<void>
   /** Sends one anonymous usage report (see src/model/telemetry.ts). Resolves true only if it was accepted; absent where the app cannot send. */
   sendTelemetry?(report: ClientReport): Promise<boolean>

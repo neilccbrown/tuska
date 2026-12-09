@@ -225,6 +225,8 @@ export const de: Messages = {
   'a11y.resize': 'Bereichsgröße ändern',
   'chat.commands': 'Slash-Befehle',
   'chat.input': 'Eingabe',
+  'chat.attachments': 'Angehängte Dateien',
+  'chat.attachment.remove': '{name} entfernen',
   'nav.tasks': 'Projekte und Aufgaben',
   'settings.sections': 'Einstellungsbereiche',
   'chat.transcript': 'Unterhaltung',

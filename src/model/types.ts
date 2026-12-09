@@ -13,7 +13,7 @@ export interface TokenUsage {
 
 /** One entry in a task's transcript. `kind` decides how it is rendered (see display.ts). */
 export type ChatMessage =
-  | { kind: 'user'; text: string }
+  | { kind: 'user'; text: string; /** Attached images sent with it (checkout paths), so a resend carries them again. */ images?: string[] }
   | { kind: 'assistant'; text: string }
   | { kind: 'thinking'; text: string }
   /** The agent's account of how it checked its work (split from the end of a reply). */
@@ -210,8 +210,10 @@ export interface Task {
   engagements?: Task[]
   /** Unsent text in the prompt box. */
   draft: string
+  /** Files pasted or dropped into the prompt box and not yet sent; already saved in the checkout, listed in the prompt when it is sent. */
+  attachments?: { name: string; path: string; /** Set when the agent is given the image itself, not just the path. */ inline?: boolean }[]
   /** Messages written while the agent was busy: each is sent, in order, once it is ready. */
-  queued?: { id: string; text: string }[]
+  queued?: { id: string; text: string; images?: string[] }[]
   /** An Engage conversation only: when its last message arrived or was sent (ms since epoch). */
   lastAt?: number
   /** When the current run started (ms since epoch); set when a prompt is sent. */

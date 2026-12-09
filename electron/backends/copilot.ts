@@ -13,7 +13,7 @@ import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendReques
 
 export interface CopilotSessionLike {
   on(handler: (event: { type: string; data?: any }) => void): () => void
-  send(options: { prompt: string }): Promise<unknown>
+  send(options: { prompt: string; attachments?: { type: 'blob'; data: string; mimeType: string; displayName?: string }[] }): Promise<unknown>
   abort(): Promise<void>
   disconnect(): Promise<void>
 }
@@ -297,7 +297,7 @@ export class CopilotBackend implements AgentBackend {
         for (const e of translateCopilotEvent(ev, state)) ctx.emit(e)
       })
       if (aborted) return finish(null, '')
-      await session.send({ prompt: req.prompt })
+      await session.send({ prompt: req.prompt, ...(req.images?.length ? { attachments: req.images.map((i) => ({ type: 'blob' as const, data: i.data, mimeType: i.mediaType, displayName: i.name })) } : {}) })
     }
 
     go().then(

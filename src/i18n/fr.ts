@@ -225,6 +225,8 @@ export const fr: Messages = {
   'a11y.resize': 'Redimensionner le volet',
   'chat.commands': 'Commandes slash',
   'chat.input': 'Invite',
+  'chat.attachments': 'Fichiers joints',
+  'chat.attachment.remove': 'Retirer {name}',
   'shortcuts.title': 'Raccourcis clavier',
   'shortcuts.action': 'Action',
   'shortcuts.keys': 'Touches',
