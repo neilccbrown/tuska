@@ -297,7 +297,7 @@ export const fr: Messages = {
   'app.taskExplain': 'Une tâche est une session d’IA (généralement de courte durée) pour travailler sur un point précis.',
   'app.noTasks': 'Pour commencer, ajoutez une tâche à ce projet',
   'app.noTasksMany': 'Cliquez sur « ajouter une tâche » à gauche, sous un projet, pour créer une nouvelle tâche',
-  'approval.wants': 'Claude veut utiliser {tool} et a besoin de votre permission :',
+  'approval.wants': '{agent} veut utiliser {tool} et a besoin de votre permission :',
   'approval.allowed.task': 'Autorisé pour cette tâche',
   'approval.allowed': 'Autorisé',
   'approval.denied': 'Refusé',

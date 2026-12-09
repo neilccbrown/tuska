@@ -298,7 +298,7 @@ export const en = {
   'app.taskExplain': 'A task is an AI session (usually short-lived) for working on one item.',
   'app.noTasks': 'To get started, add a task to this project',
   'app.noTasksMany': 'Click add task on the left-hand side for a project to add a new task',
-  'approval.wants': 'Claude wants to use {tool} and needs your permission:',
+  'approval.wants': '{agent} wants to use {tool} and needs your permission:',
   'approval.allowed.task': 'Allowed for this task',
   'approval.allowed': 'Allowed',
   'approval.denied': 'Denied',

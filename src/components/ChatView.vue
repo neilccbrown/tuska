@@ -23,6 +23,7 @@ import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHO
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
 const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; releaseQueue: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
+const agentLabel = computed(() => harnessLabel(harnessOf(props.task)))
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
@@ -342,9 +343,9 @@ const diff = computed(() => {
       <p v-else-if="!task.messages.length" class="hint">{{ t('chat.hint.start') }}</p>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
-          <TranscriptItem v-for="e in g.entries" :key="e.index" :data-msg-index="e.index" :item="e.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
+          <TranscriptItem v-for="e in g.entries" :key="e.index" :data-msg-index="e.index" :item="e.item" :root="root" :agent="agentLabel" @decide="(i, m) => emit('decide', i, m)" />
         </div>
-        <TranscriptItem v-else :data-msg-index="g.entry.index" :item="g.entry.item" :root="root" @decide="(i, m) => emit('decide', i, m)" />
+        <TranscriptItem v-else :data-msg-index="g.entry.index" :item="g.entry.item" :root="root" :agent="agentLabel" @decide="(i, m) => emit('decide', i, m)" />
       </template>
       <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">{{ t('chat.working') }}<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else-if="task.status === 'background'">{{ t('chat.background') }}</template><template v-else>{{ t('chat.waiting') }}</template>
         <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>

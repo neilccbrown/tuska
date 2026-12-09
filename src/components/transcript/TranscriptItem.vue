@@ -12,7 +12,7 @@ import QuestionCard from './QuestionCard.vue'
 import { parseQuestions, QUESTION_TOOL } from '../../model/questions'
 import ToolBody from './ToolBody.vue'
 
-const props = defineProps<{ item: ChatMessage; root?: string }>()
+const props = defineProps<{ item: ChatMessage; root?: string; agent?: string }>()
 const emit = defineEmits<{ decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 
 const mode = computed(() => displayFor(props.item))
@@ -87,7 +87,7 @@ const bashKind = computed(() => {
       <Markdown v-else-if="item.kind === 'verification'" class="pad" :source="item.text" />
       <ToolBody v-else-if="item.kind === 'tool'" :tool="item" :root="root" />
       <QuestionCard v-else-if="item.kind === 'approval' && item.toolName === QUESTION_TOOL" :item="item" @decide="emit('decide', item, $event)" />
-      <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" :root="root" @decide="emit('decide', item, $event)" />
+      <ApprovalCard v-else-if="item.kind === 'approval'" :item="item" :root="root" :agent="agent" @decide="emit('decide', item, $event)" />
       <div v-else-if="item.kind === 'session'" class="plain dim">{{ item.model }} · {{ item.toolCount }} tools · {{ item.cwd }}</div>
       <ul v-else-if="item.kind === 'summary'" class="denials">
         <li v-if="!item.denials.length" class="dim">{{ t('head.noDenials') }}</li>

@@ -4,7 +4,7 @@ import type { ChatMessage } from '../../model/types'
 import { t } from '../../i18n'
 
 type Approval = Extract<ChatMessage, { kind: 'approval' }>
-const props = defineProps<{ item: Approval; root?: string }>()
+const props = defineProps<{ item: Approval; root?: string; agent?: string }>()
 const emit = defineEmits<{ decide: [mode: 'once' | 'task' | 'deny'] }>()
 
 const allowOnce = ref<HTMLButtonElement>()
@@ -15,7 +15,7 @@ const description = computed(() => (typeof props.item.input.description === 'str
 const rest = computed(() => JSON.stringify(props.item.input, null, 2))
 const result = computed(() => ({ allowed: props.item.remembered ? t('approval.allowed.task') : t('approval.allowed'), denied: t('approval.denied'), cancelled: t('approval.cancelled') } as Record<string, string>)[props.item.state])
 // The sentence has the tool name in bold in the middle, so translate it whole and split around a marker.
-const wants = computed(() => t('approval.wants', { tool: '\u0000' }).split('\u0000'))
+const wants = computed(() => t('approval.wants', { agent: props.agent ?? 'Claude Code', tool: '\u0000' }).split('\u0000'))
 </script>
 
 <template>

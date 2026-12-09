@@ -297,7 +297,7 @@ export const de: Messages = {
   'app.taskExplain': 'Eine Aufgabe ist eine KI-Sitzung (meist kurzlebig), in der Sie an einem Punkt arbeiten.',
   'app.noTasks': 'Fügen Sie zum Start diesem Projekt eine Aufgabe hinzu',
   'app.noTasksMany': 'Klicken Sie links bei einem Projekt auf „Aufgabe hinzufügen“, um eine neue Aufgabe anzulegen',
-  'approval.wants': 'Claude möchte {tool} verwenden und braucht Ihre Erlaubnis:',
+  'approval.wants': '{agent} möchte {tool} verwenden und braucht Ihre Erlaubnis:',
   'approval.allowed.task': 'Für diese Aufgabe erlaubt',
   'approval.allowed': 'Erlaubt',
   'approval.denied': 'Abgelehnt',
