@@ -40,7 +40,7 @@ Tuska currently has quite a limited focus that suits me specifically:
  - No support for task sync between devices.
  - Focus on small-team or solo projects with rapid AI-based development.
 
-I may or may not generalise some of this in future.
+I may or may not generalise some of this in future.  You can add an issue if there's something you'd particularly like to see.
 
 ## How exactly are tasks kept separate?
 
@@ -50,7 +50,7 @@ This does mean each task takes up a chunk of disk space.  When you are finished 
 
 ## Can't I do all this with command line Git and multiple terminal windows already?
 
-Sure, nothing here is new by itself.  This system is just trying to make my common workflow patterns faster and more automated.  The manual method was to make a new clone or forever be switching branches and stashing changes; now I click a "New task" button and can easily switch between tasks and remove them once complete.  I find it simpler to work with new clones than with new local branches.  You can still push to different remote branches if you tell the AI to do so.
+Sure, nothing here is new by itself.  This system is just trying to make my common workflow patterns faster and more automated.  The manual method was to make a new clone or forever be switching branches and stashing changes; now I click a "New task" button and can easily switch between tasks and remove them once complete.  I find it simpler to work with new clones than with new local branches within one clone.  For my web projects it's also important that Tuska keeps all the dev servers on separate ports too.
 
 ## Isn't this very similar to the existing tool X?
 
@@ -64,9 +64,9 @@ I had been finding traditional IDEs to be less useful for me in the age of AI co
 
 I wanted to call this something like "Tasker" but those names were already taken.  Tuska sounds similar but wasn't taken, and who doesn't like tusked animals?  Googling revealed that Tuska is the Finnish word for terrible pain, which seemed like an ideal name for a tool I'd make.  I'm not precious about pronunciation; I pronounce it like busker, but tooska also works.
 
-## And the ghastly icon?
+## And the icon?
 
-I asked the AI for an icon and it was rubbish at it.  But along the way I discovered ["Head of a Walrus"](https://en.wikipedia.org/wiki/Head_of_a_Walrus) which is a notoriously bad drawing of a Walrus from 1521.  Wikipedia says "The drawing is generally considered as not successful; and is viewed as a curious attempted depiction that is neither aesthetically pleasing nor anatomically true to life" which again felt ideal for a tool I'd make.
+While looking for public domain walrus pictures for an icon, I discovered ["Head of a Walrus"](https://en.wikipedia.org/wiki/Head_of_a_Walrus) which is a notoriously bad drawing of a walrus from 1521.  Wikipedia says "The drawing is generally considered as not successful; and is viewed as a curious attempted depiction that is neither aesthetically pleasing nor anatomically true to life" which again felt ideal for a tool I'd make.
 
 Plus, the idea of someone who once briefly saw a dead walrus and drew a bad picture of what they imagined it looked like when it was alive in order to convey it to others seemed like a suitable metaphor for AI coding.
 
@@ -78,7 +78,7 @@ No.  I think we need better legislation on its environmental effects, and I worr
 
 ## Are you an AI coding expert?
 
-Absolutely not.  I'm still fumbling around trying to understand all of it.  I feel like many others are in the same boat.
+Absolutely not.  I'm still fumbling around trying to understand all of its capabilities and implications.  I feel like many others are in the same boat.
 
 ## Can you add these ten features, or accept my PRs for them?
 
