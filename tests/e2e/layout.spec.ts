@@ -62,33 +62,33 @@ test('the base font size is set once on the root and everything scales from it',
   expect(await size('.add-project')).toBeCloseTo(before * 2, 1) // sizes follow the root
 })
 
-test('in a narrow pane the model and effort dropdowns shrink to just their names', async ({ page }) => {
+test('the agent, model and effort dropdowns are stacked in a right-hand column of at most 40% of the header, with the rest to their left', async ({ page }) => {
   await newTask(page)
+  const agent = page.getByTestId('agent-select')
   const model = page.getByTestId('model-select')
   const effort = page.getByTestId('effort-select')
-  const wide = (await model.boundingBox())!.width
-  await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
+  for (const width of [1280, 860]) {
+    await page.setViewportSize({ width, height: 800 })
+    const head = (await page.locator('.chat header').boundingBox())!
+    const [a, m, e] = [(await agent.boundingBox())!, (await model.boundingBox())!, (await effort.boundingBox())!]
+    expect(a.y).toBeLessThan(m.y) // stacked in that order
+    expect(m.y).toBeLessThan(e.y)
+    expect(a.x).toBeCloseTo(m.x, 0)
+    expect(a.width).toBeLessThanOrEqual(head.width * 0.4)
+    const title = (await page.locator('.chat header h2').boundingBox())!
+    expect(title.x + title.width).toBeLessThanOrEqual(a.x) // everything else is to the left
+    expect(title.height).toBeLessThan(30) // and the title stays on one line
+  }
+})
 
-  await page.setViewportSize({ width: 760, height: 800 }) // leaves the chat well under 520px beside the task list
-  await expect(model.locator('xpath=..')).toHaveClass(/compact/)
-  await expect(effort.locator('xpath=..')).toHaveClass(/compact/)
-  expect((await model.boundingBox())!.width).toBeLessThan(wide - 20)
-  await expect(model.locator('xpath=..')).toHaveAttribute('data-face', 'Model')
-  await expect(effort.locator('xpath=..')).toHaveAttribute('data-face', 'Effort')
-  await expect(model).toHaveAttribute('title', /now: /) // the current choice moves to the tooltip
-  await model.selectOption({ index: 1 }) // and they still work
-  await expect(model).not.toHaveValue('')
-
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
-  await expect(model).not.toHaveAttribute('title', /now: /)
-
-  // Not narrow by the numbers (the header is over 520px), but the dropdowns would still take a big share of it.
-  await page.setViewportSize({ width: 860, height: 800 })
-  await expect(model.locator('xpath=..')).toHaveClass(/compact/)
-  expect((await page.locator('.chat header').boundingBox())!.width).toBeGreaterThan(560)
-  // And the title keeps room: it stays on one line.
-  expect((await page.locator('.chat header h2').boundingBox())!.height).toBeLessThan(30)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(model.locator('xpath=..')).not.toHaveClass(/compact/)
+test('the agent can be changed until the first message is sent, and is then fixed', async ({ page }) => {
+  await newTask(page)
+  const agent = page.getByTestId('agent-select')
+  await expect(agent).toBeEnabled()
+  await agent.selectOption('codex')
+  await expect(page.getByTestId('model-select')).toBeHidden() // Claude's model and effort do not apply to Codex
+  await agent.selectOption('claude')
+  await expect(page.getByTestId('model-select')).toBeVisible()
+  await ask(page, 'hello', false)
+  await expect(agent).toBeDisabled()
 })

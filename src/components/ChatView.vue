@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ExternalLinkIcon from './ExternalLinkIcon.vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { doneWhenFor } from '../model/finish'
 import type { DoneWhen } from '../model/types'
@@ -17,7 +17,8 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
-import { capabilitiesOf } from '../model/harness'
+import type { HarnessId } from '../../electron/agentEvents'
+import { capabilitiesOf, harnessLabel, harnessOf, HARNESS_IDS } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
@@ -26,35 +27,6 @@ const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
 
 const descOpen = ref(false)
-
-// When the pane is narrow, or the model and effort dropdowns would take too much of the header (a long model name can
-// do that in a pane that is not so narrow), they shrink to just their names ("Model", "Effort"); the current choice is
-// then in their tooltip. The dropdowns' natural width is measured whenever they are showing in full.
-const COMPACT_BELOW_PX = 520
-const COMPACT_SHARE = 0.4
-const head = ref<HTMLElement>()
-const choices = ref<HTMLElement>()
-const compact = ref(false)
-let naturalChoicesWidth = 0
-let headObserver: ResizeObserver | undefined
-function measure() {
-  if (!head.value) return
-  if (!compact.value && choices.value) naturalChoicesWidth = choices.value.offsetWidth
-  const narrow = head.value.clientWidth - 32 < COMPACT_BELOW_PX || naturalChoicesWidth > (head.value.clientWidth - 32) * COMPACT_SHARE
-  // Changing `compact` resizes what is being observed, so apply it a frame later (avoids "ResizeObserver loop" warnings).
-  requestAnimationFrame(() => { compact.value = narrow })
-}
-onMounted(() => {
-  if (typeof ResizeObserver === 'undefined') return
-  headObserver = new ResizeObserver(measure)
-  if (head.value) headObserver.observe(head.value)
-  if (choices.value) headObserver.observe(choices.value)
-})
-onUnmounted(() => headObserver?.disconnect())
-watch(choices, (el) => { if (el) headObserver?.observe(el) }) // the dropdowns only exist once the task has a type
-// A different choice can be wider or narrower: look again.
-watch([() => props.task.model, () => props.task.effort, () => props.task.id], () => nextTick(measure))
-const choiceLabel = (choice: string, fallback: string) => choice || fallback
 
 // The one-time question "how do you start this project's dev server?", prefilled with the best guess.
 const suggestions = computed(() => props.task.setup?.devCommands ?? [])
@@ -239,6 +211,9 @@ async function copyPath(path: string) {
 
 /** What the dropdowns show: the task's own choice, else its project's (or the central) default. */
 const modelValue = computed({ get: () => props.task.model ?? aiFor(props.project).model, set: (v: string) => { props.task.model = v } })
+/** The coding agent: chosen per task until the first message is sent, then fixed (a session cannot move between agents). New tasks start with the project's (or central) setting. */
+const agentValue = computed({ get: () => harnessOf(props.task), set: (v: HarnessId) => { props.task.harness = v === 'claude' ? undefined : v } })
+const agentLocked = computed(() => props.task.sessionStarted || props.task.messages.some((m) => m.kind === 'user'))
 const effortValue = computed({ get: () => props.task.effort ?? aiFor(props.project).effort, set: (v: string) => { props.task.effort = v } })
 
 const toolError = ref('')
@@ -260,27 +235,11 @@ const diff = computed(() => {
 
 <template>
   <div class="chat">
-    <header ref="head">
+    <header>
+      <div class="head-main">
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
         <span v-if="diff" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ t('chat.diff.sr', { added: diff.added, removed: diff.removed }) }}</span></span>
-        <span v-if="capabilitiesOf(task).effort" ref="choices" class="agent-choice">
-          <span class="agent-selects">
-          <span class="sel" :class="{ compact }" data-face="Model">
-            <select v-model="modelValue" data-testid="model-select" :aria-label="t('chat.model.aria')" :title="t('chat.model.title') + (compact ? t('chat.now', { value: choiceLabel(modelValue, defaultModelLabel()) }) : '')">
-              <option value="">{{ t('chat.model.option', { value: defaultModelLabel() }) }}</option>
-              <option v-for="m in MODEL_CHOICES" :key="m" :value="m">{{ t('chat.model.option', { value: m }) }}</option>
-            </select>
-          </span>
-          <span class="sel" :class="{ compact }" data-face="Effort">
-            <select v-model="effortValue" data-testid="effort-select" :aria-label="t('chat.effort.aria')" :title="t('chat.effort.title') + (compact ? t('chat.now', { value: choiceLabel(effortValue, defaultEffortLabel()) }) : '')">
-              <option value="">{{ t('chat.effort.option', { value: defaultEffortLabel() }) }}</option>
-              <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
-            </select>
-          </span>
-          </span>
-          <small v-if="isBusy(task)" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
-        </span>
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : t('chat.desc.expand')" role="button" tabindex="0" :aria-expanded="descOpen" :aria-label="`${t('chat.descToggle')}: ${task.description}`" @click="descOpen = !descOpen" @keydown.enter.prevent="descOpen = !descOpen" @keydown.space.prevent="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
@@ -345,6 +304,23 @@ const diff = computed(() => {
       </form>
       <pre v-if="showRunLog && task.run?.log.length" class="dev-log-pre" data-testid="run-log">{{ task.run.log.join('\n') }}</pre>
       <pre v-if="showDevLog && task.devServer?.log.length" class="dev-log-pre" data-testid="dev-log">{{ task.devServer.log.join('\n') }}</pre>
+      </div>
+      <div class="agent-choice">
+        <select v-model="agentValue" data-testid="agent-select" :disabled="agentLocked" :aria-label="t('chat.agent.aria')" :title="agentLocked ? t('chat.agent.locked') : t('chat.agent.title')">
+          <option v-for="h in HARNESS_IDS" :key="h" :value="h">{{ t('chat.agent.option', { value: harnessLabel(h) }) }}</option>
+        </select>
+        <template v-if="capabilitiesOf(task).effort">
+          <select v-model="modelValue" data-testid="model-select" :aria-label="t('chat.model.aria')" :title="t('chat.model.title')">
+            <option value="">{{ t('chat.model.option', { value: defaultModelLabel() }) }}</option>
+            <option v-for="m in MODEL_CHOICES" :key="m" :value="m">{{ t('chat.model.option', { value: m }) }}</option>
+          </select>
+          <select v-model="effortValue" data-testid="effort-select" :aria-label="t('chat.effort.aria')" :title="t('chat.effort.title')">
+            <option value="">{{ t('chat.effort.option', { value: defaultEffortLabel() }) }}</option>
+            <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
+          </select>
+        </template>
+        <small v-if="isBusy(task)" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
+      </div>
     </header>
 
     <div ref="transcript" class="transcript" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" :aria-label="t('chat.transcript')" :aria-busy="isBusy(task) && task.status === 'running' ? true : undefined">
@@ -422,18 +398,14 @@ const diff = computed(() => {
 .finish-card p { margin: 0; color: var(--fg-dim); overflow-wrap: anywhere; }
 .title-row { display: flex; align-items: baseline; gap: 12px; }
 .title-row h2 { min-width: 0; }
-.agent-choice { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
-.agent-selects { display: flex; gap: 6px; }
+.head-main { flex: 1 1 0; min-width: 0; }
+.agent-choice { flex: 0 1 auto; max-width: 40%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .pending-note { color: var(--muted, var(--fg)); opacity: 0.7; font-size: 0.8rem; }
-.sel { position: relative; display: inline-flex; }
-.sel.compact select { width: 5.4rem; color: transparent; }
-.sel.compact select option { color: var(--fg); background: var(--bg); }
-.sel.compact::after { content: attr(data-face); position: absolute; left: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--fg); font-size: 0.923rem; }
-.agent-choice select { font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+.agent-choice select { width: 100%; min-width: 0; text-overflow: ellipsis; font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
 .diffstat .add { color: var(--c-done); }
 .diffstat .del { color: var(--c-error); }
-header { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+header { display: flex; align-items: flex-start; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
 h2 { margin: 0; font-size: 1.077rem; }
 .desc { margin: 4px 0 0; min-height: 24px; color: var(--fg); cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
 .desc.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
