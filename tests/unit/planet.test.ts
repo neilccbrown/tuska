@@ -443,7 +443,7 @@ describe('removing a checkout safely', () => {
 
 describe('changing a project\'s origin', () => {
   /** A second repository that is a copy of the first (a fork or a move), and one with an unrelated history. */
-  const mirror = () => { const d = makeRepo(); made.push(d); fs.rmSync(d, { recursive: true, force: true }); git(path.dirname(origin), `clone -q ${origin} ${d}`); return d }
+  const mirror = () => { const parent = tmpDir('tuska-repo-'); made.push(parent); const d = path.join(parent, 'clone'); git(parent, `clone -q ${origin} ${d}`); return d }
   // (Identical content and timestamps would give the very same root commit, so reword it.)
   const unrelated = () => { const d = makeRepo(); made.push(d); git(d, '-c user.name=t -c user.email=t@t commit -q --amend -m unrelated-root'); return d }
   const alternates = (sat: string) => fs.readFileSync(path.join(sat, '.git/objects/info/alternates'), 'utf8').split('\n').filter(Boolean).map((p) => path.normalize(p))
@@ -512,8 +512,8 @@ describe('origin, upstream and planet remotes', () => {
   /** A repository sharing origin's history, standing in for the project's upstream (origin being a fork of it). */
   let up: string, upUrl: string
   beforeEach(() => {
-    up = tmpDir('tuska-up-'); made.push(up)
-    fs.rmSync(up, { recursive: true }); git(root, `clone -q ${origin} ${up}`)
+    const parent = tmpDir('tuska-up-'); made.push(parent); up = path.join(parent, 'clone')
+    git(root, `clone -q ${origin} ${up}`)
     git(up, 'config user.email t@example.com'); git(up, 'config user.name T')
     upUrl = `file://${up}`
   })
