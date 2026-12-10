@@ -60,7 +60,7 @@ test('VDU mode is green monospace on black, with square buttons, and is remember
   await expect(html).toHaveAttribute('data-theme', 'vdu')
   expect((await style('dialog[open] .hint')).color).toBe('rgb(92, 138, 104)') // clearly dimmer than the main green
   await dialog.getByRole('tab', { name: 'Prompts' }).click()
-  expect(await dialog.locator('textarea').first().evaluate((el) => getComputedStyle(el, '::placeholder').color)).toBe('rgb(92, 138, 104)')
+  expect(await dialog.locator('textarea[placeholder]').first().evaluate((el) => getComputedStyle(el, '::placeholder').color)).toBe('rgb(92, 138, 104)')
   expect(await style('body')).toMatchObject({ color: 'rgb(51, 255, 102)', background: 'rgb(0, 0, 0)' })
   expect((await style('body')).font).toContain('monospace')
   await page.keyboard.press('Escape')
@@ -126,7 +126,7 @@ test('the Prompts tab configures the Upload button centrally, with an optional p
   await dialog.getByRole('tab', { name: 'Prompts' }).click()
   await expect(dialog.getByLabel('Contribute button prompt (all projects)')).toHaveValue('Commit and push to main')
   await dialog.getByLabel('Contribute button prompt (all projects)').fill('Ship it centrally')
-  await expect(dialog.getByRole('checkbox')).toHaveCount(0) // overrides live in the project's own dialog
+  await expect(dialog.getByRole('checkbox', { name: /Override/ })).toHaveCount(0) // overrides live in the project's own dialog
   await dialog.getByRole('button', { name: 'Close' }).click()
   const projectDialog = await openProjectSettings(page)
   await projectDialog.getByRole('tab', { name: 'Prompts' }).click()
@@ -640,13 +640,14 @@ test('the Engage tab sets the instructions and the starters for every project, a
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('tab', { name: 'Engage' }).click()
-  // The built-in texts are shown as placeholders, and they are about architecture.
+  // The built-in texts are shown as real, editable text, and they are about architecture; Reset only works once one is changed.
   const instructions = dialog.getByLabel('Engage pane instructions (Engage)')
-  await expect(instructions).toHaveValue('')
-  await expect(instructions).toHaveAttribute('placeholder', /architecture/)
+  await expect(instructions).toHaveValue(/architecture/)
+  await expect(dialog.getByTestId('engage-instructions-reset')).toBeDisabled()
   await instructions.fill('Engage custom rules')
   await dialog.getByLabel('Quiz me on these changes (Engage)').fill('my own quiz prompt')
-  await expect(dialog.getByLabel('Quiz me on the project (Engage)')).toHaveValue('')
+  await expect(dialog.getByLabel('Quiz me on the project (Engage)')).toHaveValue(/how this project works/)
+  await expect(dialog.getByTestId('engage-instructions-reset')).toBeEnabled()
   await dialog.getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('button', { name: 'Engage', exact: true }).click()
@@ -670,14 +671,113 @@ test('the Engage tab sets the instructions and the starters for every project, a
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await dialog.getByRole('tab', { name: 'Engage' }).click()
   await expect(dialog.getByLabel('Quiz me on these changes (Engage)')).toHaveValue('my own quiz prompt')
-  await dialog.getByLabel('Quiz me on these changes (Engage)').fill('')
-  await expect(dialog.getByLabel('Quiz me on these changes (Engage)')).toHaveValue('')
+  await dialog.getByTestId('engage-quiz-change-reset').click()
+  await expect(dialog.getByLabel('Quiz me on these changes (Engage)')).not.toHaveValue('my own quiz prompt')
 
   // Projects have no Engage tab of their own.
   await dialog.getByRole('button', { name: 'Close' }).click()
   const projectDialog = await openProjectSettings(page)
   await expect(projectDialog.getByRole('tab', { name: 'Prompts' })).toBeVisible()
   await expect(projectDialog.getByRole('tab', { name: 'Engage' })).toHaveCount(0)
+})
+
+test('the Prompts tab shows the Verification request after the Contribute prompt, as real text that Reset restores', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('tab', { name: 'Prompts' }).click()
+  const legends = await dialog.locator('legend').allTextContents()
+  expect(legends.indexOf('Verification')).toBe(legends.indexOf('Contribute button prompt') + 1)
+
+  const enabled = dialog.getByTestId('verification-enabled')
+  const box = dialog.getByLabel('Your own wording for the Verification request')
+  const reset = dialog.getByTestId('verification-reset')
+  // The built-in wording is real text in an editable box, and there is nothing to reset yet.
+  await expect(enabled).toBeChecked()
+  await expect(box).toHaveValue(/Only when the final reply to a user prompt followed a substantial piece of work/)
+  await expect(box).toBeEditable()
+  await expect(reset).toBeDisabled()
+  expect(await box.evaluate((el) => getComputedStyle(el).fontFamily)).not.toMatch(/mono|courier/i) // styled like the other boxes
+
+  // Editing enables Reset; Reset restores the built-in text.
+  await box.fill('My own Verification wording: use "## Verification".')
+  await expect(reset).toBeEnabled()
+  await reset.click()
+  await expect(box).toHaveValue(/Only when the final reply/)
+  await expect(reset).toBeDisabled()
+
+  // Typing the built-in text back by hand counts as the built-in text again.
+  const builtIn = await box.inputValue()
+  await box.fill('changed')
+  await expect(reset).toBeEnabled()
+  await box.fill(builtIn)
+  await expect(reset).toBeDisabled()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tuska.verification') ?? '{}').text)).toBe('')
+
+  // An emptied box stays empty and editable, and Reset brings the built-in text back.
+  await box.fill('')
+  await expect(box).toHaveValue('')
+  await expect(box).toBeEditable()
+  await expect(reset).toBeEnabled()
+  await box.pressSequentially('Typed from scratch')
+  await expect(box).toHaveValue('Typed from scratch')
+  await reset.click()
+  await expect(box).toHaveValue(builtIn)
+
+  // Switching the request off disables the box and Reset; switching it on again keeps the wording.
+  await box.fill('Kept wording')
+  await enabled.uncheck()
+  await expect(box).toBeDisabled()
+  await expect(reset).toBeDisabled()
+  await enabled.check()
+  await expect(box).toBeEnabled()
+  await expect(box).toHaveValue('Kept wording')
+
+  // The wording is remembered after a restart, and Reset is available for it.
+  await page.waitForTimeout(500)
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await dialog.getByRole('tab', { name: 'Prompts' }).click()
+  await expect(box).toHaveValue('Kept wording')
+  await expect(reset).toBeEnabled()
+
+  // It is a global setting only: projects have no version of it.
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await addProject(page)
+  const projectDialog = await openProjectSettings(page)
+  await projectDialog.getByRole('tab', { name: 'Prompts' }).click()
+  await expect(projectDialog.getByTestId('verification-enabled')).toHaveCount(0)
+})
+
+test('the Verification setting decides what the agent is asked for', async ({ page }) => {
+  await addProject(page)
+  await newTask(page)
+  const open = async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    await dialog.getByRole('tab', { name: 'Prompts' }).click()
+    return dialog
+  }
+  const reportFor = async (n: number) => {
+    await ask(page, `which verification ${n}`)
+    return page.getByText('Verification request:').last()
+  }
+  await expect(await reportFor(1)).toContainText('built-in')
+
+  let dialog = await open()
+  await dialog.getByLabel('Your own wording for the Verification request').fill('Finish with a "## Verification" section of one line.')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(await reportFor(2)).toContainText('custom')
+
+  dialog = await open()
+  await dialog.getByTestId('verification-enabled').uncheck()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(await reportFor(3)).toContainText('off')
+
+  dialog = await open()
+  await dialog.getByTestId('verification-enabled').check()
+  await dialog.getByTestId('verification-reset').click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(await reportFor(4)).toContainText('built-in')
 })
 
 test('a project’s dev server command is set in its Tools settings', async ({ page }) => {

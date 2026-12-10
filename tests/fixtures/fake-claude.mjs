@@ -267,6 +267,9 @@ process.stdin.on('end', async () => {
   const instrReport = /which instructions/i.test(prompt)
     ? `\n\nInstructions: ${/Additional instructions from the user:\n([^\n]*)/.exec(flag('--append-system-prompt') ?? '')?.[1] ?? 'none'}`
     : ''
+  const verifReport = /which verification/i.test(prompt)
+    ? `\n\nVerification request: ${(() => { const p = flag('--append-system-prompt') ?? ''; return !/## Verification|Verification section/.test(p) ? 'off' : /Only when the final reply/.test(p) ? 'built-in' : 'custom' })()}`
+    : ''
   const readOnlyReport = flag('--tools') ? `\n\nRead-only: tools=${flag('--tools')} mode=${flag('--permission-mode')} approval=${flag('--permission-prompt-tool') ? 'yes' : 'no'}` : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
   // Like the real agent, it gives a title and description only when the system prompt asks for them (the task has none yet).
@@ -274,7 +277,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(!asked ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${readOnlyReport}${imageReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

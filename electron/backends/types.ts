@@ -17,6 +17,8 @@ export interface SendRequest {
   named?: boolean
   /** The user's own extra instructions, appended to the system prompt after ours. */
   extraInstructions?: string
+  /** The "## Verification" request: false leaves it out, a string is the user's own wording, absent is the built-in one. */
+  verification?: string | false
   /** A model name or alias the harness understands; its own default when absent. */
   model?: string
   /** Claude only: a session that may look at the checkout (read files, read-only git) but change nothing and never asks for approval. */

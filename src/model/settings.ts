@@ -159,6 +159,32 @@ export function instructionsFor(project?: Overrides): string {
   return (project?.prompts?.instructions ?? prompts.value.instructions).trim()
 }
 
+// ---- Verification ----
+
+/** `text` is the user's own wording; blank means the built-in one. */
+export interface VerificationSetting { enabled: boolean; text: string }
+const VERIFICATION_KEY = 'tuska.verification'
+
+function loadVerification(): VerificationSetting {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VERIFICATION_KEY) ?? '{}') ?? {}
+    return { enabled: saved.enabled !== false, text: typeof saved.text === 'string' ? saved.text : '' }
+  } catch { return { enabled: true, text: '' } }
+}
+
+/** Whether the agent is asked to end substantial replies with a "## Verification" section, and optionally the user's own wording for that request (blank means the built-in one). */
+export const verification = ref<VerificationSetting>(loadVerification())
+
+watch(verification, (v) => {
+  try { localStorage.setItem(VERIFICATION_KEY, JSON.stringify(v)) } catch { /* keep for this session only */ }
+}, { deep: true })
+
+/** What to send with a prompt: false to turn the Verification request off, the user's wording, or undefined for the built-in one. */
+export function verificationFor(): string | false | undefined {
+  if (!verification.value.enabled) return false
+  return verification.value.text.trim() || undefined
+}
+
 // ---- Coding agent ----
 
 const HARNESS_KEY = 'tuska.harness'

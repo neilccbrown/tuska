@@ -8,7 +8,7 @@ import { capabilitiesOf, harnessOf } from './harness'
 import { inlineImageType } from '../../electron/attachments'
 import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
-import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor } from './settings'
+import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor, verificationFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
@@ -985,7 +985,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false, images?: str
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
+    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }

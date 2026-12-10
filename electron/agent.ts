@@ -391,6 +391,11 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
     if (!Number.isInteger(req.devPort) || (req.devPort as number) < 1024 || (req.devPort as number) > 65535) throw new Error('Invalid dev port')
     devPort = req.devPort as number
   }
+  let verification: string | false | undefined
+  if (req.verification !== undefined && req.verification !== null) {
+    if (req.verification !== false && (typeof req.verification !== 'string' || req.verification.length > 20000)) throw new Error('Invalid verification setting')
+    verification = req.verification
+  }
   let extraInstructions: string | undefined
   if (req.extraInstructions !== undefined && req.extraInstructions !== null) {
     if (typeof req.extraInstructions !== 'string' || req.extraInstructions.length > 20000) throw new Error('Invalid extra instructions')
@@ -409,7 +414,7 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
   if (req.harness !== undefined && req.harness !== null && !isHarnessId(req.harness)) throw new Error('Invalid coding agent')
   const harness = isHarnessId(req.harness) ? req.harness : undefined
   const images = harnessImages(cwd, req.images, harness)
-  return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, ...(req.named === true ? { named: true } : {}), extraInstructions, model, effort, ...(req.readOnly === true ? { readOnly: true } : {}), ...(images.length ? { images } : {}) } }
+  return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, ...(req.named === true ? { named: true } : {}), extraInstructions, ...(verification !== undefined ? { verification } : {}), model, effort, ...(req.readOnly === true ? { readOnly: true } : {}), ...(images.length ? { images } : {}) } }
 }
 
 /** Reads the attached images named in a send request (checkout-relative paths inside the attachment folder). Nothing for a harness that cannot take them inline. */

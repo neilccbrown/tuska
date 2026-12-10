@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendedSystemPrompt, APPENDED_SYSTEM_PROMPT } from '../../electron/prompts'
+import { appendedSystemPrompt, APPENDED_SYSTEM_PROMPT, DEFAULT_VERIFICATION } from '../../electron/prompts'
 import { systemPromptFor } from '../../electron/backends/prompt'
 import { extractEffortEstimate, extractTaskMeta, splitVerification } from '../../src/model/events'
 
@@ -7,6 +7,28 @@ import { extractEffortEstimate, extractTaskMeta, splitVerification } from '../..
 describe('appended system prompt', () => {
   it('asks for the Verification section', () => {
     expect(APPENDED_SYSTEM_PROMPT).toContain('## Verification')
+  })
+  it('can leave the Verification section out, or use the user\'s own wording, and still asks for task-meta', () => {
+    const off = appendedSystemPrompt(false, false)
+    expect(off).not.toContain('Verification')
+    expect(off).toContain('<task-meta>')
+    const custom = appendedSystemPrompt(false, 'Add a "## Verification" section with one line.')
+    expect(custom).toContain('with one line')
+    expect(custom).not.toContain('Only when the final reply')
+  })
+  it('uses the built-in Verification wording by default, and keeps its heading', () => {
+    expect(appendedSystemPrompt(false)).toBe(appendedSystemPrompt(false, undefined))
+    expect(appendedSystemPrompt(false)).toContain(DEFAULT_VERIFICATION)
+    expect(DEFAULT_VERIFICATION).toContain('"## Verification"')
+    expect(appendedSystemPrompt(false, '   ')).toContain(DEFAULT_VERIFICATION) // blank custom text falls back
+  })
+  it('sends the Verification choice through systemPromptFor', () => {
+    const base = { cwd: '/x', sessionId: 's', resume: false, prompt: 'p' }
+    expect(systemPromptFor({ ...base })).toContain(DEFAULT_VERIFICATION)
+    expect(systemPromptFor({ ...base, verification: false })).not.toContain('Verification')
+    const custom = systemPromptFor({ ...base, verification: 'Be brief under "## Verification".' })
+    expect(custom).toContain('Be brief under')
+    expect(custom).not.toContain(DEFAULT_VERIFICATION)
   })
   it('asks for a task-meta block with all three states and the title/description fields', () => {
     expect(APPENDED_SYSTEM_PROMPT).toContain('<task-meta>')

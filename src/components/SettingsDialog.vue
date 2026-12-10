@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, type AiChoice, type PromptKey } from '../model/settings'
+import { DEFAULT_VERIFICATION } from '../../electron/prompts'
+import ResettablePrompt from './ResettablePrompt.vue'
+import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
 import { platform } from '../platform'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
@@ -395,12 +397,13 @@ watch(() => props.open, (open) => {
               <legend>{{ e.label }}</legend>
               <label class="stack">
                 <span class="hint">{{ e.hint }}</span>
-                <textarea v-model="engagePrompts[e.key]" :aria-label="t('settings.engage.aria', { label: e.label })" :rows="e.rows" spellcheck="true" :placeholder="e.placeholder" />
+                <ResettablePrompt v-model="engagePrompts[e.key]" :default-text="e.placeholder" :label="t('settings.engage.aria', { label: e.label })" :rows="e.rows" :testid="`engage-${e.key}`" />
               </label>
             </fieldset>
           </template>
           <template v-if="section === 'prompts'">
-            <fieldset v-for="e in entries" :key="e.key">
+            <template v-for="e in entries" :key="e.key">
+            <fieldset>
               <legend>{{ e.label }}</legend>
               <label v-if="!project" class="stack">
                 <span>{{ t('settings.allProjects') }} <span class="hint">— {{ e.hint }}</span></span>
@@ -426,6 +429,13 @@ watch(() => props.open, (open) => {
                 </div>
               </template>
             </fieldset>
+            <fieldset v-if="e.key === 'upload' && !project">
+              <legend>{{ t('settings.verification') }}</legend>
+              <label><input v-model="verification.enabled" type="checkbox" data-testid="verification-enabled"> {{ t('settings.verification.label') }}</label>
+              <p class="hint">{{ t('settings.verification.hint') }}</p>
+              <ResettablePrompt v-model="verification.text" :default-text="DEFAULT_VERIFICATION" :label="t('settings.verification.textAria')" :disabled="!verification.enabled" testid="verification" />
+            </fieldset>
+            </template>
           </template>
         </div>
       </div>

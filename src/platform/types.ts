@@ -20,6 +20,8 @@ export interface SendPromptRequest {
   named?: boolean
   /** The user's own extra system-prompt instructions (central setting or the project's override). */
   extraInstructions?: string
+  /** The "## Verification" request: false leaves it out, a string is the user's own wording, absent is the built-in one. */
+  verification?: string | false
   /** Model alias for `--model`; omitted for Claude's default. */
   model?: string
   /** Effort level for `--effort`; omitted for Claude's default. */

@@ -59,6 +59,19 @@ describe('validating the port from the renderer', () => {
   })
 })
 
+describe('verification setting', () => {
+  const base = () => ({ taskId: 't1', cwd, sessionId: SESSION, resume: false, prompt: 'hi' })
+  it('validateSend passes false and custom wording through, and leaves it out when absent', () => {
+    expect(validateSend(root, { ...base(), verification: false }).req.verification).toBe(false)
+    expect(validateSend(root, { ...base(), verification: 'My wording' }).req.verification).toBe('My wording')
+    expect('verification' in validateSend(root, base()).req).toBe(false)
+    expect('verification' in validateSend(root, { ...base(), verification: null }).req).toBe(false)
+  })
+  it('rejects anything else, and over-long text', () => {
+    for (const bad of [true, 5, {}, 'x'.repeat(20001)]) expect(() => validateSend(root, { ...base(), verification: bad })).toThrow('Invalid verification setting')
+  })
+})
+
 describe('extra instructions', () => {
   it('validateSend trims them, drops blanks and rejects non-strings', () => {
     const base = () => ({ taskId: 't1', cwd, sessionId: SESSION, resume: false, prompt: 'hi' })
