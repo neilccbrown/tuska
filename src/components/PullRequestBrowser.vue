@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { t } from '../i18n'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { platform, type PullRequest, type PullRequestList } from '../platform'
 import ExternalLinkIcon from './ExternalLinkIcon.vue'
 import { ago } from '../model/ago'
+import { canSignInToGitLab, gitlabSignIns, openGitLabSignIn, signInHostIn } from '../model/gitlab'
 
 /** Repositories whose pull requests can be browsed, default first (upstream when the project has one, else origin). */
 const props = defineProps<{ sources: { label: string; url: string }[]; projectName: string }>()
@@ -14,11 +15,13 @@ const sourceIndex = ref(0)
 const search = ref('')
 const state = ref<State>('open')
 const pulls = ref<PullRequest[]>([])
-const meta = ref<Pick<PullRequestList, 'forgeName' | 'project' | 'authenticated' | 'signIn' | 'viewer'>>()
+const meta = ref<Pick<PullRequestList, 'forgeName' | 'project' | 'authenticated' | 'signIn' | 'signInHost' | 'viewer'>>()
 const hasMore = ref(false)
 const page = ref(1)
 const loading = ref(false)
 const error = ref('')
+/** A private GitLab project cannot be listed without signing in: the GitLab to offer that for. */
+const errorSignIn = computed(() => (canSignInToGitLab() ? signInHostIn(error.value) : undefined))
 
 // A newer request makes older ones irrelevant (typing quickly, switching filters).
 let generation = 0
@@ -45,6 +48,8 @@ function more() { page.value++; void load(false) }
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(search, () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300) })
 watch([state, sourceIndex], () => load(true))
+// Signed in to (or out of) a GitLab: list again with the new access.
+watch(gitlabSignIns, () => load(true))
 onMounted(() => load(true))
 onUnmounted(() => { clearTimeout(timer); generation++ })
 
@@ -58,7 +63,7 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
       <h2>{{ t('pulls.title') }}</h2>
       <p class="sub">
         {{ projectName }}<template v-if="meta"> · {{ meta.forgeName }} {{ meta.project }}</template>
-        <template v-if="meta && meta.authenticated === false"> · <template v-for="(part, n) in t('issues.anon', { cmd: '\u0000' }).split('\u0000')" :key="n"><code v-if="n">{{ meta.signIn ?? 'gh auth login' }}</code>{{ part }}</template></template>
+        <template v-if="meta && meta.authenticated === false"> · <template v-if="meta.signInHost">{{ t('gitlab.anon') }}<template v-if="canSignInToGitLab()"> <button type="button" class="link" data-testid="gitlab-sign-in-list" @click="openGitLabSignIn(meta.signInHost)">{{ t('gitlab.signInShort') }}</button></template></template><template v-else><template v-for="(part, n) in t('issues.anon', { cmd: '\u0000' }).split('\u0000')" :key="n"><code v-if="n">{{ meta.signIn ?? 'gh auth login' }}</code>{{ part }}</template></template></template>
       </p>
       <div class="controls">
         <select v-if="sources.length > 1" v-model="sourceIndex" :aria-label="t('pulls.source')">
@@ -73,7 +78,7 @@ const labelStyle = (c?: string) => (c && /^[0-9a-f]{6}$/i.test(c) ? { borderColo
       </div>
     </div>
     <div class="list" role="list">
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="error" class="error" role="alert">{{ error }}<template v-if="errorSignIn"> <button type="button" class="link" data-testid="gitlab-sign-in-list" @click="openGitLabSignIn(errorSignIn)">{{ t('gitlab.signInShort') }}</button></template></p>
       <div v-for="p in pulls" :key="p.id" class="pull" :class="{ mine: p.assignedToMe }" role="listitem">
         <button class="review" @click="emit('pick', p)">{{ t('pulls.review') }}</button>
         <div class="main">
@@ -125,4 +130,5 @@ button:hover { border-color: var(--c-running); }
 .more { margin-top: 10px; }
 .empty { color: var(--fg-dim); }
 .error { color: var(--c-error); }
+button.link { padding: 0; border: none; background: none; color: var(--c-running); text-decoration: underline; }
 </style>

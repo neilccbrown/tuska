@@ -98,6 +98,26 @@ async function glFetch(repo: Pick<GitLabRepo, 'base' | 'host'>, endpoint: string
 }
 
 /**
+ * POST to a GitLab API with a JSON body, through the `glab` CLI only. It writes on the user's behalf, and the in-app
+ * sign-in is deliberately read-only (see GITLAB_SCOPE), so a write needs their own `glab` login.
+ */
+export async function glPost(repo: Pick<GitLabRepo, 'host'>, endpoint: string, body: unknown): Promise<any> {
+  const glab = resolveBinary('glab')
+  if (!glab) throw new Error(`This needs the \`glab\` command, signed in to ${repo.host} (run \`glab auth login --hostname ${repo.host}\`), but \`glab\` was not found.`)
+  return new Promise((resolve, reject) => {
+    const child = execFile(glab, ['api', '--hostname', repo.host, '--method', 'POST', '--header', 'Content-Type: application/json', '--input', '-', endpoint], { timeout: 30000, maxBuffer: 16 * 1024 * 1024, env: { ...buildEnv('agent'), NO_PROMPT: '1' } }, (err, stdout, stderr) => {
+      if (err) {
+        const msg = `${stderr}\n${stdout}`.trim() || err.message
+        return reject(new Error(/401|unauthorized|auth login|not logged in|no token/i.test(msg) ? `You are not signed in to \`glab\` for ${repo.host} (run \`glab auth login --hostname ${repo.host}\`).` : msg))
+      }
+      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('Unexpected response from GitLab')) }
+    })
+    child.stdin?.on('error', () => { /* the process failed early; the callback reports why */ })
+    child.stdin?.end(JSON.stringify(body))
+  })
+}
+
+/**
  * GET from a GitLab API as text, with the user's sign-in when there is one (refreshed once if GitLab turns it down), else
  * anonymously. Unlike glGet it returns any answer, errors included, and does not parse it: for a CI job's log.
  */

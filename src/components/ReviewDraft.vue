@@ -6,6 +6,7 @@ import ExternalLinkIcon from './ExternalLinkIcon.vue'
 
 /** The comments the agent proposed on a pull request, to send to GitHub as a draft (pending) review. */
 const props = defineProps<{ task: Task }>()
+const forge = () => (props.task.pullRequest?.forge === 'gitlab' ? 'GitLab' : 'GitHub')
 
 async function send() {
   await fileReviewDraft(props.task)
@@ -30,12 +31,12 @@ async function send() {
     </ul>
     <p v-if="task.reviewDraft.error" class="error" role="alert">{{ task.reviewDraft.error }}</p>
     <div v-if="task.reviewDraft.state === 'filed' && task.reviewDraft.result" class="filed" role="status">
-      <strong>{{ t('review.filed') }}</strong>
+      <strong>{{ t('review.filed', { forge: forge() }) }}</strong>
       <span v-if="task.reviewDraft.result.unplaced"> {{ t('review.filed.unplaced', { n: task.reviewDraft.result.unplaced }) }}</span>
-      <a :href="task.reviewDraft.result.pageUrl" target="_blank" rel="noopener noreferrer">{{ t('review.open') }}&nbsp;<ExternalLinkIcon class="external" /></a>
+      <a :href="task.reviewDraft.result.pageUrl" target="_blank" rel="noopener noreferrer">{{ t('review.open', { forge: forge() }) }}&nbsp;<ExternalLinkIcon class="external" /></a>
     </div>
     <button v-else type="button" class="send" data-testid="review-send" :disabled="task.reviewDraft.state === 'filing' || (!task.reviewDraft.comments.length && !task.reviewDraft.summary)" @click="send">
-      {{ task.reviewDraft.state === 'filing' ? t('review.sending') : t('review.send') }}
+      {{ task.reviewDraft.state === 'filing' ? t('review.sending') : t('review.send', { forge: forge() }) }}
     </button>
   </section>
 </template>

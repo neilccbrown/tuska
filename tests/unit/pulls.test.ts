@@ -2,9 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ghGet = vi.fn()
 const ghPost = vi.fn()
+const glGet = vi.fn()
+const glPost = vi.fn()
+vi.mock('../../electron/gitlab', async (orig) => ({ ...(await orig<typeof import('../../electron/gitlab')>()), glGet: (...a: unknown[]) => glGet(...a), glPost: (...a: unknown[]) => glPost(...a) }))
 vi.mock('../../electron/github', async (orig) => ({ ...(await orig<typeof import('../../electron/github')>()), ghGet: (...a: unknown[]) => ghGet(...a), ghPost: (...a: unknown[]) => ghPost(...a) }))
 
-import { createDraftReview, diffLines, githubPullSearchQuery, listPullRequests, mapGitHubPulls, parsePullUrl, placeComments, reviewBody, validateReviewComments } from '../../electron/pulls'
+import { createDraftReview, diffLines, diffMap, gitlabPosition, mapGitLabMergeRequests, parseMergeRequestUrl, githubPullSearchQuery, listPullRequests, mapGitHubPulls, parsePullUrl, placeComments, reviewBody, validateReviewComments } from '../../electron/pulls'
 
 const item = (n: number, over: Record<string, unknown> = {}) => ({
   number: n, title: `PR ${n}`, html_url: `https://github.com/o/r/pull/${n}`, state: 'open', user: { login: 'ann' }, assignees: [], labels: [], updated_at: '2026-01-01T00:00:00Z', comments: 1, pull_request: {}, ...over,
@@ -68,11 +71,11 @@ describe('listPullRequests', () => {
     expect(r.viewer).toBeUndefined()
     expect(r.pulls[0].assignedToMe).toBe(false)
   })
-  it('rejects bad requests and repositories that are not on GitHub', async () => {
+  it('rejects bad requests and repositories that are on neither forge', async () => {
     await expect(listPullRequests({})).rejects.toThrow(/No repository URL/)
     await expect(listPullRequests({ repoUrl: 'https://github.com/o/r', state: 'x' })).rejects.toThrow(/Bad pull request state/)
     await expect(listPullRequests({ repoUrl: 'https://github.com/o/r', page: 0 })).rejects.toThrow(/Bad page/)
-    await expect(listPullRequests({ repoUrl: 'https://gitlab.com/o/r' })).rejects.toThrow(/only supported for GitHub/)
+    await expect(listPullRequests({ repoUrl: '/home/me/repo' })).rejects.toThrow(/only supported for GitHub and GitLab/)
   })
 })
 
@@ -158,7 +161,7 @@ describe('createDraftReview', () => {
     await expect(createDraftReview({ url, summary: 's', comments: [] })).rejects.toThrow(/not signed in/)
   })
   it('refuses a bad address, bad comments, or nothing to file, without calling GitHub', async () => {
-    await expect(createDraftReview({ url: 'https://github.com/o/r/issues/5', comments: [] })).rejects.toThrow(/pull request address/)
+    await expect(createDraftReview({ url: 'https://github.com/o/r/issues/5', comments: [] })).rejects.toThrow(/merge request address/)
     await expect(createDraftReview({ url, comments: [{ path: 'a', line: 0, body: 'x' }] })).rejects.toThrow(/line number/)
     await expect(createDraftReview({ url, comments: [] })).rejects.toThrow(/Nothing to file/)
     await expect(createDraftReview({ url, summary: 5, comments: [] })).rejects.toThrow(/Bad summary/)
@@ -167,5 +170,143 @@ describe('createDraftReview', () => {
   it('does not trust a review link that is not https', async () => {
     ghPost.mockResolvedValueOnce({ html_url: 'javascript:alert(1)' })
     expect((await createDraftReview({ url, summary: 's' })).reviewUrl).toBeUndefined()
+  })
+})
+
+const mr = (n: number, over: Record<string, unknown> = {}) => ({
+  iid: n, title: `MR ${n}`, web_url: `https://gitlab.com/g/s/p/-/merge_requests/${n}`, state: 'opened', author: { username: 'ann' }, assignees: [], labels: [], updated_at: '2026-01-01T00:00:00Z', user_notes_count: 2, ...over,
+})
+
+describe('mapGitLabMergeRequests', () => {
+  it('uses !numbers, maps the states, drafts and labels, and marks those assigned to the signed-in user', () => {
+    const [a, b, c, d] = mapGitLabMergeRequests([
+      mr(1, { assignees: [{ username: 'Bob' }], draft: true, labels: [{ name: 'bug', color: '#d73a4a' }, 'plain'] }),
+      mr(2, { state: 'merged' }), mr(3, { state: 'closed' }), mr(4, { state: 'locked', work_in_progress: true }),
+    ], 'bob')
+    expect(a).toMatchObject({ key: '!1', forge: 'gitlab', state: 'open', draft: true, assignedToMe: true, assignees: ['Bob'], author: 'ann', comments: 2, labels: [{ name: 'bug', color: 'd73a4a' }, { name: 'plain', color: undefined }] })
+    expect([b.state, c.state, d.state]).toEqual(['merged', 'closed', 'closed'])
+    expect(d.draft).toBe(true)
+    expect(b.assignedToMe).toBe(false)
+  })
+  it('skips malformed entries and non-https links, and rejects a non-list', () => {
+    expect(mapGitLabMergeRequests([null, { iid: 'x' }, mr(1, { web_url: 'javascript:alert(1)' }), mr(2)]).map((x) => x.id)).toEqual(['2'])
+    expect(() => mapGitLabMergeRequests({})).toThrow(/Unexpected response/)
+  })
+})
+
+describe('listPullRequests on GitLab', () => {
+  beforeEach(() => {
+    glGet.mockReset()
+    glGet.mockImplementation(async (_r: unknown, path: string, _q: unknown, via?: { auth: boolean }) => {
+      if (via) via.auth = true
+      return path === 'user' ? { username: 'bob' } : Array.from({ length: 30 }, (_, i) => mr(i + 1, i ? {} : { assignees: [{ username: 'bob' }] }))
+    })
+  })
+  it('lists merge requests newest first with the viewer, and offers another page when this one is full', async () => {
+    const r = await listPullRequests({ repoUrl: 'https://gitlab.com/g/s/p.git', state: 'open', search: ' cache ' })
+    expect(r).toMatchObject({ forge: 'gitlab', forgeName: 'GitLab', project: 'g/s/p', viewer: 'bob', hasMore: true, authenticated: true })
+    expect(r.signInHost).toBeUndefined()
+    expect(r.pulls[0].assignedToMe).toBe(true)
+    expect(glGet).toHaveBeenCalledWith(expect.objectContaining({ base: 'https://gitlab.com' }), 'projects/g%2Fs%2Fp/merge_requests', expect.objectContaining({ state: 'opened', order_by: 'updated_at', search: 'cache', page: '1' }), expect.anything())
+  })
+  it('passes the other states through', async () => {
+    await listPullRequests({ repoUrl: 'https://gitlab.com/g/p', state: 'closed' })
+    await listPullRequests({ repoUrl: 'https://gitlab.com/g/p', state: 'all' })
+    expect(glGet.mock.calls.filter((c) => c[1].endsWith('merge_requests')).map((c) => c[2].state)).toEqual(['closed', 'all'])
+  })
+  it('offers a sign-in when answered anonymously, and does not trust a username then', async () => {
+    glGet.mockImplementation(async (_r: unknown, path: string) => (path === 'user' ? { username: 'bob' } : [mr(1, { assignees: [{ username: 'bob' }] })]))
+    const r = await listPullRequests({ repoUrl: 'https://gitlab.com/g/p' })
+    expect(r).toMatchObject({ authenticated: false, signInHost: 'https://gitlab.com', hasMore: false })
+    expect(r.viewer).toBeUndefined()
+    expect(r.pulls[0].assignedToMe).toBe(false)
+  })
+  it('lists them even when the user cannot be looked up', async () => {
+    glGet.mockImplementation(async (_r: unknown, path: string, _q: unknown, via?: { auth: boolean }) => { if (path === 'user') throw new Error('401'); if (via) via.auth = true; return [mr(1)] })
+    expect((await listPullRequests({ repoUrl: 'https://gitlab.com/g/p' })).pulls).toHaveLength(1)
+  })
+})
+
+describe('GitLab positions', () => {
+  const file = { oldPath: 'old/a.ts', map: diffMap(PATCH) }
+  const refs = { base_sha: 'b', start_sha: 's', head_sha: 'h' }
+  const c = (line: number, side: 'LEFT' | 'RIGHT') => ({ path: 'a.ts', line, side, body: 'x' })
+  it('pairs unchanged lines across the two sides, and leaves added and removed ones unpaired', () => {
+    const { left, right } = diffMap(PATCH)
+    expect(right.get(11)).toBeUndefined() // added
+    expect(right.has(11)).toBe(true)
+    expect(right.get(13)).toBe(12) // "tail": old 12, new 13
+    expect(left.get(12)).toBe(13)
+    expect(left.has(11) && left.get(11) === undefined).toBe(true) // removed
+  })
+  it('gives an added line only a new line, a removed one only an old line, and an unchanged one both', () => {
+    expect(gitlabPosition(c(11, 'RIGHT'), file, refs)).toEqual({ position_type: 'text', ...refs, old_path: 'old/a.ts', new_path: 'a.ts', new_line: 11 })
+    expect(gitlabPosition(c(11, 'LEFT'), file, refs)).toEqual({ position_type: 'text', ...refs, old_path: 'old/a.ts', new_path: 'a.ts', old_line: 11 })
+    expect(gitlabPosition(c(13, 'RIGHT'), file, refs)).toMatchObject({ new_line: 13, old_line: 12 })
+    expect(gitlabPosition(c(12, 'LEFT'), file, refs)).toMatchObject({ old_line: 12, new_line: 13 })
+  })
+})
+
+describe('parseMergeRequestUrl', () => {
+  it('accepts a merge request address in a nested group, with or without a trailing page', () => {
+    expect(parseMergeRequestUrl('https://gitlab.com/g/s/p/-/merge_requests/7')).toEqual({ remote: { base: 'https://gitlab.com', host: 'gitlab.com', path: 'g/s/p' }, number: 7, url: 'https://gitlab.com/g/s/p/-/merge_requests/7' })
+    expect(parseMergeRequestUrl('https://git.example.org:8443/g/p/-/merge_requests/7/diffs#x')?.url).toBe('https://git.example.org:8443/g/p/-/merge_requests/7')
+  })
+  it('rejects anything else', () => {
+    for (const u of ['https://gitlab.com/g/p/-/issues/7', 'https://gitlab.com/g/p/merge_requests/7', 'https://gitlab.com/g/p/-/merge_requests/x', 'ftp://gitlab.com/g/p/-/merge_requests/7', 'https://gitlab.com/../p/-/merge_requests/7', undefined, 3]) expect(parseMergeRequestUrl(u)).toBeUndefined()
+  })
+})
+
+describe('createDraftReview on GitLab', () => {
+  const url = 'https://gitlab.com/g/p/-/merge_requests/7'
+  const api = 'projects/g%2Fp/merge_requests/7'
+  beforeEach(() => {
+    glGet.mockReset(); glPost.mockReset()
+    glGet.mockImplementation(async (_r: unknown, path: string) => {
+      if (path === `${api}/diffs`) return [{ old_path: 'old.ts', new_path: 'a.ts', diff: PATCH }, { old_path: 'x', new_path: 'x' }]
+      if (path === `${api}/versions`) return [{ base_commit_sha: 'b', start_commit_sha: 's', head_commit_sha: 'h' }, { head_commit_sha: 'older' }]
+      throw new Error(`unexpected ${path}`)
+    })
+    glPost.mockResolvedValue({ id: 1 })
+  })
+  it('creates one draft note per comment on the diff (so nothing is published), then one overall note', async () => {
+    const r = await createDraftReview({ url, summary: 'Overall.', comments: [{ path: 'a.ts', line: 11, body: 'Added' }, { path: 'a.ts', line: 99, body: 'Off diff' }] })
+    expect(r).toEqual({ pageUrl: `${url}/diffs`, placed: 1, unplaced: 1 })
+    expect(glPost.mock.calls.map((c) => c[1])).toEqual([`${api}/draft_notes`, `${api}/draft_notes`])
+    expect(glPost.mock.calls[0][0]).toMatchObject({ host: 'gitlab.com' })
+    expect(glPost.mock.calls[0][2]).toEqual({ note: 'Added', position: { position_type: 'text', base_sha: 'b', start_sha: 's', head_sha: 'h', old_path: 'old.ts', new_path: 'a.ts', new_line: 11 } })
+    expect(glPost.mock.calls[1][2]).toEqual({ note: 'Overall.\n\nComments that could not be attached to a line of the diff:\n\n- `a.ts:99`: Off diff' })
+  })
+  it('files no overall note when there is nothing to say in it', async () => {
+    await createDraftReview({ url, comments: [{ path: 'a.ts', line: 11, body: 'Added' }] })
+    expect(glPost).toHaveBeenCalledTimes(1)
+  })
+  it('falls back to the older changes endpoint', async () => {
+    glGet.mockImplementation(async (_r: unknown, path: string) => {
+      if (path === `${api}/diffs`) throw new Error('404 Not Found')
+      if (path === `${api}/changes`) return { changes: [{ old_path: 'a.ts', new_path: 'a.ts', diff: PATCH }] }
+      return [{ base_commit_sha: 'b', start_commit_sha: 's', head_commit_sha: 'h' }]
+    })
+    expect((await createDraftReview({ url, comments: [{ path: 'a.ts', line: 11, body: 'x' }] })).placed).toBe(1)
+  })
+  it('stops at once, creating nothing, when the first comment is refused (not signed in, no access)', async () => {
+    glPost.mockRejectedValue(new Error('You are not signed in to `glab`'))
+    await expect(createDraftReview({ url, summary: 's', comments: [{ path: 'a.ts', line: 11, body: 'x' }, { path: 'a.ts', line: 12, body: 'y' }] })).rejects.toThrow(/not signed in/)
+    expect(glPost).toHaveBeenCalledTimes(1)
+  })
+  it('moves a later refused comment into the overall note', async () => {
+    glPost.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('bad position')).mockResolvedValueOnce({})
+    const r = await createDraftReview({ url, summary: 's', comments: [{ path: 'a.ts', line: 11, body: 'ok' }, { path: 'a.ts', line: 12, body: 'refused' }] })
+    expect(r).toEqual({ pageUrl: `${url}/diffs`, placed: 1, unplaced: 1 })
+    expect(glPost.mock.calls[2][2].note).toContain('`a.ts:12`: refused')
+  })
+  it('says what was created when only the overall note fails', async () => {
+    glPost.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('boom'))
+    await expect(createDraftReview({ url, summary: 's', comments: [{ path: 'a.ts', line: 11, body: 'ok' }] })).rejects.toThrow(/1 draft comments were created, but the overall comment could not be: boom/)
+  })
+  it('refuses a version list it cannot use', async () => {
+    glGet.mockImplementation(async (_r: unknown, path: string) => (path.endsWith('/diffs') ? [] : []))
+    await expect(createDraftReview({ url, summary: 's' })).rejects.toThrow(/Unexpected response/)
+    expect(glPost).not.toHaveBeenCalled()
   })
 })

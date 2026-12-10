@@ -192,7 +192,7 @@ export interface Task {
   /** True while a "review a pull request" task is still choosing the pull request. */
   pickingPullRequest?: boolean
   /** The pull request a "review a pull request" task is about. */
-  pullRequest?: { url: string; key: string; title: string }
+  pullRequest?: { url: string; key: string; title: string; /** Absent in tasks saved before GitLab was supported (so GitHub). */ forge?: 'github' | 'gitlab' }
   /** The comments the agent proposed on that pull request in its latest review, for the user to file as a draft review on GitHub. */
   reviewDraft?: ReviewDraft
   /** How the checkout was prepared (dependencies installed, ...). */

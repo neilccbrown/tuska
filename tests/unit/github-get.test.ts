@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../electron/agent', () => ({ resolveBinary: () => undefined }))
 
 import { ghGet, ghPost } from '../../electron/github'
+import { glPost } from '../../electron/gitlab'
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 
@@ -49,6 +50,16 @@ describe('ghPost', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     await expect(ghPost('repos/o/r/pulls/1/reviews', { body: 'x' })).rejects.toThrow(/`gh` was not found/)
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('glPost', () => {
+  it('needs the glab CLI and names the host to sign in to: the in-app sign-in is read-only', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(glPost({ host: 'git.example.org' }, 'projects/1/merge_requests/2/draft_notes', { note: 'x' })).rejects.toThrow(/glab auth login --hostname git\.example\.org/)
     expect(fetchMock).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })

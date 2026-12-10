@@ -188,7 +188,9 @@ export interface IssueQuery {
 /** A pull request, for the "review a pull request" picker. */
 export interface PullRequest {
   id: string
+  /** "#123" on GitHub, "!123" on GitLab. */
   key: string
+  forge: 'github' | 'gitlab'
   title: string
   url: string
   state: 'open' | 'closed' | 'merged'
@@ -230,6 +232,8 @@ export interface PullRequestList {
   viewer?: string
   authenticated?: boolean
   signIn?: string
+  /** When fetched anonymously from a GitLab: its address (`https://host`), to sign in to from inside the app. */
+  signInHost?: string
 }
 
 export interface IssueList {
@@ -414,9 +418,9 @@ export interface Platform {
   listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
-  /** Lists the repository's pull requests (GitHub only; rejects otherwise). */
+  /** Lists the repository's pull (GitHub) or merge (GitLab) requests; rejects for any other host. */
   listPullRequests(req: IssueQuery): Promise<PullRequestList>
-  /** Files comments on a pull request as a pending (draft) review, visible only to the user until they submit it on GitHub. Needs a signed-in `gh`. */
+  /** Files comments on a pull or merge request as a draft review, visible only to the user until they submit it. Needs their own signed-in `gh` or `glab`. */
   createDraftReview(req: DraftReviewRequest): Promise<DraftReviewResult>
   /** The GitLabs the app is signed in to, or has an Application ID for. Absent where the app has no backend. */
   gitlabAccounts?(): Promise<GitLabAccounts>

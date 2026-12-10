@@ -463,7 +463,7 @@ export const pullRequestPrompt = (prefix: string, pr: Pick<PullRequest, 'key' | 
 /** The user picked a pull request: put the review request in the prompt box (to read and send) and open the chat. */
 export function pickPullRequest(task: Task, pr: PullRequest) {
   task.draft = pullRequestPrompt(taskTypeById('review-pr').promptPrefix, pr, reviewPromptText())
-  task.pullRequest = { url: pr.url, key: pr.key, title: pr.title }
+  task.pullRequest = { url: pr.url, key: pr.key, title: pr.title, forge: pr.forge }
   task.reviewDraft = undefined
   task.pickingPullRequest = undefined
 }

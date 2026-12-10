@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { addProject, freshApp, prompt, clickNewTask } from './helpers'
 
 const pr = (n: number, title: string, over = {}) => ({
-  id: String(n), key: `#${n}`, title, url: `https://github.com/up/stream/pull/${n}`, state: 'open', draft: false,
+  id: String(n), key: `#${n}`, forge: 'github', title, url: `https://github.com/up/stream/pull/${n}`, state: 'open', draft: false,
   author: 'ann', assignees: [], assignedToMe: false, updatedAt: new Date().toISOString(), comments: 0, labels: [], ...over,
 })
 const list = (pulls: unknown[], over = {}) => ({ forge: 'github', forgeName: 'GitHub', project: 'up/stream', pulls, hasMore: false, authenticated: true, viewer: 'me', ...over })
@@ -185,4 +185,47 @@ test('the draft survives switching tasks, and is not offered for other kinds of 
   await expect(page.getByTestId('review-draft')).toBeHidden()
   await page.locator('.task').first().click()
   await expect(page.getByTestId('review-draft')).toBeVisible()
+})
+
+const mrItem = (n: number, title: string, over = {}) => pr(n, title, { key: `!${n}`, forge: 'gitlab', url: `https://gitlab.com/up/stream/-/merge_requests/${n}`, ...over })
+const glList = (pulls: unknown[], over = {}) => list(pulls, { forge: 'gitlab', forgeName: 'GitLab', ...over })
+
+test('a GitLab project lists merge requests (!numbers), and reviewing one offers a draft review on GitLab', async ({ page }) => {
+  const filed: any[] = []
+  await page.route('**/api/pulls', (route) => route.fulfill({ json: glList([mrItem(5, 'Add caching', { assignedToMe: true, assignees: ['me'] }), mrItem(4, 'Other')]) }))
+  await page.route('**/api/pulls/draft-review', (route) => {
+    filed.push(route.request().postDataJSON())
+    return route.fulfill({ json: { pageUrl: 'https://gitlab.com/up/stream/-/merge_requests/5/diffs', placed: 2, unplaced: 0 } })
+  })
+  await page.context().route('https://gitlab.com/**', (route) => route.fulfill({ body: '<title>MR diffs</title>', contentType: 'text/html' }))
+  await clickNewTask(page)
+  await page.getByRole('button', { name: /Review a pull request/ }).click()
+  await expect(page.getByText('GitLab up/stream')).toBeVisible()
+  const rows = page.locator('.pulls').getByRole('listitem')
+  await expect(rows.filter({ hasText: '!5' })).toHaveCount(1)
+  expect(await rows.filter({ hasText: 'Add caching' }).locator('.title').evaluate((el) => getComputedStyle(el).fontWeight)).toBe('700')
+  await rows.filter({ hasText: 'Add caching' }).getByRole('button', { name: 'Review', exact: true }).click()
+  await expect(prompt(page)).toHaveValue(/^Please review the following pull request: !5 Add caching \(by ann\)\nhttps:\/\/gitlab\.com\/up\/stream\/-\/merge_requests\/5\n/)
+
+  const text = await prompt(page).inputValue()
+  await prompt(page).fill(`${text.split('\n\n')[0]}\n\nReview it.\n\n${text.slice(text.indexOf('So that I can read'))}\n[review-comments]`)
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled({ timeout: 20000 })
+  await prompt(page).press('Enter')
+  const draft = page.getByTestId('review-draft')
+  await expect(draft).toContainText('Draft review of !5')
+  const opened = page.context().waitForEvent('page')
+  await draft.getByRole('button', { name: 'Send as draft review on GitLab' }).click()
+  expect((await opened).url()).toBe('https://gitlab.com/up/stream/-/merge_requests/5/diffs')
+  expect(filed[0].url).toBe('https://gitlab.com/up/stream/-/merge_requests/5')
+  await expect(draft.getByRole('status')).toContainText('Draft review created on GitLab')
+  await expect(draft.getByRole('link', { name: /Open it on GitLab/ })).toBeVisible()
+})
+
+test('an anonymous GitLab listing offers to sign in from the app', async ({ page }) => {
+  await page.route('**/api/pulls', (route) => route.fulfill({ json: glList([mrItem(1, 'Public one')], { authenticated: false, viewer: undefined, signInHost: 'https://gitlab.com' }) }))
+  await clickNewTask(page)
+  await page.getByRole('button', { name: /Review a pull request/ }).click()
+  await expect(page.getByText('Public one')).toBeVisible()
+  await expect(page.locator('.pulls .sub')).toContainText('anonymous')
+  await expect(page.locator('.pulls .sub code')).toHaveCount(0) // not the `gh auth login` hint
 })
