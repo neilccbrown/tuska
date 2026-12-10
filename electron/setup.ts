@@ -6,6 +6,7 @@ import { buildEnv } from './env'
 import { git, gitDestructive } from './planet'
 import { safeAppend } from './safeRm'
 import { allocatePort } from './ports'
+import { markInstalled, seedFromDonor } from './seedInstall'
 import type { RepoWorkflow } from './workflow'
 
 /**
@@ -152,7 +153,7 @@ export function suggestRunCommands(files: RepoFiles, manager: PackageManager = '
 
 export interface SetupResult {
   /** Present when there was something to install. */
-  install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean }
+  install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean; /** The checkout whose node_modules was copied instead of installing. */ copiedFrom?: string }
   /** The last lines of the install output, kept so a failure can be diagnosed. */
   log: string[]
   webApp?: WebApp
@@ -350,6 +351,8 @@ export interface SetupOptions {
    * checkout whose dependencies are already installed) or 'all' (the default).
    */
   phase?: 'install' | 'port' | 'all'
+  /** Copy the node_modules of a sibling checkout with an identical install instead of installing (see seedInstall.ts). */
+  fastInstall?: boolean
 }
 
 /** Installs dependencies and, for a web app, assigns a dev-server port. Never rejects because an install failed: that is in the result. */
@@ -364,9 +367,12 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
 
   const phase = opts.phase ?? 'all'
   if (plan && phase !== 'port') {
-    onProgress(`Installing dependencies: ${plan.label}`)
-    const r = await runInstall(plan, cwd, note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
-    result.install = { command: plan.label, ok: r.ok, error: r.error, skippedScripts: plan.args.includes('--ignore-scripts') || undefined }
+    const copiedFrom = opts.fastInstall ? await seedFromDonor(cwd, plan.label, plan.manager, plan.frozen) : undefined
+    if (copiedFrom) onProgress(`Copied the dependencies from a matching checkout (${copiedFrom}) instead of running ${plan.label}`)
+    else onProgress(`Installing dependencies: ${plan.label}`)
+    const r: { ok: boolean; error?: string } = copiedFrom ? { ok: true } : await runInstall(plan, cwd, note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
+    if (r.ok && !copiedFrom) markInstalled(cwd, plan.label) // lets a later checkout copy this install
+    result.install = { command: plan.label, ok: r.ok, error: r.error, skippedScripts: plan.args.includes('--ignore-scripts') || undefined, copiedFrom }
     try {
       const tidy = await tidyAfterInstall(cwd)
       result.restored = tidy.restored

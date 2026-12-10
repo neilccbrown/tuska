@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cloneRepo } from '../../electron/agent'
 import { releasePort, PORT_RANGE } from '../../electron/ports'
+import { seedBlocker } from '../../electron/seedInstall'
 import { detectWebApp, devServerEnv, devServerNote, planInstall, rankDevScripts, setupCheckout, suggestDevCommands } from '../../electron/setup'
 import { git, tmpDir } from './helpers'
 
@@ -192,6 +193,88 @@ describe('setupCheckout (real npm, offline)', () => {
     const r = await setupCheckout(without, { env: { ...withScripts, TUSKA_IGNORE_INSTALL_SCRIPTS: '1' } })
     expect(r.install).toMatchObject({ command: 'npm ci --ignore-scripts', ok: true, skippedScripts: true })
     expect(fs.existsSync(path.join(without, 'ran-script.txt'))).toBe(false)
+  })
+
+  describe('speeding up installs by copying a matching checkout’s node_modules', () => {
+    /** Another checkout of the same project: they share a folder, as tasks do. */
+    const sibling = (of: string, origin: string, id: string) => cloneRepo(path.dirname(path.dirname(of)), id, `file://${origin}`)
+
+    it('copies an identical install instead of running npm ci, leaving git as clean as a real install does', async () => {
+      const origin = nodeRepo({})
+      const first = await checkout(origin)
+      expect((await setupCheckout(first, { fastInstall: true })).install?.copiedFrom).toBeUndefined() // nothing to copy from yet
+      const second = await sibling(first, origin, 't2')
+      const lines: string[] = []
+      const r = await setupCheckout(second, { fastInstall: true, onProgress: (l) => lines.push(l) })
+
+      expect(r.install).toMatchObject({ command: 'npm ci', ok: true, copiedFrom: 't1' })
+      expect(lines[0]).toContain('Copied the dependencies from a matching checkout (t1)')
+      expect(fs.readFileSync(path.join(second, 'node_modules', 'local-dep', 'index.js'), 'utf8').trim()).toBe('module.exports = 42')
+      expect(out(second, 'status --porcelain')).toBe('')
+      expect(r.hidden).toContain('node_modules')
+      // the copy can itself be copied from, and the original is untouched
+      const third = await sibling(first, origin, 't3')
+      expect((await setupCheckout(third, { fastInstall: true })).install?.copiedFrom).toBeDefined()
+      expect(fs.existsSync(path.join(first, 'node_modules', 'local-dep'))).toBe(true)
+    })
+
+    it('installs as usual when the option is off', async () => {
+      const origin = nodeRepo({})
+      const first = await checkout(origin)
+      await setupCheckout(first, { fastInstall: true })
+      const second = await sibling(first, origin, 't2')
+      const lines: string[] = []
+      const r = await setupCheckout(second, { fastInstall: false, onProgress: (l) => lines.push(l) })
+      expect(r.install).toMatchObject({ ok: true, copiedFrom: undefined })
+      expect(lines[0]).toBe('Installing dependencies: npm ci')
+    })
+
+    it('does not copy from a checkout whose dependencies have changed since it was installed', async () => {
+      const origin = nodeRepo({})
+      const first = await checkout(origin)
+      await setupCheckout(first, { fastInstall: true })
+      // what `npm install something` does: it rewrites the record of what is installed
+      fs.appendFileSync(path.join(first, 'node_modules', '.package-lock.json'), ' ')
+      const second = await sibling(first, origin, 't2')
+      const r = await setupCheckout(second, { fastInstall: true })
+      expect(r.install).toMatchObject({ ok: true, copiedFrom: undefined })
+      expect(fs.existsSync(path.join(second, 'node_modules', 'local-dep'))).toBe(true)
+    })
+
+    it('does not copy when the project has install scripts of its own, which may set up each checkout', async () => {
+      const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' }, scripts: { prepare: 'node -e "0"' } })
+      const origin = nodeRepo({ 'package.json': pkg })
+      const first = await checkout(origin)
+      await setupCheckout(first, { fastInstall: true, env: withScripts })
+      const second = await sibling(first, origin, 't2')
+      expect((await setupCheckout(second, { fastInstall: true, env: withScripts })).install?.copiedFrom).toBeUndefined()
+    })
+
+    it('does not copy when the install command differs (for example, install scripts are skipped in one)', async () => {
+      const origin = nodeRepo({})
+      const first = await checkout(origin)
+      await setupCheckout(first, { fastInstall: true, env: withScripts })
+      const second = await sibling(first, origin, 't2')
+      const r = await setupCheckout(second, { fastInstall: true, env: { ...withScripts, TUSKA_IGNORE_INSTALL_SCRIPTS: '1' } })
+      expect(r.install).toMatchObject({ command: 'npm ci --ignore-scripts', ok: true, copiedFrom: undefined })
+    })
+
+    it('does not copy anything for a project with no lockfile', async () => {
+      const origin = nodeRepo({}, { lock: false })
+      const first = await checkout(origin)
+      await setupCheckout(first, { fastInstall: true })
+      const second = await sibling(first, origin, 't2')
+      expect((await setupCheckout(second, { fastInstall: true })).install?.copiedFrom).toBeUndefined()
+    })
+
+    it('says which projects can never be copied', () => {
+      expect(seedBlocker('npm', true, { name: 'x' })).toBeUndefined()
+      expect(seedBlocker('yarn', true, { name: 'x' })).toMatch(/only npm/)
+      expect(seedBlocker('npm', false, { name: 'x' })).toMatch(/lockfile/)
+      expect(seedBlocker('npm', true, { workspaces: ['packages/*'] })).toMatch(/workspaces/)
+      for (const s of ['preinstall', 'install', 'postinstall', 'prepare']) expect(seedBlocker('npm', true, { scripts: { [s]: 'x' } })).toContain(s)
+      expect(seedBlocker('npm', true, { scripts: { build: 'x', test: 'y' } })).toBeUndefined()
+    })
   })
 
   it('respects the user’s own npm configuration: with ignore-scripts on, no install scripts run', async () => {

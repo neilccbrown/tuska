@@ -26,6 +26,8 @@ export const fr: Messages = {
   'settings.tab.tools': 'Outils',
   'settings.tools.terminal': 'Commande du terminal',
   'settings.tools.terminal.hint': 'Exécutée dans le dossier de la tâche par le bouton Ouvrir un terminal. {path} représente le dossier, p. ex. open -a iTerm {path}. Laisser vide pour le terminal standard du système.',
+  'settings.tools.fastInstall': 'Accélérer l\'installation npm',
+  'settings.tools.fastInstall.hint': 'Quand une nouvelle tâche a besoin de ses dépendances, copie le dossier node_modules d\'une autre tâche du même projet installée à partir exactement du même package.json et du même fichier de verrouillage, au lieu d\'exécuter npm ci. Copier est plusieurs fois plus rapide, surtout sous Windows. Cela ne se fait que pour les projets npm avec fichier de verrouillage, sans espaces de travail ni scripts d\'installation propres, et seulement à partir d\'une copie inchangée depuis son installation ; sinon npm ci s\'exécute comme d\'habitude.',
   'settings.tools.devServer': 'Commande du serveur de développement',
   'settings.tools.devServer.hint': "Lancée dans le checkout de chaque nouvelle tâche, sur le port propre à cette tâche. Laisser vide pour qu'on vous le demande à la création de la première tâche.",
   'settings.git.project': 'S\'applique uniquement au projet {project}.',

@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   writeCheckoutFile: (req: unknown) => ipcRenderer.invoke('checkout:write', req),
   attachFile: (req: unknown) => ipcRenderer.invoke('checkout:attach', req),
   sendPrompt: (req: unknown) => ipcRenderer.invoke('agent:send', req),
-  setupCheckout: (taskId: string, cwd: string, takenPorts: number[], phase?: string) => ipcRenderer.invoke('repo:setup', taskId, cwd, takenPorts, phase),
+  setupCheckout: (taskId: string, cwd: string, takenPorts: number[], phase?: string, fastInstall?: boolean) => ipcRenderer.invoke('repo:setup', taskId, cwd, takenPorts, phase, fastInstall),
   findForkParent: (gitUrl: string) => ipcRenderer.invoke('repo:fork-parent', gitUrl),
   probeRepo: (gitUrl: string) => ipcRenderer.invoke('repo:probe', gitUrl),
   discardPlanet: (gitUrl: string) => ipcRenderer.invoke('repo:discard-planet', gitUrl),

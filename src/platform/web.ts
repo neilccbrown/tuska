@@ -102,9 +102,9 @@ export const webPlatform: Platform = {
     await needBackend()
     await api('POST', '/api/clone/cancel', JSON.stringify({ taskId }))
   },
-  async setupCheckout(taskId, cwd, takenPorts, phase) {
+  async setupCheckout(taskId, cwd, takenPorts, phase, fastInstall) {
     await needBackend()
-    return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts, phase }))
+    return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts, phase, fastInstall }))
   },
   async findForkParent(gitUrl) {
     await needBackend()

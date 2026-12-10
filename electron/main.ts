@@ -206,12 +206,13 @@ handle('agent:send', async (_e, req: Record<string, unknown>) => {
   runner.send(v.taskId, v.req)
 })
 
-handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown, phase?: unknown) => {
+handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown, phase?: unknown, fastInstall?: unknown) => {
   const dir = validateCheckout(checkoutsRoot(), cwd)
   const taken = Array.isArray(takenPorts) ? takenPorts.filter((p): p is number => Number.isInteger(p)) : []
   return setupCheckout(dir, {
     takenPorts: taken,
     phase: phase === 'install' || phase === 'port' ? phase : 'all',
+    fastInstall: fastInstall === true,
     onProgress: (line) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line }) },
   })
 })

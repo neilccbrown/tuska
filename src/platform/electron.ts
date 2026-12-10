@@ -12,7 +12,7 @@ interface ElectronAPI {
   updateCheckout(cwd: string, gitUrl: string, upstreamUrl?: string): Promise<{ changed: boolean }>
   cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string; answers?: Record<string, string> }): Promise<void>
-  setupCheckout(taskId: string, cwd: string, takenPorts: number[], phase?: SetupPhase): Promise<SetupResult>
+  setupCheckout(taskId: string, cwd: string, takenPorts: number[], phase?: SetupPhase, fastInstall?: boolean): Promise<SetupResult>
   findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   discardPlanet(gitUrl: string): Promise<boolean>
@@ -83,7 +83,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     updateCheckout: (cwd, gitUrl, upstreamUrl) => api.updateCheckout(cwd, gitUrl, upstreamUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
-    setupCheckout: (taskId, cwd, takenPorts, phase) => api.setupCheckout(taskId, cwd, takenPorts, phase),
+    setupCheckout: (taskId, cwd, takenPorts, phase, fastInstall) => api.setupCheckout(taskId, cwd, takenPorts, phase, fastInstall),
     findForkParent: (gitUrl) => api.findForkParent(gitUrl),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),

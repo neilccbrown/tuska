@@ -27,6 +27,8 @@ export const en = {
   'settings.tab.tools': 'Tools',
   'settings.tools.terminal': 'Terminal command',
   'settings.tools.terminal.hint': 'Run in the task\'s folder by the Open terminal button. Use {path} for the folder, e.g. open -a iTerm {path}. Leave blank for the system\'s standard terminal.',
+  'settings.tools.fastInstall': 'Speed up npm installation',
+  'settings.tools.fastInstall.hint': 'When a new task needs its dependencies, copy the node_modules folder of another task in the same project that was installed from exactly the same package.json and lockfile, instead of running npm ci. Copying is several times faster, especially on Windows. It is only done for npm projects with a lockfile, no workspaces and no install scripts of their own, and only from a copy that has not been changed since it was installed; otherwise npm ci runs as usual.',
   'settings.tools.devServer': 'Dev server command',
   'settings.tools.devServer.hint': "Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.",
   'settings.git.project': 'Applies to the project {project} only.',

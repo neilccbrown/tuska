@@ -255,10 +255,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/setup') {
-    const { taskId, cwd, takenPorts, phase } = JSON.parse(await readBody(req))
+    const { taskId, cwd, takenPorts, phase, fastInstall } = JSON.parse(await readBody(req))
     const dir = validateCheckout(CHECKOUTS, cwd)
     const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
-    return json(res, 200, await setupCheckout(dir, { takenPorts: taken, phase: phase === 'install' || phase === 'port' ? phase : 'all', onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
+    return json(res, 200, await setupCheckout(dir, { takenPorts: taken, phase: phase === 'install' || phase === 'port' ? phase : 'all', fastInstall: fastInstall === true, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
   }
   if (req.method === 'POST' && url.pathname === '/api/fork-parent') {
     const { gitUrl } = JSON.parse(await readBody(req))

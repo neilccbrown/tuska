@@ -1,7 +1,7 @@
 // Settings are saved as they are edited, so undoing them means remembering what they were when the dialog opened.
 import type { Ref } from 'vue'
 import { locale } from '../i18n'
-import { aiDefaults, autoFetchMinutes, defaultHarness, engagePrompts, prompts, reviewPrompt, soundOnFinish, theme, tools, verification } from './settings'
+import { aiDefaults, autoFetchMinutes, defaultHarness, engagePrompts, fastInstall, prompts, reviewPrompt, soundOnFinish, theme, tools, verification } from './settings'
 import { gitTargetChanged, maintainPools, setUpstreamUrl } from './store'
 import { telemetryEnabled } from './telemetry'
 import type { Project } from './types'
@@ -15,8 +15,8 @@ export interface SettingsSnapshot {
   gitUrl?: string
 }
 
-const GLOBAL: Ref<unknown>[] = [theme, locale, soundOnFinish, autoFetchMinutes, defaultHarness, aiDefaults, prompts, engagePrompts, tools, verification, reviewPrompt, telemetryEnabled]
-const PROJECT_KEYS = ['gitTarget', 'autoFetchMinutes', 'doneWhen', 'upstreamUrl', 'devCommand', 'runCommand', 'harness', 'ai', 'prompts', 'tools', 'poolSize'] as const
+const GLOBAL: Ref<unknown>[] = [theme, locale, soundOnFinish, autoFetchMinutes, fastInstall, defaultHarness, aiDefaults, prompts, engagePrompts, tools, verification, reviewPrompt, telemetryEnabled]
+const PROJECT_KEYS = ['gitTarget', 'autoFetchMinutes', 'doneWhen', 'upstreamUrl', 'devCommand', 'runCommand', 'harness', 'ai', 'prompts', 'tools', 'poolSize', 'fastInstall'] as const
 
 const copy = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
 

@@ -97,6 +97,29 @@ export function autoFetchMinutesFor(project?: { autoFetchMinutes?: number }): nu
   return validMinutes(project?.autoFetchMinutes) ?? validMinutes(autoFetchMinutes.value) ?? DEFAULT_AUTO_FETCH_MINUTES
 }
 
+// ---- Installing dependencies ----
+
+const FAST_INSTALL_KEY = 'tuska.fastInstall'
+
+function loadFastInstall(): boolean {
+  try { return localStorage.getItem(FAST_INSTALL_KEY) !== 'false' } catch { return true }
+}
+
+/**
+ * "Speed up npm installation": a new task copies the node_modules of another task of the same project that has an identical
+ * install, rather than running `npm ci`. On by default; a project can override it.
+ */
+export const fastInstall = ref<boolean>(loadFastInstall())
+
+watch(fastInstall, (v) => {
+  try { localStorage.setItem(FAST_INSTALL_KEY, String(v)) } catch { /* keep for this session only */ }
+})
+
+/** Whether new tasks in a project copy an identical install instead of running one: its own setting if it has one, else the central one. */
+export function fastInstallFor(project?: { fastInstall?: boolean }): boolean {
+  return typeof project?.fastInstall === 'boolean' ? project.fastInstall : fastInstall.value
+}
+
 // ---- Engage prompts ----
 
 const ENGAGE_KEY = 'tuska.engagePrompts'

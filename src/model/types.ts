@@ -281,6 +281,8 @@ export interface Project {
   gitTarget?: string
   /** Minutes between automatic fetches of this project's remote (overrides the central setting; 0 = never). */
   autoFetchMinutes?: number
+  /** Overrides the central "Speed up npm installation" setting for this project; absent follows the central one. */
+  fastInstall?: boolean
   /** How many ready-made checkouts to keep waiting for new tasks. 0 or absent = none (the default). */
   poolSize?: number
   /** The ready-made checkouts (see poolSize). They are expired after POOL_MAX_AGE_MS. */

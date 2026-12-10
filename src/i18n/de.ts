@@ -26,6 +26,8 @@ export const de: Messages = {
   'settings.tab.tools': 'Werkzeuge',
   'settings.tools.terminal': 'Terminal-Befehl',
   'settings.tools.terminal.hint': 'Wird von der Schaltfläche Terminal öffnen im Ordner der Aufgabe ausgeführt. {path} steht für den Ordner, z. B. open -a iTerm {path}. Leer lassen für das Standardterminal des Systems.',
+  'settings.tools.fastInstall': 'npm-Installation beschleunigen',
+  'settings.tools.fastInstall.hint': 'Braucht eine neue Aufgabe ihre Abhängigkeiten, wird der Ordner node_modules einer anderen Aufgabe desselben Projekts kopiert, die mit genau derselben package.json und Lockdatei installiert wurde, statt npm ci auszuführen. Kopieren ist mehrfach schneller, besonders unter Windows. Es geschieht nur bei npm-Projekten mit Lockdatei, ohne Workspaces und ohne eigene Installationsskripte, und nur von einer Kopie, die seit der Installation nicht verändert wurde; sonst läuft npm ci wie gewohnt.',
   'settings.tools.devServer': 'Dev-Server-Befehl',
   'settings.tools.devServer.hint': "Wird im Checkout jeder neuen Aufgabe auf deren eigenem Port gestartet. Leer lassen, um beim Anlegen der ersten Aufgabe gefragt zu werden.",
   'settings.git.project': 'Gilt nur für das Projekt {project}.',

@@ -26,7 +26,7 @@ let drafts: any[] = []
 let draftReply: any = { pageUrl: 'https://github.com/o/r/pull/5/files', placed: 1, unplaced: 0 }
 let cloneImpl: (taskId: string) => Promise<string>
 let setupImpl: (taskId: string, cwd: string, taken: number[], phase?: string) => Promise<any>
-let setupCalls: { taskId: string; cwd: string; taken: number[]; phase?: string }[] = []
+let setupCalls: { taskId: string; cwd: string; taken: number[]; phase?: string; fastInstall?: boolean }[] = []
 let updateImpl: (cwd: string) => Promise<{ changed: boolean }>
 let updateCalls: string[] = []
 let cancelled: string[] = []
@@ -63,7 +63,7 @@ async function loadStore() {
         cloneRepo: (id: string, url: string, upstream?: string) => { cloneCalls.push([url, upstream]); return cloneImpl(id) },
         cancelClone: async (id: string) => { cancelled.push(id) },
         updateCheckout: (cwd: string) => { updateCalls.push(cwd); return updateImpl(cwd) },
-        setupCheckout: (taskId: string, cwd: string, taken: number[], phase?: string) => { setupCalls.push({ taskId, cwd, taken, phase }); return setupImpl(taskId, cwd, taken, phase) },
+        setupCheckout: (taskId: string, cwd: string, taken: number[], phase?: string, fastInstall?: boolean) => { setupCalls.push({ taskId, cwd, taken, phase, fastInstall }); return setupImpl(taskId, cwd, taken, phase) },
         probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
         sendPrompt: async (r: any) => { sent.push(r) },
         createDraftReview: async (r: any) => { drafts.push(r); if (draftReply instanceof Error) throw draftReply; return draftReply },
@@ -844,6 +844,34 @@ describe('setting up a new checkout (install and dev-server port)', () => {
     const log = (task(S).checkout as { log: string[] }).log
     expect(log).toHaveLength(200)
     expect(log[0]).toBe('line 51'); expect(log.at(-1)).toBe('line 250')
+  })
+
+  describe('speeding up npm installation', () => {
+    /** The flag a new task's setup was asked with, given the central setting and (optionally) the project's own. */
+    const fastFor = async (central: boolean, project?: boolean) => {
+      const S = await withProjects()
+      const settings = await import('../../src/model/settings') // the same instance the store uses: withProjects loaded it
+      settings.fastInstall.value = central
+      if (project !== undefined) S.projects.value[0].fastInstall = project
+      setupImpl = async () => web(5400)
+      S.addTask('p0'); await flush()
+      return setupCalls.at(-1)!.fastInstall
+    }
+    it('is on by default', async () => {
+      await withProjects()
+      const settings = await import('../../src/model/settings')
+      expect(settings.fastInstall.value).toBe(true)
+      expect(settings.fastInstallFor(undefined)).toBe(true)
+      expect(settings.fastInstallFor({})).toBe(true)
+    })
+    it('asks for it when setting a task up, following the central setting', async () => {
+      expect(await fastFor(true)).toBe(true)
+      expect(await fastFor(false)).toBe(false)
+    })
+    it('lets a project override the central setting either way', async () => {
+      expect(await fastFor(false, true)).toBe(true)
+      expect(await fastFor(true, false)).toBe(false)
+    })
   })
 
   it('gives a web app its dev-server port and passes it with every prompt', async () => {

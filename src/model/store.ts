@@ -8,7 +8,7 @@ import { capabilitiesOf, harnessOf } from './harness'
 import { inlineImageType } from '../../electron/attachments'
 import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
-import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
+import { aiFor, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
@@ -426,7 +426,7 @@ function prepareForPool(project: Project) {
       const e = live()
       if (!e) return void platform.removeCheckout(path, true).catch(() => {})
       e.path = path
-      return platform.setupCheckout(entry.id, path, [], 'install').then(
+      return platform.setupCheckout(entry.id, path, [], 'install', fastInstallFor(project)).then(
         (r) => finish(r, path),
         (err) => finish({ log: [], restored: [], hidden: [], install: { command: '', ok: false, error: String(err?.message ?? err) } } as SetupResult, path),
       )
@@ -478,7 +478,7 @@ const assignedPorts = () => projects.value.flatMap((p) => [...p.tasks.flatMap((t
 /** After cloning: install dependencies and, for a web app, get a port. The task stays usable if this fails. */
 function beginSetup(task: Task, path: string) {
   task.checkout = { state: 'setup', path, log: [] }
-  platform.setupCheckout(task.id, path, assignedPorts()).then(
+  platform.setupCheckout(task.id, path, assignedPorts(), undefined, fastInstallFor(projectOf(task))).then(
     (r) => finishSetup(task, path, r),
     (e) => finishSetup(task, path, undefined, String(e?.message ?? e)),
   )

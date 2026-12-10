@@ -37,7 +37,7 @@ export interface SendPromptRequest {
 export type SetupPhase = 'install' | 'port' | 'all'
 
 export interface SetupResult {
-  install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean }
+  install?: { command: string; ok: boolean; error?: string; skippedScripts?: boolean; copiedFrom?: string }
   log: string[]
   webApp?: { framework: string; scripts: string[] }
   devPort?: number
@@ -374,7 +374,7 @@ export interface Platform {
   /** Streams git's progress lines while a clone runs. Returns an unsubscribe. */
   onCloneProgress(cb: (taskId: string, line: string) => void): () => void
   /** Installs dependencies and assigns a dev-server port. `takenPorts` are the ports of all existing tasks. Progress arrives through onCloneProgress. */
-  setupCheckout(taskId: string, cwd: string, takenPorts: number[], phase?: SetupPhase): Promise<SetupResult>
+  setupCheckout(taskId: string, cwd: string, takenPorts: number[], phase?: SetupPhase, fastInstall?: boolean): Promise<SetupResult>
   /**
    * New-project wizard, step 1: creates the project's shared history (the planet), looks at the repository to see whether it is a web
    * project and how its dev server is started, and leaves no checkout behind. `planetCreated` is false if the planet already existed.

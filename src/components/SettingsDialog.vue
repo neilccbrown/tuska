@@ -3,7 +3,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { DEFAULT_VERIFICATION } from '../../electron/prompts'
 import { DEFAULT_REVIEW_PROMPT } from '../model/taskTypes'
 import ResettablePrompt from './ResettablePrompt.vue'
-import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, reviewPrompt, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, defaultHarness, fastInstall, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, reviewPrompt, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
 import { platform } from '../platform'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
@@ -192,6 +192,11 @@ function setAutoFetchProject(e: Event) {
   if (props.project && m !== undefined) props.project.autoFetchMinutes = m
 }
 
+const fastInstallOverridden = computed(() => props.project?.fastInstall !== undefined)
+function setFastInstallOverride(on: boolean) {
+  if (props.project) props.project.fastInstall = on ? fastInstall.value : undefined
+}
+
 function setPoolSize(e: Event) {
   const el = e.target as HTMLInputElement
   const n = Number(el.value)
@@ -371,6 +376,26 @@ watch(() => props.open, (open) => {
               </template>
             </fieldset>
           </template>
+          <fieldset v-if="section === 'tools'" :title="t('settings.tools.fastInstall.hint')">
+            <legend>{{ t('settings.tools.fastInstall') }}</legend>
+            <label v-if="!project">
+              <input v-model="fastInstall" type="checkbox" data-testid="fast-install-all" :aria-label="t('settings.allProjectsAria', { label: t('settings.tools.fastInstall') })">
+              {{ t('settings.allProjects') }}
+            </label>
+            <template v-else>
+              <label>
+                <input type="checkbox" :aria-label="t('settings.overrideAria', { label: t('settings.tools.fastInstall') })" data-testid="fast-install-override" :checked="fastInstallOverridden" @change="setFastInstallOverride(($event.target as HTMLInputElement).checked)">
+                {{ t('settings.override', { project: project.name }) }}
+              </label>
+              <label>
+                <input
+                  type="checkbox" :aria-label="t('settings.thisProjectAria', { label: t('settings.tools.fastInstall') })" data-testid="fast-install-project"
+                  :disabled="!fastInstallOverridden" :checked="project.fastInstall ?? fastInstall" @change="project.fastInstall = ($event.target as HTMLInputElement).checked"
+                >
+                {{ t('settings.tools.fastInstall') }}
+              </label>
+            </template>
+          </fieldset>
           <fieldset v-if="section === 'tools'">
             <legend>{{ t('settings.tools.terminal') }}</legend>
             <label v-if="!project" class="stack">
