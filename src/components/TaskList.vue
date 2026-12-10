@@ -14,6 +14,7 @@ import SearchIcon from './SearchIcon.vue'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
 import { moveTask } from '../model/taskOrder'
+import { moveProject } from '../model/projectOrder'
 
 const props = defineProps<{ projects: Project[]; selectedId?: string }>()
 const emit = defineEmits<{
@@ -97,6 +98,34 @@ function endDrag() {
   dropAt.value = undefined
 }
 
+// Drag project headers to reorder projects. Projects can only land between other projects (or at either end), never inside a task list.
+const projectDrag = ref<string>()
+const projectDropAt = ref<{ projectId: string; after: boolean }>()
+function onProjectDragStart(e: DragEvent, p: Project) {
+  projectDrag.value = p.id
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', p.id)
+  }
+}
+function onProjectDragOver(e: DragEvent, p: Project) {
+  if (!projectDrag.value) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  projectDropAt.value = { projectId: p.id, after: e.clientY > r.top + r.height / 2 }
+}
+function onProjectDrop(e: DragEvent) {
+  if (!projectDrag.value || !projectDropAt.value) return
+  e.preventDefault()
+  moveProject(props.projects, projectDrag.value, projectDropAt.value.projectId, projectDropAt.value.after)
+  endProjectDrag()
+}
+function endProjectDrag() {
+  projectDrag.value = undefined
+  projectDropAt.value = undefined
+}
+
 // Right-click menu, which the keyboard opens with Shift+F10 or the Menu key, at the focused row.
 function keyMenu(e: KeyboardEvent, open: (at: { clientX: number; clientY: number }) => void) {
   const arrow = e.key === 'ArrowRight' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.target as HTMLElement).tagName === 'BUTTON' && !(e.target as HTMLElement).classList.contains('new-task')
@@ -125,8 +154,18 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
 
 <template>
   <nav class="task-list" :aria-label="t('nav.tasks')">
-    <section v-for="p in projects" :key="p.id">
-      <div class="project-row" @contextmenu.prevent="openProjectMenu($event, p)" @keydown="keyMenu($event, (at) => openProjectMenu(at, p))">
+    <section
+      v-for="p in projects"
+      :key="p.id"
+      :class="{
+        'project-dragging': projectDrag === p.id,
+        'drop-before': projectDropAt?.projectId === p.id && !projectDropAt.after && projectDrag !== p.id,
+        'drop-after': projectDropAt?.projectId === p.id && projectDropAt.after && projectDrag !== p.id,
+      }"
+      @dragover="onProjectDragOver($event, p)"
+      @drop="onProjectDrop"
+    >
+      <div class="project-row" draggable="true" @dragstart.self="onProjectDragStart($event, p)" @dragend="endProjectDrag" @contextmenu.prevent="openProjectMenu($event, p)" @keydown="keyMenu($event, (at) => openProjectMenu(at, p))">
         <button class="project" :title="p.gitUrl" @click="toggleProject(p.id)" :aria-expanded="!collapsed.has(p.id)">
           <span class="chevron" :class="{ closed: collapsed.has(p.id) }">▾</span>
           {{ p.name }}
@@ -223,7 +262,7 @@ section + section { margin-top: 15px; }
 .chevron.closed { transform: rotate(-90deg); }
 .archived-head { padding: 4px 10px 4px 30px; font-size: 0.923rem; color: var(--fg-dim); }
 .archived-head:hover { background: var(--bg-hover); }
-.dragging { opacity: .5; }
+.dragging, .project-dragging { opacity: .5; }
 .drop-before { box-shadow: inset 0 2px 0 var(--fg-dim); }
 .drop-after { box-shadow: inset 0 -2px 0 var(--fg-dim); }
 .rename { box-sizing: border-box; width: calc(100% - 20px); margin: 2px 10px; padding: 3px 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; user-select: text; }
