@@ -19,6 +19,7 @@ let devStarts: any[] = []
 let devStops: string[] = []
 let devStartFails: string | undefined
 let savedState: string | null = null
+let saves: string[] = []
 let answers: any[] = []
 let answerFails = false
 let cloneImpl: (taskId: string) => Promise<string>
@@ -63,7 +64,7 @@ async function loadStore() {
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
         stopDevServer: async (id: string) => { devStops.push(id) },
         respondApproval: async (id: string, d: any) => { answers.push([id, d]); if (answerFails) throw new Error('no longer pending') },
-        loadState: async () => savedState, saveState: async () => {}, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: (cb: any) => { progressCb = cb; return () => {} },
+        loadState: async () => savedState, saveState: async (text: string) => { saves.push(text) }, onAgentEvent: (cb: any) => { agentCb = cb; return () => {} }, onCloneProgress: (cb: any) => { progressCb = cb; return () => {} },
       },
     })
     storePromise = import('../../src/model/store').then(async (store) => {
@@ -80,7 +81,7 @@ async function loadStore() {
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   removed = []; removeForce = []; removeFails = false
-  devStarts = []; devStops = []; devStartFails = undefined; savedState = null
+  devStarts = []; devStops = []; devStartFails = undefined; savedState = null; saves = []
   checks = 0; statsRequests = []; sent = []; attached = []; answers = []; answerFails = false
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
@@ -291,6 +292,22 @@ describe('sending a prompt', () => {
     expect(sent.find((r) => r.taskId === 'g')).toMatchObject({ harness: 'copilot', model: undefined, effort: undefined })
     settings.aiDefaults.value = { model: '', effort: '' }
     for (const id of ['c', 'g']) agentCb!({ taskId: id, event: { type: 'process_exit', code: 0, stderr: '' } }) // end the runs, so they do not count as overlapping later ones
+  })
+  it('saves a sent prompt at once, so a window that dies right after sending does not bring the old draft back', async () => {
+    const S = await loadStore()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready('t', { status: 'idle' })] }]
+      const t = S.projects.value[0].tasks[0]
+      t.draft = 'endless'
+      await vi.advanceTimersByTimeAsync(500) // the draft is saved, as it is a moment after typing
+      saves = []
+      S.sendPrompt(t)
+      await vi.advanceTimersByTimeAsync(10) // not the 400 ms the ordinary save waits
+      const last = JSON.parse(saves.at(-1) ?? 'null')
+      expect(last?.projects[0].tasks[0]).toMatchObject({ draft: '', messages: [{ kind: 'user', text: 'endless' }] })
+      agentCb!({ taskId: 't', event: { type: 'process_exit', code: 0, stderr: '' } })
+    } finally { vi.useRealTimers() }
   })
   it('makes a new task with the project’s coding agent, which it keeps if the project changes', async () => {
     const S = await loadStore()

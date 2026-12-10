@@ -642,6 +642,9 @@ export function sendPrompt(task: Task) {
   // While the agent is busy the message waits its turn.
   if (isBusy(task) || task.queued?.length) (task.queued ??= []).push({ id: uuid(), text, ...(images?.length ? { images } : {}) })
   else dispatchPrompt(task, text, false, images)
+  // Not left to the usual short delay: a window that dies just after sending would come back with the prompt still in the box
+  // and no sign that it was sent, while the agent carries on regardless.
+  saveNow()
 }
 
 /** Withdraws a queued message before it is sent. */
