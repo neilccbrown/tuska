@@ -8,13 +8,13 @@ import { platform } from '../platform'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
-import { changeProjectOrigin, gitTargetChanged, projects, setDevCommand, setRunCommand, setUpstreamUrl } from '../model/store'
+import { changeProjectOrigin, gitTargetChanged, maintainPools, projects, setDevCommand, setRunCommand, setUpstreamUrl } from '../model/store'
 import { telemetryEnabled } from '../model/telemetry'
 import { snapshotSettings, type SettingsSnapshot } from '../model/settingsSnapshot'
 import { isValidGitUrl } from '../model/git'
 import { DONE_CHOICES } from '../model/finish'
 import type { HarnessId } from '../../electron/agentEvents'
-import type { DoneWhen, Project } from '../model/types'
+import { MAX_POOL_SIZE, type DoneWhen, type Project } from '../model/types'
 
 const props = defineProps<{ open: boolean; project?: Project; /** The tab to open on; the first when absent. */ section?: string }>()
 const emit = defineEmits<{ close: []; shortcuts: [] }>()
@@ -192,6 +192,14 @@ function setAutoFetchProject(e: Event) {
   if (props.project && m !== undefined) props.project.autoFetchMinutes = m
 }
 
+function setPoolSize(e: Event) {
+  const el = e.target as HTMLInputElement
+  const n = Number(el.value)
+  if (!props.project || el.value.trim() === '' || !Number.isInteger(n) || n < 0 || n > MAX_POOL_SIZE) { el.value = String(props.project?.poolSize ?? 0); return }
+  props.project.poolSize = n || undefined
+  maintainPools(props.project)
+}
+
 const section = ref('interface')
 // Each dialog starts on its first tab.
 watch(() => [props.open, props.project?.id], () => { section.value = sections.value.some((s) => s.id === props.section) ? props.section! : sections.value[0].id })
@@ -273,6 +281,14 @@ watch(() => props.open, (open) => {
                 :value="project.autoFetchMinutes ?? autoFetchMinutes" @change="setAutoFetchProject"
               >
             </template>
+          </fieldset>
+          <fieldset v-if="section === 'git' && project">
+            <legend>{{ t('settings.pool') }}</legend>
+            <span class="hint">{{ t('settings.pool.hint') }}</span>
+            <input
+              :aria-label="t('settings.pool')" data-testid="pool-size" type="number" min="0" :max="MAX_POOL_SIZE" step="1"
+              :value="project.poolSize ?? 0" @change="setPoolSize"
+            >
           </fieldset>
           <fieldset v-if="section === 'git' && project">
             <legend>{{ t('project.doneWhen') }}</legend>

@@ -1,6 +1,6 @@
 import type { HarnessId } from '../../electron/agentEvents'
 import type { TaskTypeId } from './taskTypes'
-import type { DraftReviewResult, ReviewComment } from '../platform/types'
+import type { DraftReviewResult, ReviewComment, SetupResult } from '../platform/types'
 
 /** `background`: the agent ended its turn but its process is alive with background work (a command, sub-agent, monitor or wakeup) that will make it write more when it finishes. */
 export type TaskStatus = 'idle' | 'running' | 'background' | 'awaiting-input' | 'error' | 'done'
@@ -281,5 +281,23 @@ export interface Project {
   gitTarget?: string
   /** Minutes between automatic fetches of this project's remote (overrides the central setting; 0 = never). */
   autoFetchMinutes?: number
+  /** How many ready-made checkouts to keep waiting for new tasks. 0 or absent = none (the default). */
+  poolSize?: number
+  /** The ready-made checkouts (see poolSize). They are expired after POOL_MAX_AGE_MS. */
+  pool?: PoolEntry[]
   tasks: Task[]
 }
+
+/** A checkout made and set up in the background so that a new task can start from it at once. */
+export interface PoolEntry {
+  id: string
+  createdAt: number
+  state: 'preparing' | 'ready'
+  path?: string
+  /** What setting it up found and did (dependencies, dev-server port). */
+  setup?: SetupResult
+}
+
+/** A pooled checkout older than this is deleted: its dependencies may need redoing, and it takes disk space. */
+export const POOL_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000
+export const MAX_POOL_SIZE = 5

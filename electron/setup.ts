@@ -345,6 +345,11 @@ export interface SetupOptions {
   timeoutMs?: number
   /** Environment for the install (default: this process's). */
   env?: NodeJS.ProcessEnv
+  /**
+   * Which part to do: 'install' (dependencies only, no dev-server port), 'port' (the dev-server port only, for a
+   * checkout whose dependencies are already installed) or 'all' (the default).
+   */
+  phase?: 'install' | 'port' | 'all'
 }
 
 /** Installs dependencies and, for a web app, assigns a dev-server port. Never rejects because an install failed: that is in the result. */
@@ -357,7 +362,8 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
   result.webApp = detectWebApp(cwd)
   result.runCommands = suggestRunCommands(folderFiles(cwd), plan?.manager ?? 'npm')
 
-  if (plan) {
+  const phase = opts.phase ?? 'all'
+  if (plan && phase !== 'port') {
     onProgress(`Installing dependencies: ${plan.label}`)
     const r = await runInstall(plan, cwd, note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
     result.install = { command: plan.label, ok: r.ok, error: r.error, skippedScripts: plan.args.includes('--ignore-scripts') || undefined }
@@ -374,6 +380,7 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
   if (result.webApp) {
     try {
       result.devCommands = suggestDevCommands(plan?.manager ?? 'npm', result.webApp.scripts)
+      if (phase === 'install') return result // the port is chosen when the task is made
       result.devPort = await allocatePort(opts.takenPorts ?? [])
       onProgress(`Dev server port for this task: ${result.devPort}`)
     } catch (e) {

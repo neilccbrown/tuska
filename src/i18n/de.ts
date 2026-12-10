@@ -30,6 +30,8 @@ export const de: Messages = {
   'settings.tools.devServer.hint': "Wird im Checkout jeder neuen Aufgabe auf deren eigenem Port gestartet. Leer lassen, um beim Anlegen der ersten Aufgabe gefragt zu werden.",
   'settings.git.project': 'Gilt nur für das Projekt {project}.',
   'settings.git.autoFetch': 'Vom Remote abrufen alle (Minuten)',
+  'settings.pool': 'Pool für neue Aufgaben',
+  'settings.pool.hint': 'Wie viele vorbereitete Checkouts für dieses Projekt bereitgehalten werden, damit eine neue Aufgabe sofort startet. Sie werden im Hintergrund erstellt und eingerichtet, beim Verwenden aktualisiert (und bei Änderungen neu installiert) und nach 2 Tagen ohne Nutzung gelöscht. 0 schaltet den Pool aus.',
   'settings.git.autoFetch.hint': 'Solange Tuska das Fenster ist, das Sie benutzen, ruft es den Remote jedes Projekts so oft ab, damit die +N / -X-Zähler anderswo gemergte Arbeit bemerken. War es nicht im Gebrauch, ruft es beim Zurückkehren ab. Ganze Minuten; 0 schaltet es aus.',
   'settings.git.target': 'Zielbranch für die Diff-Berechnung',
   'settings.git.target.hint': 'Die +N / -X-Zähler werden gegen diesen Branch gemessen, wie ein Pull Request darauf sie zeigen würde. Hat ein Checkout den Branch nicht, wird der Standardbranch von origin verwendet.',

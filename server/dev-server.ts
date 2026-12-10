@@ -64,7 +64,7 @@ import path from 'node:path'
 import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
 import { findForkParent } from '../electron/github'
 import { allowFile, setAuditLog } from '../electron/safeRm'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
+import { AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from '../electron/history'
 import { summarizeCommit } from '../electron/commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
@@ -180,6 +180,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }), typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
     return json(res, 200, { path: dest })
   }
+  if (req.method === 'POST' && url.pathname === '/api/update-checkout') {
+    const { cwd, gitUrl, upstreamUrl } = JSON.parse(await readBody(req))
+    return json(res, 200, await updateCheckout(CHECKOUTS, cwd, String(gitUrl), typeof upstreamUrl === 'string' ? upstreamUrl : undefined))
+  }
   if (req.method === 'POST' && url.pathname === '/api/clone/cancel') {
     cancelClone(String(JSON.parse(await readBody(req)).taskId))
     return json(res, 200, {})
@@ -251,10 +255,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     return void res.writeHead(204).end()
   }
   if (req.method === 'POST' && url.pathname === '/api/setup') {
-    const { taskId, cwd, takenPorts } = JSON.parse(await readBody(req))
+    const { taskId, cwd, takenPorts, phase } = JSON.parse(await readBody(req))
     const dir = validateCheckout(CHECKOUTS, cwd)
     const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
-    return json(res, 200, await setupCheckout(dir, { takenPorts: taken, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
+    return json(res, 200, await setupCheckout(dir, { takenPorts: taken, phase: phase === 'install' || phase === 'port' ? phase : 'all', onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
   }
   if (req.method === 'POST' && url.pathname === '/api/fork-parent') {
     const { gitUrl } = JSON.parse(await readBody(req))

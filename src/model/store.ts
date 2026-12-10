@@ -18,7 +18,7 @@ import { canResend, isBusy, queueHeld } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordAllowance, recordReading, type UsageState, type UsageWindow } from './usage'
 import { REVIEW_COMMENTS_FORMAT, taskTypeById, type TaskTypeId } from './taskTypes'
 import { noteArchived, noteContribute, noteEngage, noteFeature, noteRun, noteTaskCreated, noteWebApp, startTelemetry } from './telemetry'
-import type { DoneWhen, Project, Task } from './types'
+import { MAX_POOL_SIZE, POOL_MAX_AGE_MS, type DoneWhen, type PoolEntry, type Project, type Task } from './types'
 
 export const projects = ref<Project[]>([])
 export const selectedId = ref<string>()
@@ -128,6 +128,7 @@ export function removeProject(projectId: string) {
     if (t.engage) interruptTask(t.engage)
   }
   if (project.tasks.some((t) => t.id === selectedId.value)) selectedId.value = undefined
+  for (const e of [...(project.pool ?? [])]) discardPoolEntry(project, e)
   projects.value = projects.value.filter((p) => p.id !== projectId)
   delete projectStats.value[projectId]
   noteFeature('project_removed')
@@ -330,6 +331,8 @@ export async function refreshPlanets() {
 function startPlanetRefresh() {
   const check = () => { if (windowInUse()) void refreshPlanets() }
   setInterval(check, 60_000)
+  setInterval(() => maintainPools(), 60_000)
+  maintainPools()
   document.addEventListener('visibilitychange', check)
   window.addEventListener('focus', check)
 }
@@ -344,11 +347,12 @@ function startStatsPolling() {
 export function addTask(projectId: string) {
   const project = projects.value.find((p) => p.id === projectId)
   if (!project) return
+  const pooled = takePoolEntry(project)
   project.tasks.push({
     id: newId('task'),
     name: `Task ${project.tasks.length + 1}`,
     status: 'running',
-    checkout: { state: 'cloning', log: [`Updating from ${project.gitUrl}`], percent: 0 },
+    checkout: pooled?.path ? { state: 'setup', path: pooled.path, log: [`Updating the ready-made copy from ${project.gitUrl}`] } : { state: 'cloning', log: [`Updating from ${project.gitUrl}`], percent: 0 },
     sessionId: uuid(),
     sessionStarted: false,
     messages: [],
@@ -360,7 +364,93 @@ export function addTask(projectId: string) {
   const task = project.tasks[project.tasks.length - 1] // reactive proxy
   selectedId.value = task.id
 
-  runClone(task, project.gitUrl)
+  if (pooled?.path) adoptPooled(task, project, pooled.path, pooled.setup)
+  else runClone(task, project.gitUrl)
+  maintainPools(project) // replace the one just used
+}
+
+// ---- New-task pool ----
+
+/** True while a pooled checkout is being made: one at a time, to limit the load of clones and installs. */
+let poolPreparing = false
+
+/** How many ready-made checkouts a project should keep: the setting, within bounds. 0 (the default) means no pool. */
+export const poolTarget = (p: Project) => Math.min(MAX_POOL_SIZE, Math.max(0, Math.floor(Number(p.poolSize) || 0)))
+
+/** Removes a pooled checkout from the project and deletes its copy from disk (or stops it being made). Best effort. */
+function discardPoolEntry(project: Project, entry: PoolEntry) {
+  project.pool = (project.pool ?? []).filter((e) => e.id !== entry.id)
+  if (entry.state === 'preparing') platform.cancelClone(entry.id).catch(() => {})
+  if (entry.path) platform.removeCheckout(entry.path, true).catch(() => {})
+}
+
+/** The oldest usable ready-made checkout, taken out of the pool for a new task. */
+function takePoolEntry(project: Project): PoolEntry | undefined {
+  const entry = (project.pool ?? []).find((e) => e.state === 'ready' && e.path && Date.now() - e.createdAt < POOL_MAX_AGE_MS)
+  if (entry) project.pool = project.pool!.filter((e) => e !== entry)
+  return entry
+}
+
+/**
+ * A pooled copy becomes a task's: pulled up to date, with dependencies reinstalled only if that brought in new commits.
+ * Its dev-server port is only chosen now, as it is not kept for a copy that may never be used.
+ */
+function adoptPooled(task: Task, project: Project, path: string, setup: SetupResult | undefined) {
+  const withPort = () => {
+    platform.setupCheckout(task.id, path, assignedPorts(), 'port').then(
+      (r) => finishSetup(task, path, { ...r, install: setup?.install, restored: setup?.restored ?? [], hidden: setup?.hidden ?? [], log: [...(setup?.log ?? []), ...r.log] }),
+      (e) => finishSetup(task, path, setup, String(e?.message ?? e)),
+    )
+  }
+  platform.updateCheckout(path, project.gitUrl, project.upstreamUrl ?? '').then(
+    ({ changed }) => (changed ? beginSetup(task, path) : withPort()),
+    withPort,
+  )
+}
+
+/** Makes one pooled checkout in the background: clone, then install dependencies as for a task. */
+function prepareForPool(project: Project) {
+  const entry: PoolEntry = { id: newId('pool'), createdAt: Date.now(), state: 'preparing' }
+  project.pool = [...(project.pool ?? []), entry]
+  poolPreparing = true
+  const live = () => project.pool?.find((e) => e.id === entry.id) // the reactive entry; gone once discarded
+  const finish = (setup: SetupResult | undefined, path: string) => {
+    const e = live()
+    if (!e) return void platform.removeCheckout(path, true).catch(() => {}) // discarded while being made
+    e.setup = setup
+    e.createdAt = Date.now()
+    e.state = 'ready'
+  }
+  platform.cloneRepo(entry.id, project.gitUrl, project.upstreamUrl ?? '').then(
+    (path) => {
+      const e = live()
+      if (!e) return void platform.removeCheckout(path, true).catch(() => {})
+      e.path = path
+      return platform.setupCheckout(entry.id, path, [], 'install').then(
+        (r) => finish(r, path),
+        (err) => finish({ log: [], restored: [], hidden: [], install: { command: '', ok: false, error: String(err?.message ?? err) } } as SetupResult, path),
+      )
+    },
+    () => { const e = live(); if (e) project.pool = project.pool!.filter((x) => x.id !== e.id) }, // try again at the next check
+  ).finally(() => {
+    poolPreparing = false
+    if (live()?.state === 'ready') maintainPools() // next one, if the pool is still short
+  })
+}
+
+/**
+ * Brings each project's pool to its configured size: expires copies older than two days, drops any beyond the size, and
+ * starts making one more if short. Runs every minute, when settings change and when a pooled copy is used.
+ */
+export function maintainPools(only?: Project) {
+  for (const p of only ? [only] : projects.value) {
+    const target = poolTarget(p)
+    for (const e of p.pool ?? []) if (e.state === 'ready' && Date.now() - e.createdAt >= POOL_MAX_AGE_MS) discardPoolEntry(p, e)
+    const pool = p.pool ?? []
+    for (const e of pool.slice(target).reverse()) discardPoolEntry(p, e) // surplus: the newest go first
+    if (target && !poolPreparing && (p.pool?.length ?? 0) < target) prepareForPool(p)
+    if (!p.pool?.length) delete p.pool
+  }
 }
 
 /** Tasks whose clone the user cancelled by archiving; their clone's outcome is ignored. */
@@ -383,7 +473,7 @@ function runClone(task: Task, gitUrl: string) {
 }
 
 /** Every dev-server port already given to a task (archived ones too, as they may be restored). */
-const assignedPorts = () => projects.value.flatMap((p) => p.tasks.flatMap((t) => (t.devPort ? [t.devPort] : [])))
+const assignedPorts = () => projects.value.flatMap((p) => [...p.tasks.flatMap((t) => (t.devPort ? [t.devPort] : []))])
 
 /** After cloning: install dependencies and, for a web app, get a port. The task stays usable if this fails. */
 function beginSetup(task: Task, path: string) {
@@ -396,7 +486,7 @@ function beginSetup(task: Task, path: string) {
 
 function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string) {
   task.setup = r
-    ? { command: r.install?.command, error: r.install && !r.install.ok ? r.install.error : undefined, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, runCommands: r.runCommands?.length ? r.runCommands : undefined, restored: r.restored.length ? r.restored : undefined }
+    ? { command: r.install?.command, error: (r.install && !r.install.ok ? r.install.error : undefined) ?? failure, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, runCommands: r.runCommands?.length ? r.runCommands : undefined, restored: r.restored.length ? r.restored : undefined }
     : { error: failure }
   if (r?.devPort) task.devPort = r.devPort
   if (r?.webApp) noteWebApp()

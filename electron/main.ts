@@ -4,7 +4,7 @@ import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
-import { AgentRunner, SAFE_ID, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
+import { AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
 import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
@@ -170,6 +170,8 @@ handle('repo:clone', async (_e, taskId: string, gitUrl: string, upstreamUrl?: st
   return dest
 })
 
+handle('repo:update', (_e, cwd: string, gitUrl: string, upstreamUrl?: string) => updateCheckout(checkoutsRoot(), cwd, String(gitUrl), typeof upstreamUrl === 'string' ? upstreamUrl : undefined))
+
 handle('repo:cancel-clone', (_e, taskId: string) => cancelClone(String(taskId)))
 
 handle('repo:files', (_e, gitUrl: string) => listProjectFiles(checkoutsRoot(), String(gitUrl)))
@@ -204,11 +206,12 @@ handle('agent:send', async (_e, req: Record<string, unknown>) => {
   runner.send(v.taskId, v.req)
 })
 
-handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown) => {
+handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown, phase?: unknown) => {
   const dir = validateCheckout(checkoutsRoot(), cwd)
   const taken = Array.isArray(takenPorts) ? takenPorts.filter((p): p is number => Number.isInteger(p)) : []
   return setupCheckout(dir, {
     takenPorts: taken,
+    phase: phase === 'install' || phase === 'port' ? phase : 'all',
     onProgress: (line) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line }) },
   })
 })

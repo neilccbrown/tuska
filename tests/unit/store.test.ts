@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { serialize } from '../../src/model/persist'
+import { deserialize, serialize } from '../../src/model/persist'
 import { canResend, queueHeld } from '../../src/model/taskState'
 import type { Task } from '../../src/model/types'
 import { makeTask } from './helpers'
@@ -25,8 +25,11 @@ let answerFails = false
 let drafts: any[] = []
 let draftReply: any = { pageUrl: 'https://github.com/o/r/pull/5/files', placed: 1, unplaced: 0 }
 let cloneImpl: (taskId: string) => Promise<string>
-let setupImpl: (taskId: string, cwd: string, taken: number[]) => Promise<any>
-let setupCalls: { taskId: string; cwd: string; taken: number[] }[] = []
+let setupImpl: (taskId: string, cwd: string, taken: number[], phase?: string) => Promise<any>
+let setupCalls: { taskId: string; cwd: string; taken: number[]; phase?: string }[] = []
+let updateImpl: (cwd: string) => Promise<{ changed: boolean }>
+let updateCalls: string[] = []
+let cancelled: string[] = []
 let progressCb: ((msg: { taskId: string; line: string }) => void) | undefined
 /** The bridge delivers agent events as { taskId, event } messages. */
 let agentCb: ((msg: { taskId: string; event: unknown }) => void) | undefined
@@ -58,8 +61,9 @@ async function loadStore() {
         getRepoStats: async (r: any) => { statsRequests.push(r); return statsReply() },
         changeOrigin: async (o: string, n: string) => { originChanges.push([o, n]); if (originReply instanceof Error) throw originReply; return originReply },
         cloneRepo: (id: string, url: string, upstream?: string) => { cloneCalls.push([url, upstream]); return cloneImpl(id) },
-        cancelClone: async () => {},
-        setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
+        cancelClone: async (id: string) => { cancelled.push(id) },
+        updateCheckout: (cwd: string) => { updateCalls.push(cwd); return updateImpl(cwd) },
+        setupCheckout: (taskId: string, cwd: string, taken: number[], phase?: string) => { setupCalls.push({ taskId, cwd, taken, phase }); return setupImpl(taskId, cwd, taken, phase) },
         probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
         sendPrompt: async (r: any) => { sent.push(r) },
         createDraftReview: async (r: any) => { drafts.push(r); if (draftReply instanceof Error) throw draftReply; return draftReply },
@@ -80,7 +84,7 @@ async function loadStore() {
   const store = await storePromise
   doc.visibilityState = 'visible'; doc.focused = true
   planetRefreshes = []; planetRefreshReply = false; planetUpstreams = []; cloneCalls = []; repoStateCalls = []
-  setupCalls = []
+  setupCalls = []; updateCalls = []; cancelled = []; updateImpl = async () => ({ changed: false })
   cloneImpl = async (id) => `/c/${id}`
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   removed = []; removeForce = []; removeFails = false
@@ -1469,5 +1473,467 @@ describe('usage at startup', () => {
     const S = await loadStore()
     await new Promise((r) => setTimeout(r, 0))
     expect(S.usage.value.fiveHour?.utilization).toBe(0.4)
+  })
+})
+
+describe('new-task pool', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const T0 = Date.parse('2026-03-01T09:00:00Z')
+  let S: Awaited<ReturnType<typeof loadStore>>
+  /** Clones the test holds open until it chooses to finish them, so it can see the state in between. */
+  let pending: { id: string; resolve: (path: string) => void; reject: (e: Error) => void }[] = []
+  const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
+  const installed = () => ({ install: { command: 'npm ci', ok: true }, log: ['added 5 packages'], restored: [], hidden: [], webApp: { framework: 'Vite', scripts: ['dev'] }, devCommands: ['npm run dev'] })
+  const portResult = (port: number) => ({ log: [`Dev server port for this task: ${port}`], restored: [], hidden: [], webApp: { framework: 'Vite', scripts: ['dev'] }, devCommands: ['npm run dev'], devPort: port })
+  const project = (over = {}) => { S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [], ...over }]; return S.projects.value[0] }
+  /** Every clone started is held open; `finishClone` completes the oldest one. */
+  const holdClones = () => { cloneImpl = (id) => new Promise((resolve, reject) => pending.push({ id, resolve, reject })) }
+  const finishClone = async () => { const c = pending.shift()!; c.resolve(`/c/${c.id}`); await flush(); return `/c/${c.id}` }
+  /** A pool of `n` finished entries, made the way the app makes them. */
+  async function fillPool(n: number) {
+    project({ poolSize: n })
+    S.maintainPools()
+    for (let i = 0; i < n; i++) { await flush(); await finishClone() }
+    await flush()
+  }
+  const pool = () => S.projects.value[0].pool ?? []
+  const task = (i = 0) => S.projects.value[0].tasks[i]
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(T0)
+    S = await loadStore()
+    pending = []
+    holdClones()
+    setupImpl = async (_id, _cwd, _taken, phase) => (phase === 'port' ? portResult(5400) : installed())
+  })
+  afterEach(async () => {
+    // Let any clone still held finish (the store makes one at a time, and remembers that between tests).
+    for (let i = 0; i < 10 && pending.length; i++) await finishClone()
+    await flush()
+    vi.useRealTimers()
+  })
+
+  describe('making the pool', () => {
+    it('makes nothing by default, or when the size is 0', async () => {
+      project()
+      S.maintainPools()
+      project({ poolSize: 0 })
+      S.maintainPools()
+      await flush()
+      expect(cloneCalls).toHaveLength(0)
+      expect(pool()).toHaveLength(0)
+    })
+    it('treats a negative, fractional or non-numeric size as no pool, and caps a large one', () => {
+      expect(S.poolTarget({ poolSize: -3 } as any)).toBe(0)
+      expect(S.poolTarget({ poolSize: NaN } as any)).toBe(0)
+      expect(S.poolTarget({ poolSize: 2.9 } as any)).toBe(2)
+      expect(S.poolTarget({ poolSize: 99 } as any)).toBe(5)
+      expect(S.poolTarget({} as any)).toBe(0)
+    })
+    it('clones in the background, one at a time, until the pool is full', async () => {
+      project({ poolSize: 2 })
+      S.maintainPools()
+      expect(pool()).toMatchObject([{ state: 'preparing' }])
+      expect(cloneCalls).toHaveLength(1)
+      S.maintainPools() // a second check while one is being made does not start another
+      expect(cloneCalls).toHaveLength(1)
+      await finishClone()
+      expect(pool().map((e) => e.state)).toEqual(['ready', 'preparing']) // the next starts by itself
+      expect(cloneCalls).toHaveLength(2)
+      await finishClone()
+      expect(pool().map((e) => e.state)).toEqual(['ready', 'ready'])
+      S.maintainPools()
+      await flush()
+      expect(cloneCalls).toHaveLength(2) // full: nothing more
+    })
+    it('clones from the project origin and upstream', async () => {
+      project({ poolSize: 1, upstreamUrl: 'up' })
+      S.maintainPools()
+      expect(cloneCalls).toEqual([['u', 'up']])
+    })
+    it('installs dependencies but does not choose a dev-server port', async () => {
+      await fillPool(1)
+      expect(setupCalls).toHaveLength(1)
+      expect(setupCalls[0]).toMatchObject({ phase: 'install', taken: [], cwd: pool()[0].path })
+      expect(pool()[0]).toMatchObject({ state: 'ready', createdAt: T0 })
+      expect(pool()[0].setup?.devPort).toBeUndefined()
+    })
+    it('does not hand an entry out while it is still being installed', async () => {
+      let finish!: (r: unknown) => void
+      setupImpl = () => new Promise((r) => (finish = r))
+      project({ poolSize: 1 })
+      S.maintainPools()
+      await finishClone()
+      expect(pool()[0].state).toBe('preparing')
+      S.addTask('p')
+      expect(task().checkout?.state).toBe('cloning') // a normal clone: the unfinished entry was left alone
+      finish(installed()); await flush()
+      expect(pool()[0].state).toBe('ready')
+    })
+    it('keeps an entry whose install failed (the task shows the error, as for any task)', async () => {
+      setupImpl = async () => ({ ...installed(), install: { command: 'npm ci', ok: false, error: 'boom' } })
+      await fillPool(1)
+      expect(pool()[0].state).toBe('ready')
+      S.addTask('p')
+      await flush()
+      expect(task().setup?.error).toBe('boom')
+    })
+    it('keeps an entry when the setup call itself rejects', async () => {
+      setupImpl = async () => { throw new Error('no backend') }
+      await fillPool(1)
+      expect(pool()).toHaveLength(1)
+      expect(pool()[0].state).toBe('ready')
+    })
+    it('drops an entry whose clone failed, and tries again at the next check, not at once', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools()
+      pending.shift()!.reject(new Error('offline'))
+      await flush()
+      expect(pool()).toHaveLength(0)
+      expect(cloneCalls).toHaveLength(1) // no retry loop
+      S.maintainPools()
+      expect(cloneCalls).toHaveLength(2)
+      expect(pool()).toHaveLength(1)
+    })
+    it('makes each project its own pool', async () => {
+      S.projects.value = [{ id: 'a', name: 'A', gitUrl: 'ua', poolSize: 1, tasks: [] }, { id: 'b', name: 'B', gitUrl: 'ub', poolSize: 1, tasks: [] }]
+      S.maintainPools()
+      await finishClone(); await flush()
+      await finishClone(); await flush()
+      expect(cloneCalls.map((c) => c[0]).sort()).toEqual(['ua', 'ub'])
+      expect(S.projects.value.map((p) => p.pool?.length)).toEqual([1, 1])
+    })
+    it('maintains only the project it is given', async () => {
+      S.projects.value = [{ id: 'a', name: 'A', gitUrl: 'ua', poolSize: 1, tasks: [] }, { id: 'b', name: 'B', gitUrl: 'ub', poolSize: 1, tasks: [] }]
+      S.maintainPools(S.projects.value[1])
+      expect(cloneCalls.map((c) => c[0])).toEqual(['ub'])
+    })
+  })
+
+  describe('using the pool', () => {
+    it('gives a new task a ready entry instead of cloning', async () => {
+      await fillPool(1)
+      const path = pool()[0].path!
+      cloneCalls.length = 0
+      S.addTask('p')
+      expect(task().checkout).toMatchObject({ state: 'setup', path })
+      expect(task().status).toBe('running')
+      await flush()
+      expect(updateCalls).toEqual([path])
+      expect(task().checkout).toEqual({ state: 'ready', path })
+      expect(task().status).toBe('idle')
+      expect(pool().some((e) => e.path === path)).toBe(false) // it is the task's now
+      expect(S.selectedId.value).toBe(task().id)
+    })
+    it('chooses the dev-server port only now, and avoids ports other tasks hold', async () => {
+      await fillPool(1)
+      S.projects.value[0].tasks.push(makeTask({ id: 'other', devPort: 5401 }))
+      setupCalls.length = 0
+      S.addTask('p')
+      await flush()
+      expect(setupCalls).toHaveLength(1)
+      expect(setupCalls[0]).toMatchObject({ phase: 'port', taken: [5401] })
+      expect(task(1).devPort).toBe(5400)
+    })
+    it('keeps what the install found when the port step is added', async () => {
+      await fillPool(1)
+      S.addTask('p')
+      await flush()
+      expect(task().setup).toMatchObject({ command: 'npm ci', error: undefined, framework: 'Vite', devCommands: ['npm run dev'] })
+      expect(task().setup?.log).toEqual(['added 5 packages', 'Dev server port for this task: 5400'])
+    })
+    it('only pulls and does not reinstall when nothing changed', async () => {
+      await fillPool(1)
+      setupCalls.length = 0
+      updateImpl = async () => ({ changed: false })
+      S.addTask('p')
+      await flush()
+      expect(setupCalls.map((c) => c.phase)).toEqual(['port'])
+    })
+    it('reinstalls (all of setup, with the port) when the pull brought in changes', async () => {
+      await fillPool(1)
+      setupCalls.length = 0
+      updateImpl = async () => ({ changed: true })
+      setupImpl = async () => ({ ...installed(), devPort: 5402 })
+      S.addTask('p')
+      await flush()
+      expect(setupCalls).toHaveLength(1)
+      expect(setupCalls[0].phase).toBeUndefined() // not just the port
+      expect(task().devPort).toBe(5402)
+      expect(task().checkout?.state).toBe('ready')
+    })
+    it('stays in the setup state while it is being brought up to date', async () => {
+      await fillPool(1)
+      let done!: (r: { changed: boolean }) => void
+      updateImpl = () => new Promise((r) => (done = r))
+      S.addTask('p')
+      await flush()
+      expect(task().checkout?.state).toBe('setup')
+      expect(setupCalls.filter((c) => c.phase === 'port')).toHaveLength(0)
+      done({ changed: false }); await flush()
+      expect(task().checkout?.state).toBe('ready')
+    })
+    it('uses the entry as it is when the pull fails (offline)', async () => {
+      await fillPool(1)
+      updateImpl = async () => { throw new Error('offline') }
+      S.addTask('p')
+      await flush()
+      expect(task().checkout?.state).toBe('ready')
+      expect(task().devPort).toBe(5400)
+    })
+    it('tells the user when the port step fails, without losing the task', async () => {
+      await fillPool(1)
+      setupImpl = async () => { throw new Error('no free port') }
+      S.addTask('p')
+      await flush()
+      expect(task().checkout?.state).toBe('ready')
+      expect(task().setup?.error).toMatch(/no free port/)
+    })
+    it('starts the dev server once the port is chosen, if the project has a command', async () => {
+      await fillPool(1)
+      S.projects.value[0].devCommand = 'npm run dev'
+      S.addTask('p')
+      await flush()
+      expect(devStarts).toHaveLength(1)
+      expect(devStarts[0]).toMatchObject({ taskId: task().id, port: 5400 })
+    })
+    it('asks for the dev command, as for any task, when the project has none yet', async () => {
+      await fillPool(1)
+      S.addTask('p')
+      await flush()
+      expect(devStarts).toHaveLength(0)
+      expect(task().awaitingDevCommand).toBe(true)
+    })
+    it('starts no dev server for a pooled entry before it is used', async () => {
+      project({ poolSize: 1, devCommand: 'npm run dev' })
+      S.maintainPools()
+      await finishClone(); await flush()
+      expect(devStarts).toHaveLength(0)
+    })
+    it('replaces the entry it used', async () => {
+      await fillPool(1)
+      cloneCalls.length = 0
+      S.addTask('p')
+      expect(pool().map((e) => e.state)).toEqual(['preparing'])
+      expect(cloneCalls).toHaveLength(1)
+    })
+    it('uses the oldest entries first', async () => {
+      project({ poolSize: 2 })
+      S.maintainPools()
+      await finishClone(); await flush()
+      vi.setSystemTime(T0 + 1000)
+      await finishClone(); await flush()
+      const [first, second] = pool().map((e) => e.path)
+      S.addTask('p'); await flush()
+      expect(task(0).checkout).toMatchObject({ path: first })
+      S.addTask('p'); await flush()
+      expect(task(1).checkout).toMatchObject({ path: second })
+    })
+    it('clones the usual way when the pool is empty or still being made', async () => {
+      project({ poolSize: 1 })
+      S.addTask('p')
+      expect(task().checkout?.state).toBe('cloning')
+      expect(pool()).toHaveLength(1) // and the pool starts filling for next time
+    })
+    it('with no pool, does all of the setup after the clone, as before', async () => {
+      project()
+      S.addTask('p')
+      await finishClone(); await flush()
+      expect(setupCalls).toHaveLength(1)
+      expect(setupCalls[0].phase).toBeUndefined()
+      expect(updateCalls).toHaveLength(0)
+      expect(task().checkout?.state).toBe('ready')
+    })
+    it('does not touch another project’s pool', async () => {
+      S.projects.value = [{ id: 'a', name: 'A', gitUrl: 'ua', poolSize: 1, tasks: [] }, { id: 'b', name: 'B', gitUrl: 'ub', tasks: [] }]
+      S.maintainPools()
+      await finishClone(); await flush()
+      S.addTask('b')
+      expect(S.projects.value[1].tasks[0].checkout?.state).toBe('cloning')
+      expect(S.projects.value[0].pool).toHaveLength(1)
+    })
+  })
+
+  describe('expiry', () => {
+    it('keeps an entry just under two days old and uses it', async () => {
+      await fillPool(1)
+      vi.setSystemTime(T0 + 2 * DAY - 1000)
+      S.maintainPools()
+      expect(removed).toEqual([])
+      const path = pool()[0].path!
+      S.addTask('p')
+      await flush()
+      expect(task().checkout).toMatchObject({ path })
+    })
+    it('deletes an entry two days old, and starts a fresh one', async () => {
+      await fillPool(1)
+      const old = pool()[0].path!
+      cloneCalls.length = 0
+      vi.setSystemTime(T0 + 2 * DAY)
+      S.maintainPools()
+      expect(removed).toEqual([old])
+      expect(removeForce).toEqual([true]) // nothing in it is anyone’s work
+      expect(pool().map((e) => e.state)).toEqual(['preparing'])
+      expect(cloneCalls).toHaveLength(1)
+    })
+    it('never gives a new task an entry past its age, even before the next check removes it', async () => {
+      await fillPool(1)
+      vi.setSystemTime(T0 + 3 * DAY)
+      S.addTask('p')
+      expect(task().checkout?.state).toBe('cloning')
+      expect(updateCalls).toHaveLength(0)
+      expect(removed).toHaveLength(1) // the stale one is deleted by the refill
+    })
+    it('expires entries independently, by their own age', async () => {
+      project({ poolSize: 2 })
+      S.maintainPools()
+      await finishClone(); await flush()
+      vi.setSystemTime(T0 + DAY)
+      await finishClone(); await flush()
+      const [older, newer] = pool().map((e) => e.path)
+      vi.setSystemTime(T0 + 2 * DAY + 1000) // the first is over two days old, the second only just over one
+      S.maintainPools()
+      expect(removed).toEqual([older])
+      expect(pool().map((e) => e.path)).toContain(newer)
+    })
+    it('starts the age from when the entry became ready, not from when it was begun', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools()
+      vi.setSystemTime(T0 + 1.9 * DAY) // a very slow clone
+      await finishClone(); await flush()
+      expect(pool()[0].createdAt).toBe(T0 + 1.9 * DAY)
+      vi.setSystemTime(T0 + 2.5 * DAY)
+      S.maintainPools()
+      expect(removed).toEqual([])
+    })
+    it('does not expire an entry that is still being made', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools()
+      vi.setSystemTime(T0 + 5 * DAY)
+      S.maintainPools()
+      expect(pool()).toMatchObject([{ state: 'preparing' }])
+      expect(cancelled).toEqual([])
+    })
+    it('a task made from an entry that is nearly expired is not affected by its later expiry', async () => {
+      await fillPool(1)
+      vi.setSystemTime(T0 + 2 * DAY - 1000)
+      S.addTask('p')
+      await flush()
+      vi.setSystemTime(T0 + 10 * DAY)
+      S.maintainPools()
+      expect(removed).not.toContain(task().checkout && (task().checkout as { path: string }).path)
+      expect(task().checkout?.state).toBe('ready')
+    })
+    it('reinstalls an old entry when the pull shows the project changed meanwhile', async () => {
+      await fillPool(1)
+      vi.setSystemTime(T0 + 1.5 * DAY)
+      updateImpl = async () => ({ changed: true })
+      setupCalls.length = 0
+      S.addTask('p')
+      await flush()
+      expect(setupCalls.map((c) => c.phase)).toEqual([undefined])
+    })
+  })
+
+  describe('changing the size', () => {
+    it('removes entries beyond a smaller size, the newest first', async () => {
+      project({ poolSize: 3 })
+      S.maintainPools()
+      for (let i = 0; i < 3; i++) { vi.setSystemTime(T0 + i * 1000); await flush(); await finishClone() }
+      await flush()
+      const paths = pool().map((e) => e.path!)
+      S.projects.value[0].poolSize = 1
+      S.maintainPools(S.projects.value[0])
+      expect(removed).toEqual([paths[2], paths[1]])
+      expect(pool().map((e) => e.path)).toEqual([paths[0]])
+    })
+    it('removes the whole pool when set to 0 (or cleared)', async () => {
+      await fillPool(2)
+      const paths = pool().map((e) => e.path!)
+      S.projects.value[0].poolSize = undefined
+      S.maintainPools(S.projects.value[0])
+      expect(removed.sort()).toEqual(paths.sort())
+      expect(S.projects.value[0].pool).toBeUndefined()
+      cloneCalls.length = 0
+      S.maintainPools()
+      expect(cloneCalls).toHaveLength(0)
+    })
+    it('grows to a larger size', async () => {
+      await fillPool(1)
+      S.projects.value[0].poolSize = 2
+      S.maintainPools(S.projects.value[0])
+      await finishClone(); await flush()
+      expect(pool()).toHaveLength(2)
+    })
+    it('cancels a clone in progress when the pool is switched off, and deletes it if it finishes anyway', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools()
+      const id = pending[0].id
+      S.projects.value[0].poolSize = 0
+      S.maintainPools(S.projects.value[0])
+      expect(cancelled).toEqual([id])
+      expect(pool()).toHaveLength(0)
+      await finishClone() // too late to stop: the copy is not wanted
+      expect(removed).toEqual([`/c/${id}`])
+      expect(pool()).toHaveLength(0)
+      expect(setupCalls).toHaveLength(0) // and nothing is installed into it
+    })
+    it('deletes an entry that is switched off while it is being installed, once that ends', async () => {
+      let finish!: (r: unknown) => void
+      setupImpl = () => new Promise((r) => (finish = r))
+      project({ poolSize: 1 })
+      S.maintainPools()
+      const path = await finishClone()
+      S.projects.value[0].poolSize = 0
+      S.maintainPools(S.projects.value[0])
+      expect(removed).toEqual([path]) // removed at once, as its path is known
+      finish(installed()); await flush()
+      expect(removed.filter((p) => p === path).length).toBeGreaterThanOrEqual(1)
+      expect(pool()).toHaveLength(0)
+    })
+  })
+
+  describe('removing a project', () => {
+    it('deletes its pooled checkouts, which no task owns', async () => {
+      await fillPool(2)
+      const paths = pool().map((e) => e.path!)
+      S.removeProject('p')
+      expect(removed.sort()).toEqual(paths.sort())
+      expect(S.projects.value).toHaveLength(0)
+    })
+    it('cancels a pooled clone still in progress', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools()
+      const id = pending[0].id
+      S.removeProject('p')
+      expect(cancelled).toEqual([id])
+    })
+  })
+
+  describe('saving and loading', () => {
+    it('keeps ready entries across a restart and drops the ones that were still being made', () => {
+      const p = { id: 'p', name: 'P', gitUrl: 'u', poolSize: 2, tasks: [], pool: [
+        { id: 'a', createdAt: T0, state: 'ready' as const, path: '/c/a', setup: { log: [], restored: [], hidden: [] } },
+        { id: 'b', createdAt: T0, state: 'preparing' as const },
+        { id: 'c', createdAt: T0, state: 'ready' as const }, // ready but no folder: unusable
+      ] }
+      const out = deserialize(serialize([p], undefined)).projects[0]
+      expect(out.poolSize).toBe(2)
+      expect(out.pool?.map((e) => e.id)).toEqual(['a'])
+    })
+    it('loads projects saved before pools existed', () => {
+      const out = deserialize(serialize([{ id: 'p', name: 'P', gitUrl: 'u', tasks: [] }], undefined)).projects[0]
+      expect(out.pool).toBeUndefined()
+      expect(out.poolSize).toBeUndefined()
+    })
+    it('keeps the age of a saved entry, so one that expired while the app was closed is removed at the next check', async () => {
+      const saved = deserialize(serialize([{ id: 'p', name: 'P', gitUrl: 'u', poolSize: 1, tasks: [], pool: [{ id: 'a', createdAt: T0, state: 'ready', path: '/c/a' }] }], undefined))
+      S.projects.value = saved.projects
+      vi.setSystemTime(T0 + 4 * DAY)
+      S.maintainPools()
+      expect(removed).toEqual(['/c/a'])
+      expect(pool().map((e) => e.state)).toEqual(['preparing'])
+    })
   })
 })

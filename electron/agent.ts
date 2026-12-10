@@ -14,7 +14,7 @@ import { inlineImageType } from './attachments'
 import { buildEnv } from './env'
 import { ATTACHMENT_DIR, resolveInCheckout } from './files'
 import { isAllowedGitUrl } from './gitUrl'
-import { configureSatelliteRemotes, createSatellite, ensurePlanet, fetchFromPlanet, UPSTREAM, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { git as planetGit, configureSatelliteRemotes, createSatellite, ensurePlanet, fetchFromPlanet, UPSTREAM, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
 import { inferWorkflow } from './workflow'
 
@@ -71,6 +71,27 @@ export async function cloneRepo(
   } finally {
     if (cloning.get(taskId) === ctl) cloning.delete(taskId)
   }
+}
+
+/**
+ * Brings an unused, pre-made checkout (see the new-task pool) up to date: refreshes the project's planet, fetches the
+ * real remote and fast-forwards the checked-out branch. `changed` says whether the commit moved, so the caller knows to
+ * reinstall dependencies. Being offline is not an error: the checkout stays as it was.
+ */
+export async function updateCheckout(root: string, cwd: unknown, gitUrl: string, upstreamUrl?: string): Promise<{ changed: boolean }> {
+  if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
+  const upstream = checkedUpstream(upstreamUrl)
+  const dir = validateCheckout(root, cwd)
+  const run = (args: string[]) => planetGit(dir, args, 120_000)
+  const head = () => run(['rev-parse', 'HEAD']).then((s) => s.trim()).catch(() => '')
+  const before = await head()
+  try {
+    await ensurePlanet(root, gitUrl, () => {}, undefined, upstream)
+    await fetchFromPlanet(dir)
+    await run(['fetch', '--prune', 'origin'])
+    await run(['merge', '--ff-only', '@{u}'])
+  } catch { /* offline, or no upstream branch: use the checkout as it is */ }
+  return { changed: (await head()) !== before }
 }
 
 /**

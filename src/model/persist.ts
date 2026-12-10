@@ -26,7 +26,8 @@ export function deserialize(text: string | null): { projects: Project[]; selecte
   if (data.version !== STATE_VERSION || !Array.isArray(data.projects)) return none
 
   const orphanedApprovals: string[] = []
-  const projects = data.projects.map((p): Project => ({ ...p, tasks: (p.tasks ?? []).map((t) => repairTask(t, orphanedApprovals)) }))
+  // A pooled checkout still being made when the app closed is gone with it; finished ones stay for the next new task.
+  const projects = data.projects.map((p): Project => ({ ...p, pool: p.pool?.filter((e) => e.state === 'ready' && e.path), tasks: (p.tasks ?? []).map((t) => repairTask(t, orphanedApprovals)) }))
   return { projects, selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }
 }
 

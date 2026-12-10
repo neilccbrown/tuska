@@ -244,6 +244,58 @@ describe('setupCheckout (real npm, offline)', () => {
       given.push(r.devPort!)
       expect(r.devCommands).toEqual(['npm run serve:app'])
     })
+    describe('in phases, as the new-task pool does them', () => {
+      it('the install phase installs and recognises the web app, but chooses no port', async () => {
+        const co = await checkout(nodeRepo(webFiles))
+        const r = await setupCheckout(co, { phase: 'install', takenPorts: [] })
+        expect(r.install).toMatchObject({ command: 'npm ci', ok: true })
+        expect(fs.existsSync(path.join(co, 'node_modules'))).toBe(true)
+        expect(r.webApp).toEqual({ framework: 'Vite', scripts: ['serve:app'] })
+        expect(r.devCommands).toEqual(['npm run serve:app'])
+        expect(r.devPort).toBeUndefined()
+        expect(r.portError).toBeUndefined()
+        expect(r.log.join('\n')).not.toMatch(/Dev server port/)
+      })
+      it('the port phase chooses a port without installing again', async () => {
+        const co = await checkout(nodeRepo(webFiles))
+        await setupCheckout(co, { phase: 'install' })
+        const marker = path.join(co, 'node_modules', 'marker')
+        fs.writeFileSync(marker, 'kept')
+        const lines: string[] = []
+        const r = await setupCheckout(co, { phase: 'port', onProgress: (l) => lines.push(l) })
+        given.push(r.devPort!)
+        expect(r.install).toBeUndefined()
+        expect(r.devPort).toBeGreaterThanOrEqual(PORT_RANGE[0])
+        expect(r.devCommands).toEqual(['npm run serve:app'])
+        expect(r.webApp?.framework).toBe('Vite')
+        expect(fs.existsSync(marker)).toBe(true) // node_modules was not rebuilt
+        expect(lines.some((l) => l.startsWith('Installing'))).toBe(false)
+      })
+      it('the port phase skips ports already taken', async () => {
+        const co = await checkout(nodeRepo(webFiles))
+        const a = await setupCheckout(co, { phase: 'port' })
+        const b = await setupCheckout(co, { phase: 'port', takenPorts: [a.devPort!] })
+        given.push(a.devPort!, b.devPort!)
+        expect(b.devPort).not.toBe(a.devPort)
+      })
+      it('the port phase reports, rather than throws, when no port is left', async () => {
+        const r = await setupCheckout(await checkout(nodeRepo(webFiles)), { phase: 'port', takenPorts: Array.from({ length: PORT_RANGE[1] - PORT_RANGE[0] + 1 }, (_, i) => PORT_RANGE[0] + i) })
+        expect(r.portError).toMatch(/No free dev-server port left/)
+      })
+      it('both phases give a non-web project no port', async () => {
+        const co = await checkout(nodeRepo({}))
+        expect((await setupCheckout(co, { phase: 'install' })).devPort).toBeUndefined()
+        expect((await setupCheckout(co, { phase: 'port' })).devPort).toBeUndefined()
+      })
+      it("'all', and no phase at all, still do both", async () => {
+        for (const opts of [{ phase: 'all' as const }, {}]) {
+          const r = await setupCheckout(await checkout(nodeRepo(webFiles)), opts)
+          given.push(r.devPort!)
+          expect(r.install?.ok).toBe(true)
+          expect(r.devPort).toBeDefined()
+        }
+      })
+    })
     it('gives a non-web Node project no port', async () => {
       expect((await setupCheckout(await checkout(nodeRepo({})))).devPort).toBeUndefined()
     })

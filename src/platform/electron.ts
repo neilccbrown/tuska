@@ -1,6 +1,6 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -9,9 +9,10 @@ interface ElectronAPI {
   checkForUpdate(): Promise<{ version: string; url: string } | null>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string): Promise<string>
+  updateCheckout(cwd: string, gitUrl: string, upstreamUrl?: string): Promise<{ changed: boolean }>
   cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string; answers?: Record<string, string> }): Promise<void>
-  setupCheckout(taskId: string, cwd: string, takenPorts: number[]): Promise<SetupResult>
+  setupCheckout(taskId: string, cwd: string, takenPorts: number[], phase?: SetupPhase): Promise<SetupResult>
   findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   discardPlanet(gitUrl: string): Promise<boolean>
@@ -79,9 +80,10 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     signInClaude: () => api.signInClaude(),
     probeUsage: (harness) => api.probeUsage(harness),
     cloneRepo: (taskId, gitUrl, upstreamUrl) => api.cloneRepo(taskId, gitUrl, upstreamUrl),
+    updateCheckout: (cwd, gitUrl, upstreamUrl) => api.updateCheckout(cwd, gitUrl, upstreamUrl),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => api.respondApproval(id, decision),
-    setupCheckout: (taskId, cwd, takenPorts) => api.setupCheckout(taskId, cwd, takenPorts),
+    setupCheckout: (taskId, cwd, takenPorts, phase) => api.setupCheckout(taskId, cwd, takenPorts, phase),
     findForkParent: (gitUrl) => api.findForkParent(gitUrl),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),

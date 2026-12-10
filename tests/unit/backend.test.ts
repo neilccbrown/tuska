@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, cloneRepo, sessionExists, getRepoState, refreshProjectPlanet, permissionMode, pushSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, updateCheckout, cloneRepo, sessionExists, getRepoState, refreshProjectPlanet, permissionMode, pushSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfood'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
@@ -88,6 +88,68 @@ describe('refreshProjectPlanet', () => {
     for (const bad of [0, -5, 1.5, '10', undefined, NaN, 1e9]) await expect(refreshProjectPlanet(root, `file://${origin}`, bad), String(bad)).rejects.toThrow(/Invalid interval/)
     await expect(refreshProjectPlanet(root, '--evil', 10)).rejects.toThrow(/Invalid Git URL/)
     expect(await refreshProjectPlanet(root, `file://${tmpDir()}`, 10)).toBe(false) // no planet for that project yet: nothing to refresh
+  })
+})
+
+describe('updateCheckout (the pool pulls a waiting checkout up to date)', () => {
+  let src: string, url: string
+  const head = (dir: string) => git(dir, 'rev-parse HEAD').toString().trim()
+  const commitToSource = (file: string) => { fs.writeFileSync(path.join(src, file), 'x\n'); git(src, 'add -A'); git(src, `commit -qm ${file}`) }
+  beforeAll(() => { src = makeRepo(); url = `file://${src}` })
+  afterAll(() => fs.rmSync(src, { recursive: true, force: true }))
+
+  it('reports no change, and moves nothing, when the project has not moved', async () => {
+    const co = await cloneRepo(root, 'upd-same', url)
+    const before = head(co)
+    expect(await updateCheckout(root, co, url)).toEqual({ changed: false })
+    expect(head(co)).toBe(before)
+  })
+  it('fast-forwards to new commits and reports the change', async () => {
+    const co = await cloneRepo(root, 'upd-new', url)
+    commitToSource('a.txt')
+    expect(await updateCheckout(root, co, url)).toEqual({ changed: true })
+    expect(head(co)).toBe(head(src))
+    expect(fs.existsSync(path.join(co, 'a.txt'))).toBe(true)
+    expect(await updateCheckout(root, co, url)).toEqual({ changed: false }) // and only once
+  })
+  it('catches up with several commits made while it waited, as after a long time', async () => {
+    const co = await cloneRepo(root, 'upd-many', url)
+    for (const f of ['m1.txt', 'm2.txt', 'm3.txt']) commitToSource(f)
+    expect((await updateCheckout(root, co, url)).changed).toBe(true)
+    expect(head(co)).toBe(head(src))
+    expect(fs.existsSync(path.join(co, 'm3.txt'))).toBe(true)
+  })
+  it('does not throw, or change anything, when the remote cannot be reached', async () => {
+    const gone = makeRepo()
+    const goneUrl = `file://${gone}`
+    const co = await cloneRepo(root, 'upd-offline', goneUrl)
+    const before = head(co)
+    fs.rmSync(gone, { recursive: true, force: true })
+    expect(await updateCheckout(root, co, goneUrl)).toEqual({ changed: false })
+    expect(head(co)).toBe(before)
+  })
+  it('leaves a checkout that has diverged alone (fast-forward only: it never merges or overwrites)', async () => {
+    const co = await cloneRepo(root, 'upd-diverged', url)
+    git(co, 'config user.email t@t'); git(co, 'config user.name t')
+    fs.writeFileSync(path.join(co, 'mine.txt'), 'mine\n'); git(co, 'add -A'); git(co, 'commit -qm mine')
+    const mine = head(co)
+    commitToSource('theirs.txt')
+    expect(await updateCheckout(root, co, url)).toEqual({ changed: false })
+    expect(head(co)).toBe(mine)
+  })
+  it('keeps uncommitted changes in the way of the update from being overwritten', async () => {
+    const co = await cloneRepo(root, 'upd-dirty', url)
+    fs.writeFileSync(path.join(co, 'README.md'), 'local edit\n')
+    fs.writeFileSync(path.join(src, 'README.md'), 'remote edit\n'); git(src, 'add -A'); git(src, 'commit -qm readme')
+    await updateCheckout(root, co, url)
+    expect(fs.readFileSync(path.join(co, 'README.md'), 'utf8')).toBe('local edit\n')
+  })
+  it('validates its arguments', async () => {
+    const co = await cloneRepo(root, 'upd-valid', url)
+    await expect(updateCheckout(root, co, '--evil')).rejects.toThrow(/Invalid Git URL/)
+    await expect(updateCheckout(root, co, url, 5 as any)).rejects.toThrow(/Invalid upstream/)
+    await expect(updateCheckout(root, '/etc', url)).rejects.toThrow(/not found/)
+    await expect(updateCheckout(root, path.join(root, '..'), url)).rejects.toThrow(/not found/)
   })
 })
 

@@ -31,6 +31,8 @@ export const en = {
   'settings.tools.devServer.hint': "Started in each new task's checkout, on that task's own port. Leave blank to be asked when the first task is created.",
   'settings.git.project': 'Applies to the project {project} only.',
   'settings.git.autoFetch': 'Fetch from the remote every (minutes)',
+  'settings.pool': 'New-task pool',
+  'settings.pool.hint': 'How many ready-made checkouts to keep for this project, so that a new task starts at once. They are made and set up in the background, brought up to date (and reinstalled if anything changed) when used, and deleted after 2 days unused. 0 turns the pool off.',
   'settings.git.autoFetch.hint': 'While Tuska is the window you are using, it fetches each project\'s remote this often, so the +N / -X counts notice work merged elsewhere. If it was not in use, it fetches when you come back. Whole minutes; 0 turns it off.',
   'settings.git.target': 'Target branch for diff calculation',
   'settings.git.target.hint': 'The +N / -X change counts are measured against this branch, as a pull request to it would show them. If a checkout has no such branch, origin\'s default branch is used.',

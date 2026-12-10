@@ -2,7 +2,7 @@
 import type { Ref } from 'vue'
 import { locale } from '../i18n'
 import { aiDefaults, autoFetchMinutes, defaultHarness, engagePrompts, prompts, reviewPrompt, soundOnFinish, theme, tools, verification } from './settings'
-import { gitTargetChanged, setUpstreamUrl } from './store'
+import { gitTargetChanged, maintainPools, setUpstreamUrl } from './store'
 import { telemetryEnabled } from './telemetry'
 import type { Project } from './types'
 
@@ -16,7 +16,7 @@ export interface SettingsSnapshot {
 }
 
 const GLOBAL: Ref<unknown>[] = [theme, locale, soundOnFinish, autoFetchMinutes, defaultHarness, aiDefaults, prompts, engagePrompts, tools, verification, reviewPrompt, telemetryEnabled]
-const PROJECT_KEYS = ['gitTarget', 'autoFetchMinutes', 'doneWhen', 'upstreamUrl', 'devCommand', 'runCommand', 'harness', 'ai', 'prompts', 'tools'] as const
+const PROJECT_KEYS = ['gitTarget', 'autoFetchMinutes', 'doneWhen', 'upstreamUrl', 'devCommand', 'runCommand', 'harness', 'ai', 'prompts', 'tools', 'poolSize'] as const
 
 const copy = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
 
@@ -50,6 +50,7 @@ export function snapshotSettings(project?: Project): SettingsSnapshot {
         if (key === 'upstreamUrl') setUpstreamUrl(project.id, (value as string | undefined) ?? '')
         else Object.assign(project, { [key]: copy(value) })
         if (key === 'gitTarget') gitTargetChanged(project)
+        if (key === 'poolSize') maintainPools(project)
       }
     },
   }

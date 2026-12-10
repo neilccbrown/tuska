@@ -30,6 +30,8 @@ export const fr: Messages = {
   'settings.tools.devServer.hint': "Lancée dans le checkout de chaque nouvelle tâche, sur le port propre à cette tâche. Laisser vide pour qu'on vous le demande à la création de la première tâche.",
   'settings.git.project': 'S\'applique uniquement au projet {project}.',
   'settings.git.autoFetch': 'Récupérer depuis le dépôt distant toutes les (minutes)',
+  'settings.pool': 'Réserve de nouvelles tâches',
+  'settings.pool.hint': "Combien de copies de travail prêtes à l'emploi garder pour ce projet, afin qu'une nouvelle tâche démarre aussitôt. Elles sont créées et configurées en arrière-plan, mises à jour (et réinstallées si quelque chose a changé) à l'utilisation, et supprimées après 2 jours sans usage. 0 désactive la réserve.",
   'settings.git.autoFetch.hint': 'Tant que Tuska est la fenêtre que vous utilisez, il récupère le dépôt distant de chaque projet à cette fréquence, afin que les compteurs +N / -X remarquent le travail fusionné ailleurs. S\'il n\'était pas utilisé, il récupère à votre retour. Minutes entières ; 0 désactive.',
   'settings.git.target': 'Branche cible pour le calcul du diff',
   'settings.git.target.hint': 'Les compteurs +N / -X sont mesurés par rapport à cette branche, comme le montrerait une pull request vers celle-ci. Si un dépôt n\'a pas cette branche, la branche par défaut d\'origin est utilisée.',
