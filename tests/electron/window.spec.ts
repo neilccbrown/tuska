@@ -82,3 +82,25 @@ test('web links open in the system browser, and the window never leaves the app'
   expect(page.url()).toBe(home)
   expect(await windows(app)).toBe(1)
 })
+
+test('the menu bar is hidden until Alt is pressed', async ({ world }) => {
+  test.skip(mac, 'the macOS menu bar is global and always shown')
+  const { app, page } = await world.launch()
+  await expect(page.getByRole('button', { name: '+ Add project' })).toBeVisible()
+  const state = () => app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    return { autoHide: win.autoHideMenuBar, visible: win.isMenuBarVisible() }
+  })
+  // Hiding is automatic, not the window having no menu: that is what lets Alt bring it back.
+  expect(await state()).toEqual({ autoHide: true, visible: false })
+
+  const pressAlt = () => app.evaluate(({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0]
+    webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Alt' })
+    webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Alt' })
+  })
+  await pressAlt()
+  await expect.poll(async () => (await state()).visible).toBe(true)
+  await pressAlt()
+  await expect.poll(async () => (await state()).visible).toBe(false)
+})
