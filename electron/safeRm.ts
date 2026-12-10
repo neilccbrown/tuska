@@ -87,13 +87,21 @@ function makeWritable(target: string): void {
 /** Deletes `target` (recursively, ignoring a missing one) after checking it is inside an allowed folder. Throws otherwise. */
 export function safeRm(target: string, opts: { recursive?: boolean; force?: boolean } = { recursive: true, force: true }): void {
   guard('delete', target)
+  // Electron's fs treats any *.asar as an archive: it opens (and keeps open) the file, then refuses to delete it with
+  // EPERM. A checkout's node_modules/electron holds one (default_app.asar), so delete them as the plain files they are.
+  const noAsar = (process as NodeJS.Process & { noAsar?: boolean }).noAsar
+  ;(process as NodeJS.Process & { noAsar?: boolean }).noAsar = true
   try {
-    fs.rmSync(target, opts)
-  } catch {
-    // Git's object files are read-only, and on Windows the rmSync in Electron's Node (unlike plain Node's) will not
-    // delete those. Elsewhere it is a read-only folder that stops it.
-    makeWritable(target)
-    fs.rmSync(target, opts)
+    try {
+      fs.rmSync(target, opts)
+    } catch {
+      // Git's object files are read-only, and on Windows the rmSync in Electron's Node (unlike plain Node's) will not
+      // delete those. Elsewhere it is a read-only folder that stops it.
+      makeWritable(target)
+      fs.rmSync(target, opts)
+    }
+  } finally {
+    ;(process as NodeJS.Process & { noAsar?: boolean }).noAsar = noAsar
   }
   audit('delete', target, 'ok')
 }

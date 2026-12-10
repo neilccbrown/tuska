@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -24,6 +24,33 @@ describe('safeRm', () => {
     expect(fs.existsSync(d)).toBe(false)
     expect(fs.statSync(path.join(outside, 'kept')).mode & 0o200).toBe(0) // still read-only
     safeRm(outside)
+  })
+  // Electron's fs opens *.asar files as archives and then cannot delete them (EPERM), e.g. node_modules/electron's
+  // default_app.asar. Plain Node cannot show that failure, so check the switch that avoids it.
+  describe('asar handling', () => {
+    const proc = process as NodeJS.Process & { noAsar?: boolean }
+    afterEach(() => { vi.restoreAllMocks(); delete proc.noAsar })
+
+    it('deletes .asar files as plain files, then restores the previous setting', () => {
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saferm-'))
+      fs.writeFileSync(path.join(d, 'default_app.asar'), 'x')
+      const seen: unknown[] = []
+      const real = fs.rmSync
+      vi.spyOn(fs, 'rmSync').mockImplementation(((...a: Parameters<typeof fs.rmSync>) => { seen.push(proc.noAsar); return real(...a) }) as typeof fs.rmSync)
+      proc.noAsar = false
+      safeRm(d)
+      expect(seen).toEqual([true])
+      expect(proc.noAsar).toBe(false)
+      expect(fs.existsSync(d)).toBe(false)
+    })
+    it('restores the setting even when the delete fails', () => {
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saferm-'))
+      vi.spyOn(fs, 'rmSync').mockImplementation(() => { throw new Error('EPERM') })
+      expect(() => safeRm(d)).toThrow(/EPERM/)
+      expect(proc.noAsar).toBeUndefined()
+      vi.restoreAllMocks()
+      safeRm(d)
+    })
   })
   it('refuses paths outside the allowed folders, relative paths, and the roots themselves', () => {
     expect(() => safeRm(os.homedir())).toThrow(/Refusing/)
