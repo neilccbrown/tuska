@@ -1,7 +1,7 @@
 import { HARNESSES, summarizeInput, type AgentEvent } from '../../electron/agentEvents'
 import { harnessOf } from './harness'
 import { claudeDefaultEffort, claudeDefaultModel } from './settings'
-import type { AgentState, ChatMessage, EffortEstimate, Task } from './types'
+import type { AgentState, ChatMessage, EffortEstimate, ReviewDraft, Task } from './types'
 
 export { summarizeInput }
 
@@ -54,6 +54,31 @@ export function extractEffortEstimate(text: string): { text: string; estimate?: 
     return ''
   })
   return { text: stripped.trim(), estimate }
+}
+
+const REVIEW_BLOCK = /<review-comments>((?:(?!<review-comments>)[\s\S])*?)<\/review-comments>/g
+const MAX_REVIEW_COMMENTS = 100
+
+/**
+ * Removes <review-comments> blocks from a reply and returns the last valid one: the comments the agent proposes on a pull
+ * request, for the user to file as a draft review. Hidden from the chat like <task-meta>. Malformed blocks are dropped
+ * silently, and so is any comment without a file, a line and some text.
+ */
+export function extractReviewComments(text: string): { text: string; review?: Pick<ReviewDraft, 'summary' | 'comments'> } {
+  let review: Pick<ReviewDraft, 'summary' | 'comments'> | undefined
+  const stripped = text.replace(REVIEW_BLOCK, (_, json: string) => {
+    try {
+      const o = JSON.parse(json)
+      const comments = (Array.isArray(o?.comments) ? o.comments : [])
+        .filter((c: any) => c && typeof c.path === 'string' && c.path.trim() && Number.isInteger(c.line) && c.line >= 1 && typeof c.body === 'string' && c.body.trim())
+        .slice(0, MAX_REVIEW_COMMENTS)
+        .map((c: any) => ({ path: c.path.trim(), line: c.line, side: c.side === 'LEFT' ? 'LEFT' : 'RIGHT', body: c.body.trim().slice(0, 10_000) }))
+      const summary = typeof o?.summary === 'string' && o.summary.trim() ? o.summary.trim().slice(0, 20_000) : undefined
+      if (summary || comments.length) review = { summary, comments }
+    } catch { /* ignore */ }
+    return ''
+  })
+  return { text: stripped.trim(), review }
 }
 
 /**
@@ -157,7 +182,10 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       resumeFromBackground(task)
       const { text: withoutEstimate, estimate } = extractEffortEstimate(ev.text)
       if (estimate) task.effortEstimate = estimate
-      const { text, meta } = extractTaskMeta(withoutEstimate)
+      // Only a pull request review has comments to file; elsewhere the text is left exactly as written.
+      const { text: withoutReview, review } = task.type === 'review-pr' ? extractReviewComments(withoutEstimate) : { text: withoutEstimate, review: undefined }
+      if (review) task.reviewDraft = review
+      const { text, meta } = extractTaskMeta(withoutReview)
       if (meta?.state) task.reportedState = meta.state
       // The first reply names the task; later titles are ignored, so a name only changes if the user renames it.
       if (meta?.title && (!task.title || task.titleProvisional)) {

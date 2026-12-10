@@ -17,7 +17,7 @@ async function openBrowser(page: Page) {
   await page.getByRole('button', { name: /Fix ticket \/ issue/ }).click()
 }
 
-test('"fix ticket" lists the project\'s tickets; "Fix this one" fills the prompt for review', async ({ page }) => {
+test('"fix ticket" lists the project\'s tickets; "Fix" fills the prompt for review', async ({ page }) => {
   const requests: any[] = []
   await page.route('**/api/issues', (route) => {
     requests.push(route.request().postDataJSON())
@@ -30,7 +30,7 @@ test('"fix ticket" lists the project\'s tickets; "Fix this one" fills the prompt
   await expect(page.locator('.issues').getByRole('listitem')).toHaveCount(2)
   expect(requests[0]).toMatchObject({ state: 'open', page: 1, search: '' })
 
-  await page.locator('.issues').getByRole('listitem').filter({ hasText: 'Crash on save' }).getByRole('button', { name: 'Fix this one' }).click()
+  await page.locator('.issues').getByRole('listitem').filter({ hasText: 'Crash on save' }).getByRole('button', { name: 'Fix', exact: true }).click()
   await expect(page.getByText('Choose a ticket to fix')).toBeHidden()
   await expect(prompt(page)).toHaveValue('Please fix the following issue: #12 Crash on save\nhttps://github.com/up/stream/issues/12\n')
 })
@@ -122,7 +122,7 @@ test('emptying an unsent prompt brings the task choices back', async ({ page }) 
   // After picking a choice.
   await page.route('**/api/ci-runs', (route) => route.fulfill({ json: { project: 'o/r', hasMore: false, runs: [{ id: '1', name: 'Tests', url: 'https://github.com/o/r/actions/runs/1', state: 'failed', createdAt: '' }] } }))
   await choice.click()
-  await page.getByRole('button', { name: 'Fix this one' }).click()
+  await page.getByRole('button', { name: 'Fix', exact: true }).click()
   await expect(prompt(page)).toHaveValue(/^The CI build is failing/)
   await prompt(page).fill('')
   await expect(choice).toBeVisible()

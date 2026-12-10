@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openFolder: (cwd: string) => ipcRenderer.invoke('checkout:open-folder', cwd),
   openTerminal: (cwd: string, command?: string) => ipcRenderer.invoke('checkout:open-terminal', cwd, command),
   listIssues: (req: unknown) => ipcRenderer.invoke('issues:list', req),
+  listPullRequests: (req: unknown) => ipcRenderer.invoke('pulls:list', req),
+  createDraftReview: (req: unknown) => ipcRenderer.invoke('pulls:draft-review', req),
   gitlabAccounts: () => ipcRenderer.invoke('gitlab:accounts'),
   gitlabSignIn: (req: unknown) => ipcRenderer.invoke('gitlab:sign-in', req),
   gitlabSignOut: (req: unknown) => ipcRenderer.invoke('gitlab:sign-out', req),

@@ -185,6 +185,53 @@ export interface IssueQuery {
   page?: number
 }
 
+/** A pull request, for the "review a pull request" picker. */
+export interface PullRequest {
+  id: string
+  key: string
+  title: string
+  url: string
+  state: 'open' | 'closed' | 'merged'
+  draft: boolean
+  author?: string
+  assignees: string[]
+  /** True if assigned to the signed-in user. */
+  assignedToMe: boolean
+  updatedAt: string
+  comments?: number
+  labels: { name: string; color?: string }[]
+}
+
+/** A comment the agent proposes on a line of a pull request. */
+export interface ReviewComment {
+  path: string
+  line: number
+  /** RIGHT is the new version of the file (the default), LEFT the old one. */
+  side?: 'LEFT' | 'RIGHT'
+  body: string
+}
+
+export interface DraftReviewRequest { url: string; summary?: string; comments: ReviewComment[] }
+
+export interface DraftReviewResult {
+  /** The pull request's "Files changed" page, where the pending review can be read, edited and submitted. */
+  pageUrl: string
+  reviewUrl?: string
+  placed: number
+  unplaced: number
+}
+
+export interface PullRequestList {
+  forge: string
+  forgeName: string
+  project: string
+  pulls: PullRequest[]
+  hasMore: boolean
+  viewer?: string
+  authenticated?: boolean
+  signIn?: string
+}
+
 export interface IssueList {
   tracker: string
   trackerName: string
@@ -367,6 +414,10 @@ export interface Platform {
   listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   /** Lists tickets from the repository's issue tracker (rejects if the tracker isn't supported or can't be reached). */
   listIssues(req: IssueQuery): Promise<IssueList>
+  /** Lists the repository's pull requests (GitHub only; rejects otherwise). */
+  listPullRequests(req: IssueQuery): Promise<PullRequestList>
+  /** Files comments on a pull request as a pending (draft) review, visible only to the user until they submit it on GitHub. Needs a signed-in `gh`. */
+  createDraftReview(req: DraftReviewRequest): Promise<DraftReviewResult>
   /** The GitLabs the app is signed in to, or has an Application ID for. Absent where the app has no backend. */
   gitlabAccounts?(): Promise<GitLabAccounts>
   /**

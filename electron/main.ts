@@ -12,6 +12,7 @@ import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoSt
 import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from './gitlabAuth'
 import { planetHeadSha } from './planet'
 import { listIssues } from './issues'
+import { createDraftReview, listPullRequests } from './pulls'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
 import { finishStopping, hasStragglers, killSetups, setupCheckout, setWatchdogPath } from './setup'
 import { loadState, saveState } from './state'
@@ -264,6 +265,8 @@ handle('checkout:open-folder', (_e, cwd: string) => openFolder(validateCheckout(
 handle('checkout:open-terminal', (_e, cwd: string, command?: string) => openTerminal(validateCheckout(checkoutsRoot(), cwd), typeof command === 'string' ? command : undefined))
 
 handle('issues:list', (_e, req: unknown) => listIssues(req))
+handle('pulls:list', (_e, req: unknown) => listPullRequests(req))
+handle('pulls:draft-review', (_e, req: unknown) => createDraftReview(req))
 
 handle('gitlab:accounts', () => gitlabAccounts())
 handle('gitlab:sign-in', (_e, req: unknown) => startGitLabSignIn(req))

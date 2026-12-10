@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { DEFAULT_VERIFICATION } from '../../electron/prompts'
+import { DEFAULT_REVIEW_PROMPT } from '../model/taskTypes'
 import ResettablePrompt from './ResettablePrompt.vue'
-import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
+import { aiDefaults, defaultHarness, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, reviewPrompt, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
 import { platform } from '../platform'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
@@ -436,6 +437,11 @@ watch(() => props.open, (open) => {
               <ResettablePrompt v-model="verification.text" :default-text="DEFAULT_VERIFICATION" :label="t('settings.verification.textAria')" :disabled="!verification.enabled" testid="verification" />
             </fieldset>
             </template>
+            <fieldset v-if="!project">
+              <legend>{{ t('settings.review') }}</legend>
+              <p class="hint">{{ t('settings.review.hint') }}</p>
+              <ResettablePrompt v-model="reviewPrompt.text" :default-text="DEFAULT_REVIEW_PROMPT" :label="t('settings.review.textAria')" :rows="14" testid="review" />
+            </fieldset>
           </template>
         </div>
       </div>

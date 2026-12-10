@@ -22,6 +22,8 @@ let savedState: string | null = null
 let saves: string[] = []
 let answers: any[] = []
 let answerFails = false
+let drafts: any[] = []
+let draftReply: any = { pageUrl: 'https://github.com/o/r/pull/5/files', placed: 1, unplaced: 0 }
 let cloneImpl: (taskId: string) => Promise<string>
 let setupImpl: (taskId: string, cwd: string, taken: number[]) => Promise<any>
 let setupCalls: { taskId: string; cwd: string; taken: number[] }[] = []
@@ -60,6 +62,7 @@ async function loadStore() {
         setupCheckout: (taskId: string, cwd: string, taken: number[]) => { setupCalls.push({ taskId, cwd, taken }); return setupImpl(taskId, cwd, taken) },
         probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
         sendPrompt: async (r: any) => { sent.push(r) },
+        createDraftReview: async (r: any) => { drafts.push(r); if (draftReply instanceof Error) throw draftReply; return draftReply },
         attachFile: async (r: any) => { attached.push(r); return { path: `.tuska-attachments/${r.name}`, name: r.name, size: atob(r.data).length } },
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
         stopDevServer: async (id: string) => { devStops.push(id) },
@@ -82,7 +85,7 @@ async function loadStore() {
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   removed = []; removeForce = []; removeFails = false
   devStarts = []; devStops = []; devStartFails = undefined; savedState = null; saves = []
-  checks = 0; statsRequests = []; sent = []; attached = []; answers = []; answerFails = false
+  checks = 0; statsRequests = []; sent = []; attached = []; answers = []; answerFails = false; drafts = []; draftReply = { pageUrl: 'https://github.com/o/r/pull/5/files', placed: 1, unplaced: 0 }
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
   store.projects.value = []; store.projectStats.value = {}; store.archiveRequest.value = null; store.selectedId.value = undefined
@@ -1122,6 +1125,93 @@ describe('choosing a ticket to fix', () => {
     expect(t.pickingIssue).toBeFalsy()
     expect(t.draft).toBe('Please fix the following issue: #7 Crash on save\nhttps://github.com/o/r/issues/7\n')
     expect(sent).toEqual([])
+  })
+  it('opens the pull request browser for a review task, and picking one fills the prompt box with its name and the review instructions', async () => {
+    const { DEFAULT_REVIEW_PROMPT, REVIEW_COMMENTS_FORMAT } = await import('../../src/model/taskTypes')
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'review-pr')
+    expect(t.pickingPullRequest).toBe(true)
+    expect(t.pickingIssue).toBeFalsy()
+    S.pickPullRequest(t, { id: '5', key: '#5', title: 'Add caching', url: 'https://github.com/o/r/pull/5', state: 'open', draft: false, author: 'ann', assignees: [], assignedToMe: false, updatedAt: '', labels: [] })
+    expect(t.pickingPullRequest).toBeFalsy()
+    expect(t.draft).toBe(`Please review the following pull request: #5 Add caching (by ann)\nhttps://github.com/o/r/pull/5\n\n${DEFAULT_REVIEW_PROMPT}\n\n${REVIEW_COMMENTS_FORMAT}\n`)
+    expect(t.pullRequest).toEqual({ url: 'https://github.com/o/r/pull/5', key: '#5', title: 'Add caching' })
+    expect(sent).toEqual([])
+  })
+  it('uses the user\'s own review wording when set, and cancelling the pull request browser returns to type selection', async () => {
+    const settings = await import('../../src/model/settings')
+    settings.reviewPrompt.value.text = '  Only check the tests.  '
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'review-pr')
+    S.pickPullRequest(t, { id: '5', key: '#5', title: 'T', url: 'https://github.com/o/r/pull/5', state: 'open', draft: false, assignees: [], assignedToMe: false, updatedAt: '', labels: [] })
+    expect(t.draft).toBe('Please review the following pull request: #5 T\nhttps://github.com/o/r/pull/5\n\nOnly check the tests.\n\n' + (await import('../../src/model/taskTypes')).REVIEW_COMMENTS_FORMAT + '\n')
+    settings.reviewPrompt.value.text = ''
+    S.chooseType(t, 'review-pr')
+    S.cancelPicker(t)
+    expect(t.pickingPullRequest).toBeFalsy()
+    expect(t.type).toBeUndefined()
+    expect(t.draft).toBe('')
+  })
+  describe('filing the agent\'s review as a draft', () => {
+    const comments = [{ path: 'a.ts', line: 3, side: 'RIGHT' as const, body: 'Why?' }, { path: 'b.ts', line: 9, side: 'LEFT' as const, body: 'Keep it.' }]
+    const reviewTask = () => {
+      const t = S.projects.value[0].tasks[0]
+      t.pullRequest = { url: 'https://github.com/o/r/pull/5', key: '#5', title: 'T' }
+      t.reviewDraft = { summary: 'Fine.', comments: comments.map((c) => ({ ...c })) }
+      return t
+    }
+    it('sends the summary and the comments for the task\'s pull request, and remembers the result', async () => {
+      const t = reviewTask()
+      await S.fileReviewDraft(t)
+      expect(drafts).toEqual([{ url: 'https://github.com/o/r/pull/5', summary: 'Fine.', comments }])
+      expect(t.reviewDraft).toMatchObject({ state: 'filed', result: { pageUrl: 'https://github.com/o/r/pull/5/files' } })
+    })
+    it('leaves out comments the user removed, and cannot change the list once filed', async () => {
+      const t = reviewTask()
+      S.removeReviewComment(t, 0)
+      await S.fileReviewDraft(t)
+      expect(drafts[0].comments).toEqual([comments[1]])
+      S.removeReviewComment(t, 0)
+      expect(t.reviewDraft!.comments).toHaveLength(1) // already filed: the list no longer changes
+    })
+    it('keeps the comments and says why when GitHub refuses, so it can be tried again', async () => {
+      const t = reviewTask()
+      draftReply = new Error('You already have a pending review')
+      await S.fileReviewDraft(t)
+      expect(t.reviewDraft).toMatchObject({ error: 'You already have a pending review' })
+      expect(t.reviewDraft!.state).toBeUndefined()
+      expect(t.reviewDraft!.comments).toHaveLength(2)
+      draftReply = { pageUrl: 'https://github.com/o/r/pull/5/files', placed: 2, unplaced: 0 }
+      await S.fileReviewDraft(t)
+      expect(t.reviewDraft).toMatchObject({ state: 'filed' })
+      expect(t.reviewDraft!.error).toBeUndefined()
+    })
+    it('does nothing without a pull request, without a draft, or with nothing in it', async () => {
+      const t = S.projects.value[0].tasks[0]
+      await S.fileReviewDraft(t)
+      t.reviewDraft = { comments: [] }
+      t.pullRequest = { url: 'https://github.com/o/r/pull/5', key: '#5', title: 'T' }
+      await S.fileReviewDraft(t)
+      t.pullRequest = undefined
+      t.reviewDraft = { summary: 's', comments }
+      await S.fileReviewDraft(t)
+      expect(drafts).toEqual([])
+    })
+    it('does not file twice while a request is in flight, and ignores an answer for a draft that was replaced', async () => {
+      const t = reviewTask()
+      const first = S.fileReviewDraft(t)
+      await S.fileReviewDraft(t)
+      expect(drafts).toHaveLength(1)
+      t.reviewDraft = { summary: 'new', comments: [] }
+      await first
+      expect(t.reviewDraft.state).toBeUndefined()
+    })
+    it('forgets an earlier draft when another pull request is picked', () => {
+      const t = reviewTask()
+      S.pickPullRequest(t, { id: '6', key: '#6', title: 'Other', url: 'https://github.com/o/r/pull/6', state: 'open', draft: false, assignees: [], assignedToMe: false, updatedAt: '', labels: [] })
+      expect(t.reviewDraft).toBeUndefined()
+      expect(t.pullRequest?.key).toBe('#6')
+    })
   })
   it('returns to type selection when the browser is cancelled', () => {
     const t = S.projects.value[0].tasks[0]

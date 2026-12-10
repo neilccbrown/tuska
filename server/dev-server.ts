@@ -33,6 +33,8 @@
  *   POST /api/repo-stats { issuesUrl, ciUrl } -> { issues?, ciQueued?, ciRunning?, errors }
  *   POST /api/ci-runs { ciUrl, page? } -> CiRunList (recent CI runs, to pick a failed one to fix)
  *   POST /api/issues { repoUrl, search?, state?, page? } -> IssueList (tracker-neutral issues; see electron/issues.ts)
+ *   POST /api/pulls { repoUrl, search?, state?, page? } -> PullRequestList (see electron/pulls.ts)
+ *   POST /api/pulls/draft-review { url, summary?, comments } -> DraftReviewResult (files a pending review)
  *   GET  /api/gitlab/accounts -> GitLabAccounts (the GitLabs signed in to, or with an Application ID; see electron/gitlabAuth.ts)
  *   POST /api/gitlab/sign-in { url, clientId? } -> { authorizeUrl } (starts signing in; the page opens that URL, and GitLab sends the browser back to 127.0.0.1)
  *   POST /api/gitlab/sign-out { base } -> 204
@@ -69,6 +71,7 @@ import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment,
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from '../electron/forge'
 import { planetHeadSha } from '../electron/planet'
 import { listIssues } from '../electron/issues'
+import { createDraftReview, listPullRequests } from '../electron/pulls'
 import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from '../electron/gitlabAuth'
 import { askAiSearch, validateAiSearch } from '../electron/aiSearch'
 import { askProgress, validateProgress } from '../electron/progress'
@@ -355,6 +358,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   if (req.method === 'POST' && url.pathname === '/api/issues') {
     return json(res, 200, await listIssues(JSON.parse(await readBody(req))))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/pulls/draft-review') {
+    return json(res, 200, await createDraftReview(JSON.parse(await readBody(req))))
+  }
+  if (req.method === 'POST' && url.pathname === '/api/pulls') {
+    return json(res, 200, await listPullRequests(JSON.parse(await readBody(req))))
   }
   if (req.method === 'GET' && url.pathname === '/api/gitlab/accounts') {
     return json(res, 200, gitlabAccounts())

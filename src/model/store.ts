@@ -1,5 +1,5 @@
 import { computed, ref, toRaw, watch } from 'vue'
-import { platform, type CiRun, type CommitCi, type Issue, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type CiRun, type CommitCi, type Issue, type PullRequest, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, needsSignIn, provisionalTitle, clearBackground } from './events'
@@ -8,7 +8,7 @@ import { capabilitiesOf, harnessOf } from './harness'
 import { inlineImageType } from '../../electron/attachments'
 import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
-import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, uploadPromptFor, verificationFor } from './settings'
+import { aiFor, autoFetchMinutesFor, engageInstructions, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
@@ -16,7 +16,7 @@ import { noteInit } from './slashCommands'
 import { progressContext } from './progress'
 import { canResend, isBusy, queueHeld } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordAllowance, recordReading, type UsageState, type UsageWindow } from './usage'
-import { taskTypeById, type TaskTypeId } from './taskTypes'
+import { REVIEW_COMMENTS_FORMAT, taskTypeById, type TaskTypeId } from './taskTypes'
 import { noteArchived, noteContribute, noteEngage, noteFeature, noteRun, noteTaskCreated, noteWebApp, startTelemetry } from './telemetry'
 import type { DoneWhen, Project, Task } from './types'
 
@@ -416,6 +416,7 @@ export function chooseType(task: Task, type: TaskTypeId) {
   task.draft = taskTypeById(type).promptPrefix
   task.pickingIssue = type === 'fix-issue' || undefined
   task.pickingCiRun = type === 'fix-ci' || undefined
+  task.pickingPullRequest = type === 'review-pr' || undefined
 }
 
 /** Free text typed straight into the type picker: the task becomes a plain prompt task with that text as its draft. */
@@ -424,6 +425,7 @@ export function startFreeText(task: Task, text: string) {
   task.draft = text
   task.pickingIssue = undefined
   task.pickingCiRun = undefined
+  task.pickingPullRequest = undefined
 }
 
 /** The user emptied the prompt box: while nothing has been sent, the task goes back to choosing its type. */
@@ -433,6 +435,7 @@ export function emptiedPrompt(task: Task) {
   task.draft = ''
   task.pickingIssue = undefined
   task.pickingCiRun = undefined
+  task.pickingPullRequest = undefined
 }
 
 /** The prompt text that asks the agent to fix a ticket. Includes the URL so the agent can read the full discussion. */
@@ -453,10 +456,54 @@ export function pickCiRun(task: Task, run: CiRun) {
   task.pickingCiRun = undefined
 }
 
-/** The user backed out of the issue or CI browser: back to choosing the task type. */
+/** The prompt text that asks the agent to review a pull request: it is named first, then the (configurable) instructions follow. */
+export const pullRequestPrompt = (prefix: string, pr: Pick<PullRequest, 'key' | 'title' | 'url' | 'author'>, instructions: string) =>
+  `${prefix}${pr.key} ${pr.title}${pr.author ? ` (by ${pr.author})` : ''}\n${pr.url}\n\n${instructions}\n\n${REVIEW_COMMENTS_FORMAT}\n`
+
+/** The user picked a pull request: put the review request in the prompt box (to read and send) and open the chat. */
+export function pickPullRequest(task: Task, pr: PullRequest) {
+  task.draft = pullRequestPrompt(taskTypeById('review-pr').promptPrefix, pr, reviewPromptText())
+  task.pullRequest = { url: pr.url, key: pr.key, title: pr.title }
+  task.reviewDraft = undefined
+  task.pickingPullRequest = undefined
+}
+
+/** The user dropped one of the agent's proposed comments before filing. */
+export function removeReviewComment(task: Task, index: number) {
+  const d = task.reviewDraft
+  if (!d || d.state) return // being filed, or already filed: what GitHub has no longer follows this list
+  d.comments.splice(index, 1)
+  d.error = undefined
+}
+
+/**
+ * Files the proposed comments as a pending review on the task's pull request. Nothing is visible to anyone else until
+ * the user submits it on GitHub, where each comment can still be edited or deleted. Failures are kept on the draft.
+ */
+export async function fileReviewDraft(task: Task): Promise<void> {
+  const d = task.reviewDraft
+  const pr = task.pullRequest
+  if (!d || !pr || d.state === 'filing' || (!d.comments.length && !d.summary)) return
+  d.state = 'filing'
+  d.error = undefined
+  try {
+    const result = await platform.createDraftReview({ url: pr.url, summary: d.summary, comments: d.comments.map((c) => ({ ...c })) })
+    // A newer reply may have replaced the draft while this was in flight.
+    if (task.reviewDraft !== d) return
+    d.result = result
+    d.state = 'filed'
+  } catch (e: any) {
+    if (task.reviewDraft !== d) return
+    d.state = undefined
+    d.error = String(e?.message ?? e)
+  }
+}
+
+/** The user backed out of the issue, CI or pull request browser: back to choosing the task type. */
 export function cancelPicker(task: Task) {
   task.pickingIssue = undefined
   task.pickingCiRun = undefined
+  task.pickingPullRequest = undefined
   task.type = undefined
   task.draft = ''
 }

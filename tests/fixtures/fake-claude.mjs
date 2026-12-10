@@ -9,6 +9,7 @@
  *   "glacial" - takes ~4s before finishing (long enough to watch the elapsed time tick)
  *   "endless" - takes ~20s before finishing (long enough for the "Progress?" button, which appears after 15s)
  *   "fail"  - finishes with an error result
+ *   "[review-comments]" - ends its reply with a <review-comments> block (two good comments and one without a file) for a pull request review
  *   "[suggest:text]" - after the result, predicts "text" as the next prompt (only if run with --prompt-suggestions)
  *   "[linger]" - stays alive ~5s after the result before predicting or exiting
  *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
@@ -270,6 +271,9 @@ process.stdin.on('end', async () => {
   const verifReport = /which verification/i.test(prompt)
     ? `\n\nVerification request: ${(() => { const p = flag('--append-system-prompt') ?? ''; return !/## Verification|Verification section/.test(p) ? 'off' : /Only when the final reply/.test(p) ? 'built-in' : 'custom' })()}`
     : ''
+  const reviewReport = /\[review-comments\]/i.test(prompt)
+    ? `\n\n<review-comments>${JSON.stringify({ summary: 'Looks reasonable overall.', comments: [{ path: 'src/a.ts', line: 3, body: 'Why is this cached here?' }, { path: 'src/b.ts', line: 10, side: 'LEFT', body: 'This removed check is still needed.' }, { line: 5, body: 'No file given.' }] })}</review-comments>`
+    : ''
   const readOnlyReport = flag('--tools') ? `\n\nRead-only: tools=${flag('--tools')} mode=${flag('--permission-mode')} approval=${flag('--permission-prompt-tool') ? 'yes' : 'no'}` : ''
   const state = /question/i.test(prompt) ? 'needs-input' : /unfinished/i.test(prompt) ? 'incomplete' : 'resolved'
   // Like the real agent, it gives a title and description only when the system prompt asks for them (the task has none yet).
@@ -277,7 +281,7 @@ process.stdin.on('end', async () => {
   const meta = { state, ...(!asked ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

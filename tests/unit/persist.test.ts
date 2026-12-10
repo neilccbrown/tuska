@@ -30,6 +30,16 @@ describe('persistence', () => {
     expect(out.projects[0].tasks[0].devServer).toBeUndefined()
   })
 
+  it('keeps a draft review and the pull request it is for, but a request that was still being sent is no longer in flight', () => {
+    const pullRequest = { url: 'https://github.com/o/r/pull/5', key: '#5', title: 'T' }
+    const comments = [{ path: 'a.ts', line: 1, side: 'RIGHT' as const, body: 'x' }]
+    const out = deserialize(serialize([project([makeTask({ id: 'a', pullRequest, reviewDraft: { comments, state: 'filing' } }), makeTask({ id: 'b', pullRequest, reviewDraft: { comments, state: 'filed', result: { pageUrl: 'p', placed: 1, unplaced: 0 } } })])], undefined))
+    const [a, b] = out.projects[0].tasks
+    expect(a.pullRequest).toEqual(pullRequest)
+    expect(a.reviewDraft).toEqual({ comments })
+    expect(b.reviewDraft?.state).toBe('filed')
+  })
+
   it.each([[null], ['garbage'], ['{"version":99,"projects":[]}'], ['{"version":1}']])('starts empty for unusable state %j', (text) => {
     expect(deserialize(text as string | null).projects).toEqual([])
   })

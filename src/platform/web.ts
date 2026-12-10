@@ -238,6 +238,14 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/issues', JSON.stringify(req))
   },
+  async createDraftReview(req) {
+    await needBackend()
+    return api('POST', '/api/pulls/draft-review', JSON.stringify(req))
+  },
+  async listPullRequests(req) {
+    await needBackend()
+    return api('POST', '/api/pulls', JSON.stringify(req))
+  },
   async gitlabAccounts() {
     await needBackend()
     return api('GET', '/api/gitlab/accounts')

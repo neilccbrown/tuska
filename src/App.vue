@@ -10,6 +10,7 @@ import GitLabSignIn from './components/GitLabSignIn.vue'
 import { gitlabSignInFor } from './model/gitlab'
 import HistoryView from './components/HistoryView.vue'
 import IssueBrowser from './components/IssueBrowser.vue'
+import PullRequestBrowser from './components/PullRequestBrowser.vue'
 import ProjectSearch from './components/ProjectSearch.vue'
 import type { HitSource } from './model/search'
 import ProjectDialog from './components/ProjectDialog.vue'
@@ -31,7 +32,7 @@ import { aiDefaults, defaultEffortLabel, defaultHarness, defaultModelLabel, EFFO
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
-  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRun, cancelPicker,
+  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRun, pickPullRequest, cancelPicker,
   projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, releaseQueue, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, runSignIn, removalFailures, dismissRemovalFailure,
 } from './model/store'
 
@@ -386,6 +387,14 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           :sources="ciSources(selected.project)"
           :project-name="selected.project.name"
           @pick="pickCiRun(selected.task, $event)"
+          @cancel="cancelPicker(selected.task)"
+        />
+        <PullRequestBrowser
+          v-else-if="selected.task.type === 'review-pr' && selected.task.pickingPullRequest"
+          :key="`pr-${selected.task.id}`"
+          :sources="issueSources(selected.project)"
+          :project-name="selected.project.name"
+          @pick="pickPullRequest(selected.task, $event)"
           @cancel="cancelPicker(selected.task)"
         />
         <ChatView

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../electron/agent', () => ({ resolveBinary: () => undefined }))
 
-import { ghGet } from '../../electron/github'
+import { ghGet, ghPost } from '../../electron/github'
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 
@@ -41,5 +41,15 @@ describe('ghGet without the gh CLI', () => {
     await expect(ghGet('repos/o/fail/actions/runs', {})).rejects.toThrow(/API rate limit exceeded.*not using your GitHub login: the `gh` command was not found/)
     await expect(ghGet('repos/o/fail/actions/runs', {})).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ghPost', () => {
+  it('needs the gh CLI: it writes on the user\'s behalf, so there is no anonymous fallback', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ghPost('repos/o/r/pulls/1/reviews', { body: 'x' })).rejects.toThrow(/`gh` was not found/)
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })

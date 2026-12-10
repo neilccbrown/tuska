@@ -131,6 +131,26 @@ async function ghFetch(apiPath: string, query: Record<string, string>): Promise<
   return { body, gh: false, why }
 }
 
+/**
+ * POST to the GitHub API with a JSON body, through the `gh` CLI only: it writes on the user's behalf, so it needs their own
+ * login (there is no anonymous fallback).
+ */
+export async function ghPost(apiPath: string, body: unknown): Promise<any> {
+  const gh = resolveBinary('gh')
+  if (!gh) throw new Error('This needs the `gh` command, signed in to GitHub (run `gh auth login`), but `gh` was not found.')
+  return new Promise((resolve, reject) => {
+    const child = execFile(gh, ['api', '-X', 'POST', apiPath, '--input', '-'], { timeout: 30000, maxBuffer: 16 * 1024 * 1024, env: { ...buildEnv('agent'), GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) => {
+      if (err) {
+        const msg = `${stderr}\n${stdout}`.trim() || err.message
+        return reject(new Error(/auth login|not logged in|GH_TOKEN|authentication/i.test(msg) ? 'You are not signed in to `gh` (run `gh auth login`).' : msg))
+      }
+      try { resolve(JSON.parse(stdout)) } catch { reject(new Error('Unexpected response from GitHub')) }
+    })
+    child.stdin?.on('error', () => { /* the process failed early; the callback reports why */ })
+    child.stdin?.end(JSON.stringify(body))
+  })
+}
+
 /** If `url` is a GitHub fork, the clone URL of the repository it was forked from (its direct parent); otherwise undefined. */
 export async function findForkParent(url: string): Promise<string | undefined> {
   const r = parseGitHubRepo(url)

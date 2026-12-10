@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { isHarnessId, type HarnessId } from '../../electron/agentEvents'
 import { ENGAGE_INSTRUCTIONS, type EngageStarter } from './engage'
+import { DEFAULT_REVIEW_PROMPT } from './taskTypes'
 
 export type Theme = 'light' | 'dark' | 'vdu'
 
@@ -158,6 +159,24 @@ export function uploadPromptFor(project?: Overrides): string {
 export function instructionsFor(project?: Overrides): string {
   return (project?.prompts?.instructions ?? prompts.value.instructions).trim()
 }
+
+// ---- Pull request review ----
+
+const REVIEW_KEY = 'tuska.reviewPrompt'
+
+function loadReviewPrompt(): string {
+  try { const v = JSON.parse(localStorage.getItem(REVIEW_KEY) ?? '""'); return typeof v === 'string' ? v : '' } catch { return '' }
+}
+
+/** The user's own wording for the "review a pull request" prompt; blank means the built-in one. Wrapped in an object so it can be edited in place. */
+export const reviewPrompt = ref<{ text: string }>({ text: loadReviewPrompt() })
+
+watch(reviewPrompt, (v) => {
+  try { localStorage.setItem(REVIEW_KEY, JSON.stringify(v.text)) } catch { /* keep for this session only */ }
+}, { deep: true })
+
+/** The instructions sent when reviewing a pull request: the user's wording, else the built-in one. */
+export const reviewPromptText = (): string => reviewPrompt.value.text.trim() || DEFAULT_REVIEW_PROMPT
 
 // ---- Verification ----
 

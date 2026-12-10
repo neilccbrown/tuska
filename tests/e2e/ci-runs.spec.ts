@@ -18,7 +18,7 @@ async function openBrowser(page: Page, which?: 'last') {
   await page.getByRole('button', { name: /Address CI failure/ }).click()
 }
 
-test('lists runs with their outcome; "Fix this one" on a failed run fills the prompt for review', async ({ page }) => {
+test('lists runs with their outcome; "Fix" on a failed run fills the prompt for review', async ({ page }) => {
   await page.route('**/api/ci-runs', (route) => route.fulfill({ json: list([
     run(5, 'Break the build', 'failed'), run(4, 'Good change', 'passed'), run(3, 'Still going', 'pending'),
     run(2, 'Stopped', 'cancelled'), run(1, 'Not needed', 'skipped'),
@@ -32,16 +32,16 @@ test('lists runs with their outcome; "Fix this one" on a failed run fills the pr
     await expect(rows(page).nth(i).getByRole('img', { name })).toBeVisible()
   }
   // Every finished run that did not pass can be fixed (failed, cancelled, skipped), and the button is to the left of the title.
-  await expect(page.getByRole('button', { name: 'Fix this one' })).toHaveCount(3)
-  await expect(rows(page).nth(1).getByRole('button', { name: 'Fix this one' })).toHaveCount(0)
-  await expect(rows(page).nth(2).getByRole('button', { name: 'Fix this one' })).toHaveCount(0)
-  const button = await rows(page).first().getByRole('button', { name: 'Fix this one' }).boundingBox()
+  await expect(page.getByRole('button', { name: 'Fix', exact: true })).toHaveCount(3)
+  await expect(rows(page).nth(1).getByRole('button', { name: 'Fix', exact: true })).toHaveCount(0)
+  await expect(rows(page).nth(2).getByRole('button', { name: 'Fix', exact: true })).toHaveCount(0)
+  const button = await rows(page).first().getByRole('button', { name: 'Fix', exact: true }).boundingBox()
   const link = rows(page).first().getByRole('link', { name: 'Break the build' })
   expect(button!.x + button!.width).toBeLessThan((await link.boundingBox())!.x)
   await expect(link).toHaveAttribute('href', 'https://github.com/me/fork/actions/runs/5')
   await expect(link).toHaveAttribute('target', '_blank')
 
-  await rows(page).first().getByRole('button', { name: 'Fix this one' }).click()
+  await rows(page).first().getByRole('button', { name: 'Fix', exact: true }).click()
   await expect(page.getByText('Choose a CI run to fix')).toBeHidden()
   await expect(prompt(page)).toHaveValue('The CI build is failing. Please investigate the failure, find the root cause and fix it. Failing run or log: "Tests" on branch main at commit abcdef1: Break the build\nhttps://github.com/me/fork/actions/runs/5\n')
 })

@@ -47,6 +47,7 @@ function repairTask(t: Task, orphanedApprovals: string[]): Task {
   if (task.engagements) task.engagements = task.engagements.map((e) => repairTask(e, orphanedApprovals))
   delete task.run // nor do run commands
   delete task.awaitingRunCommand
+  if (task.reviewDraft?.state === 'filing') task.reviewDraft.state = undefined // the request died with the app
   delete task.devServer // servers do not outlive the app; the host reports any that are still running
   // A question nobody can answer any more (its page or process is gone).
   for (const m of task.messages) {

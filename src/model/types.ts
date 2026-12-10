@@ -1,5 +1,6 @@
 import type { HarnessId } from '../../electron/agentEvents'
 import type { TaskTypeId } from './taskTypes'
+import type { DraftReviewResult, ReviewComment } from '../platform/types'
 
 /** `background`: the agent ended its turn but its process is alive with background work (a command, sub-agent, monitor or wakeup) that will make it write more when it finishes. */
 export type TaskStatus = 'idle' | 'running' | 'background' | 'awaiting-input' | 'error' | 'done'
@@ -76,6 +77,17 @@ export type Checkout =
   | { state: 'error'; error: string }
   /** Deleted when the task was archived; the transcript remains but the agent can't continue. */
   | { state: 'removed' }
+
+/** The agent's proposed review of a pull request, and what has been done with it. */
+export interface ReviewDraft {
+  summary?: string
+  comments: ReviewComment[]
+  /** `filing` while the request to GitHub is in flight; `filed` once the pending review exists there. */
+  state?: 'filing' | 'filed'
+  result?: DraftReviewResult
+  /** Why filing failed (the comments are kept, so it can be tried again). */
+  error?: string
+}
 
 /** What the agent says about the task after a reply (from its <task-meta> block). */
 export type AgentState = 'resolved' | 'needs-input' | 'incomplete'
@@ -177,6 +189,12 @@ export interface Task {
   pickingIssue?: boolean
   /** True while a "fix CI" task is still choosing the failed run to fix. */
   pickingCiRun?: boolean
+  /** True while a "review a pull request" task is still choosing the pull request. */
+  pickingPullRequest?: boolean
+  /** The pull request a "review a pull request" task is about. */
+  pullRequest?: { url: string; key: string; title: string }
+  /** The comments the agent proposed on that pull request in its latest review, for the user to file as a draft review on GitHub. */
+  reviewDraft?: ReviewDraft
   /** How the checkout was prepared (dependencies installed, ...). */
   setup?: TaskSetup
   /** This task's own dev-server port, unique across all projects and tasks. Web apps only. */

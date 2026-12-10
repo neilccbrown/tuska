@@ -1,6 +1,6 @@
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -33,6 +33,8 @@ interface ElectronAPI {
   openTerminal(cwd: string, command?: string): Promise<void>
   listCiRuns(req: { ciUrl: string; page?: number }): Promise<CiRunList>
   listIssues(req: IssueQuery): Promise<IssueList>
+  listPullRequests(req: IssueQuery): Promise<PullRequestList>
+  createDraftReview(req: DraftReviewRequest): Promise<DraftReviewResult>
   gitlabAccounts(): Promise<GitLabAccounts>
   gitlabSignIn(req: { url: string; clientId?: string }): Promise<{ authorizeUrl: string }>
   gitlabSignOut(req: { base: string }): Promise<void>
@@ -101,6 +103,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     openTerminal: (cwd, command) => api.openTerminal(cwd, command),
     listCiRuns: (req) => api.listCiRuns(req),
     listIssues: (req) => api.listIssues(req),
+    listPullRequests: (req) => api.listPullRequests(req),
+    createDraftReview: (req) => api.createDraftReview(req),
     gitlabAccounts: () => api.gitlabAccounts(),
     gitlabSignIn: (req) => api.gitlabSignIn(req),
     gitlabSignOut: (req) => api.gitlabSignOut(req),

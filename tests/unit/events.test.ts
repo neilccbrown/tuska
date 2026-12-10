@@ -1,6 +1,6 @@
 import type { Task } from '../../src/model/types'
 import { describe, expect, it } from 'vitest'
-import { applyAgentEvent, extractEffortEstimate, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
+import { applyAgentEvent, extractEffortEstimate, extractReviewComments, extractTaskMeta, provisionalTitle, splitVerification, summarizeInput } from '../../src/model/events'
 import { translateClaudeEvent } from '../../electron/backends/claude'
 import { makeTask, tools } from './helpers'
 
@@ -483,5 +483,56 @@ describe('prompt suggestions', () => {
     applyAgentEvent(task, { type: 'suggestion', text: 'too early' })
     applyAgentEvent(task, { type: 'text', text: 'The background job finished.' })
     expect(task.suggestion).toBeUndefined()
+  })
+})
+
+describe('extractReviewComments', () => {
+  const block = (o: unknown) => `<review-comments>${JSON.stringify(o)}</review-comments>`
+  it('takes the summary and well-formed comments out of the reply, defaulting to the new side of the file', () => {
+    const r = extractReviewComments(`Findings.\n\n${block({ summary: ' Fine. ', comments: [{ path: 'a.ts', line: 3, body: ' Why? ' }, { path: 'b.ts', line: 9, side: 'LEFT', body: 'Keep.' }] })}`)
+    expect(r.text).toBe('Findings.')
+    expect(r.review).toEqual({ summary: 'Fine.', comments: [{ path: 'a.ts', line: 3, side: 'RIGHT', body: 'Why?' }, { path: 'b.ts', line: 9, side: 'LEFT', body: 'Keep.' }] })
+  })
+  it('drops comments without a file, a whole line number or some text, and an odd side becomes RIGHT', () => {
+    const r = extractReviewComments(block({ comments: [{ line: 1, body: 'x' }, { path: 'a', line: 0, body: 'x' }, { path: 'a', line: 1.5, body: 'x' }, { path: 'a', line: 1, body: '  ' }, { path: 'a', line: 2, side: 'UP', body: 'ok' }, null] }))
+    expect(r.review?.comments).toEqual([{ path: 'a', line: 2, side: 'RIGHT', body: 'ok' }])
+  })
+  it('ignores malformed or empty blocks (still hiding them), and the last valid block wins', () => {
+    expect(extractReviewComments('a <review-comments>{oops</review-comments> b')).toEqual({ text: 'a  b', review: undefined })
+    expect(extractReviewComments(block({ comments: [] })).review).toBeUndefined()
+    const r = extractReviewComments(`${block({ summary: 'one' })} ${block({ summary: 'two' })}`)
+    expect(r.review?.summary).toBe('two')
+  })
+  it('is not fooled by a mention of the tag in the prose', () => {
+    const r = extractReviewComments(`I will end with a <review-comments> block.\n${block({ summary: 'real' })}`)
+    expect(r.review?.summary).toBe('real')
+    expect(r.text).toContain('I will end with a <review-comments> block.')
+  })
+  it('caps the number of comments', () => {
+    const many = Array.from({ length: 150 }, (_, i) => ({ path: 'a', line: i + 1, body: 'x' }))
+    expect(extractReviewComments(block({ comments: many })).review?.comments).toHaveLength(100)
+  })
+})
+
+describe('review comments in a reply', () => {
+  const reply = (task: Task) => apply(task, { type: 'assistant', message: { content: [{ type: 'text', text: 'Findings.\n<review-comments>{"summary":"S","comments":[{"path":"a.ts","line":2,"body":"B"}]}</review-comments>' }] } })
+  it('become the task\'s draft review and are hidden from the transcript, for a pull request review', () => {
+    const task = makeTask({ type: 'review-pr' })
+    reply(task)
+    expect(task.reviewDraft).toEqual({ summary: 'S', comments: [{ path: 'a.ts', line: 2, side: 'RIGHT', body: 'B' }] })
+    expect(task.messages.filter((m) => m.kind === 'assistant').map((m: any) => m.text)).toEqual(['Findings.'])
+  })
+  it('are left alone in any other kind of task', () => {
+    const task = makeTask({ type: 'prompt' })
+    reply(task)
+    expect(task.reviewDraft).toBeUndefined()
+    expect(task.messages.some((m: any) => /review-comments/.test(m.text ?? ''))).toBe(true)
+  })
+  it('a later review replaces the earlier draft, even one already filed', () => {
+    const task = makeTask({ type: 'review-pr' })
+    reply(task)
+    task.reviewDraft!.state = 'filed'
+    reply(task)
+    expect(task.reviewDraft!.state).toBeUndefined()
   })
 })

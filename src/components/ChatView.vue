@@ -17,6 +17,7 @@ import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
+import ReviewDraft from './ReviewDraft.vue'
 import type { HarnessId } from '../../electron/agentEvents'
 import { capabilitiesOf, harnessLabel, harnessOf, HARNESS_IDS } from '../model/harness'
 import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
@@ -371,6 +372,7 @@ const diff = computed(() => {
         </div>
         <TranscriptItem v-else :data-msg-index="g.entry.index" :item="g.entry.item" :root="root" :agent="agentLabel" @decide="(i, m) => emit('decide', i, m)" />
       </template>
+      <ReviewDraft v-if="task.reviewDraft" :task="task" />
       <div v-if="isBusy(task) && task.checkout?.state === 'ready' && task.messages.length" class="hint working"><template v-if="task.status === 'running'">{{ t('chat.working') }}<template v-if="elapsed"> {{ elapsed }}</template></template><template v-else-if="task.status === 'background'">{{ t('chat.background') }}</template><template v-else>{{ t('chat.waiting') }}</template>
         <button type="button" class="interrupt-btn" data-testid="interrupt" :title="t('chat.interrupt.title')" @click="emit('interrupt')">{{ t('chat.interrupt') }}</button>
         <button v-if="showProgress" type="button" class="secondary progress-btn" :disabled="progressPending" :title="t('chat.progress.title')" @click="emit('progress')">{{ t('chat.progress') }}</button>
