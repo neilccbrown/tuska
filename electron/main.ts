@@ -284,9 +284,18 @@ handle('telemetry:send', (_e, report: unknown) => sendTelemetry(report, app.getV
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
+// Windows only reopens apps that ask for it, so while Tuska is running it is registered to start at sign-in. A deliberate
+// quit removes that again; a shutdown or restart (session-end) leaves it, so Tuska comes back, and only then.
+let sessionEnding = false
+const reopenAtSignIn = (on: boolean) => {
+  if (process.platform === 'win32' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: on })
+}
+app.on('browser-window-created', (_e, win) => win.on('session-end', () => { sessionEnding = true }))
+
 let stoppingForQuit = false
 app.on('before-quit', (e) => {
   if (!confirmQuit(BrowserWindow.getAllWindows()[0])) { e.preventDefault(); return }
+  if (!sessionEnding) reopenAtSignIn(false)
   if (stoppingForQuit) return // the second time round, once everything has had its chance to stop
   runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop()
   if (hasStragglers()) {
@@ -305,6 +314,7 @@ app.whenReady().then(async () => {
   // the page shows text from agents and repositories. Nothing it needs is on that list.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)))
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission))
+  reopenAtSignIn(true)
   await broker.start()
   createWindow()
   app.on('activate', () => {
