@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { safeRm, safeWrite } from './safeRm'
 
@@ -99,11 +100,20 @@ export function killCopies() {
   copying.clear()
 }
 
+/**
+ * Makes a background job (an install or a copy) yield to the app, so that typing and clicking stay responsive while it
+ * hammers the CPU and disk. Programs it starts inherit this. Never throws.
+ */
+export function lowerPriority(child: ChildProcess) {
+  try { if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* it just runs at normal priority */ }
+}
+
 /** Runs a program to completion; true if it exited with a code `ok` accepts. */
 export function run(cmd: string, args: string[], ok: (code: number) => boolean): Promise<boolean> {
   return new Promise((resolve) => {
     try {
       const child = spawn(cmd, args, { stdio: 'ignore', windowsHide: true })
+      lowerPriority(child)
       copying.add(child)
       child.on('error', () => { copying.delete(child); resolve(false) })
       child.on('close', (code) => { copying.delete(child); resolve(code !== null && ok(code)) })
@@ -117,7 +127,7 @@ export function run(cmd: string, args: string[], ok: (code: number) => boolean):
  * does on filesystems that can.
  */
 export async function copyTree(from: string, to: string): Promise<boolean> {
-  if (process.platform === 'win32') return run('robocopy', [from, to, '/E', '/MT:16', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], (c) => c < 8)
+  if (process.platform === 'win32') return run('robocopy', [from, to, '/E', '/MT:6', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], (c) => c < 8)
   fs.mkdirSync(path.dirname(to), { recursive: true })
   const ok = (c: number) => c === 0
   if (process.platform === 'darwin') return (await run('cp', ['-cpR', from, to], ok)) || (safeRm(to), await run('cp', ['-pR', from, to], ok))

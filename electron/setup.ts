@@ -6,7 +6,7 @@ import { buildEnv } from './env'
 import { git, gitDestructive } from './planet'
 import { safeAppend } from './safeRm'
 import { allocatePort } from './ports'
-import { killCopies, markInstalled, seedFromDonor } from './seedInstall'
+import { killCopies, lowerPriority, markInstalled, seedFromDonor } from './seedInstall'
 import type { RepoWorkflow } from './workflow'
 
 /**
@@ -288,6 +288,7 @@ function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => vo
       // Own process group (POSIX), so a timeout can stop the install scripts npm spawned too.
       detached: process.platform !== 'win32',
     })
+    lowerPriority(child)
     running.add(child)
     let timedOut = false
     const timer = setTimeout(() => { timedOut = true; killTree(child) }, timeoutMs)
