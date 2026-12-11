@@ -67,7 +67,7 @@ test('Revert undoes a project\'s settings, including its remotes', async ({ page
   await expect(origin).toHaveValue(FIXTURE_URL)
   await expect(upstream).toHaveValue('')
   await dialog.getByRole('tab', { name: 'Git', exact: true }).click()
-  await expect(target).toHaveValue('')
+  await expect(target).toHaveValue('origin/main') // what the wizard filled in
 })
 
 test('if the old origin cannot be reached, Revert says so and stays available', async ({ page }) => {

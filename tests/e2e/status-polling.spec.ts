@@ -76,5 +76,5 @@ test('the status line follows what the checks find', async ({ page, request }) =
   await freshApp(page, request)
   await addProject(page, FIXTURE_URL, UPSTREAM)
   await expect(page.locator('.status')).toContainText('CI: 1+2 running')
-  await expect(page.locator('.status .busy')).toBeVisible() // highlighted while something is live
+  await expect(page.locator('.status .busy').first()).toBeVisible() // highlighted while something is live (one per CI source, with an upstream)
 })
