@@ -21,7 +21,11 @@ function ciEntry(s: RepoStats | undefined) {
     : undefined
   // The host gave a link we can open only if it is a plain web address.
   const url = s.ciLink && /^https?:\/\//.test(s.ciLink) ? s.ciLink : undefined
-  return { text, busy, verdict, url, title: ciTooltip(s.ciLive) }
+  const failed = !busy && st === 'failed'
+    ? [s.ciLatest?.failedName ? t('status.ci.failedName', { name: s.ciLatest.failedName }) : t('status.ci.failed'), s.ciLatest?.failedUrl].filter(Boolean).join('\n')
+    : undefined
+  const title = [ciTooltip(s.ciLive), failed, url ?? s.ciRepo].filter(Boolean).join('\n') || undefined
+  return { text, busy, verdict, url, title }
 }
 /** Origin's CI first, then upstream's after a slash when the project has both. */
 const cis = computed(() => [ciEntry(props.stats), props.stats?.upstreamCi ? ciEntry(props.stats.upstreamCi) : undefined].filter((c): c is NonNullable<ReturnType<typeof ciEntry>> => !!c))
@@ -48,7 +52,7 @@ const title = computed(() => {
   <div v-if="supported && !stats?.unsupported" class="status" :class="{ stale: stats?.loading }" :title="title">
     <template v-if="!stats || (stats.loading && issues === undefined && ci === undefined)">{{ t('common.loading') }}</template>
     <template v-else>
-      <a v-if="issues && issuesUrl" class="ci-link" :href="issuesUrl" target="_blank" rel="noopener noreferrer">{{ issues }}</a>
+      <a v-if="issues && issuesUrl" class="ci-link" :href="issuesUrl" :title="issuesUrl" target="_blank" rel="noopener noreferrer">{{ issues }}</a>
       <span v-else-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
       <template v-for="(c, i) in cis" :key="i">
