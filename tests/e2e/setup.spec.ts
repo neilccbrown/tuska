@@ -17,7 +17,12 @@ async function newTaskIn(page: Page, projectName: string) {
   await clickNewTaskOn(row)
   await chooseFreeText(page)
 }
-const checkoutPath = async (page: Page) => (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
+/** The checkout's path, once it is usable and its dependencies have finished installing alongside. */
+const checkoutPath = async (page: Page) => {
+  const co = (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
+  await expect(page.getByTestId('installing')).toHaveCount(0, { timeout: 60000 })
+  return co
+}
 const devPort = async (page: Page) => Number((await page.locator('.meta .port').textContent({ timeout: 30000 }))!.replace(':', ''))
 const sh = (cwd: string, cmd: string) => execSync(cmd, { cwd, encoding: 'utf8' }).trim()
 
@@ -93,7 +98,7 @@ test('a project with no port gets no port variables and no guard', async ({ page
   await expect(page.getByText('PORT=unset TUSKA_PORT=unset guard=absent note=absent')).toBeVisible()
 })
 
-test('while dependencies install, the task says so and cannot be sent yet', async ({ page }) => {
+test('while dependencies install, the task says so but can already be messaged', async ({ page }) => {
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   await page.route('**/api/setup', async (route) => { const response = await route.fetch(); await gate; await route.fulfill({ response }) })
@@ -101,15 +106,13 @@ test('while dependencies install, the task says so and cannot be sent yet', asyn
   await newTaskIn(page, 'webapp')
 
   await expect(page.locator('.meta')).toContainText('installing dependencies')
-  await expect(page.getByText('Installing the project\'s dependencies')).toBeVisible()
-  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/running/)
-  await prompt(page).fill('too early')
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeDisabled()
+  await expect(page.getByText('Dependencies are still installing')).toBeVisible()
+  await prompt(page).fill('no need to wait')
+  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
 
   release()
   await expect(page.locator('.meta .port')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
-  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/idle/)
+  await expect(page.getByTestId('installing')).toHaveCount(0)
 })
 
 test('a failed install is reported with its output, and the task still works', async ({ page }) => {
