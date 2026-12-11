@@ -45,6 +45,8 @@ export function shimTarget(bin: string): string | undefined {
  * argument of several lines (the agents' system prompt), so the launcher is skipped and what it wraps is started instead.
  */
 export function command(bin: string, args: string[]): [string, string[]] {
+  // A bare script (the tests' stand-in agents) is not something Windows can start by itself: run it with node.
+  if (process.platform === 'win32' && /\.(mjs|cjs|js)$/i.test(bin)) return [process.execPath.endsWith('electron.exe') ? resolveBinary('node') ?? 'node' : process.execPath, [bin, ...args]]
   if (!/\.(cmd|bat)$/i.test(bin) || !fs.existsSync(bin)) return [bin, args]
   const target = shimTarget(bin)
   if (!target) throw new Error(`Tuska cannot start ${bin}, a batch file it does not recognise. Point the setting for this agent's path at the program the file runs.`)

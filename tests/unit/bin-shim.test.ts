@@ -36,4 +36,10 @@ describe('Windows .cmd launchers', () => {
     expect(command('/usr/bin/claude', ['-p'])).toEqual(['/usr/bin/claude', ['-p']])
     expect(command(path.join(dir, 'absent.cmd'), [])).toEqual([path.join(dir, 'absent.cmd'), []])
   })
+
+  it('runs a bare script with node on Windows, and leaves it alone elsewhere', () => {
+    const [prog, args] = command('/x/fake-claude.mjs', ['-p'])
+    if (process.platform === 'win32') expect([path.basename(prog).toLowerCase().startsWith('node'), args]).toEqual([true, ['/x/fake-claude.mjs', '-p']])
+    else expect([prog, args]).toEqual(['/x/fake-claude.mjs', ['-p']])
+  })
 })
