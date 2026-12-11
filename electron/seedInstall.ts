@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { safeRm, safeWrite } from './safeRm'
+import { safeRm, safeRmAsync, safeWrite } from './safeRm'
 
 /**
  * "Speed up npm installation": instead of running `npm ci` in a new checkout, copy the `node_modules` of a sibling checkout
@@ -148,11 +148,11 @@ export async function seedFromDonor(cwd: string, command: string, manager: strin
     const donor = findDonor(cwd, key)
     if (!donor) return undefined
     const dest = path.join(cwd, 'node_modules')
-    if (fs.existsSync(dest)) safeRm(dest)
+    if (fs.existsSync(dest)) await safeRmAsync(dest)
     const from = path.join(donor, 'node_modules')
     // Both ends are checked once copied: the donor must not have been changed while it was being read.
     if (await copyTree(from, dest) && intact(dest, key) && intact(from, key)) return path.basename(donor)
-    safeRm(dest) // a partial copy must never be mistaken for an install
+    await safeRmAsync(dest) // a partial copy must never be mistaken for an install
     return undefined
   } catch {
     try { safeRm(path.join(cwd, 'node_modules')) } catch { /* nothing more to do */ }

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 
 /**
  * The only place the app may delete files. Every deletion goes through `safeRm`, which refuses anything that is not
@@ -104,6 +105,27 @@ export function safeRm(target: string, opts: { recursive?: boolean; force?: bool
     ;(process as NodeJS.Process & { noAsar?: boolean }).noAsar = noAsar
   }
   audit('delete', target, 'ok')
+}
+
+/**
+ * Like safeRm, but the work happens in another process, so a big folder (a checkout with its node_modules is tens of
+ * thousands of files) does not freeze the app while it goes. Falls back to safeRm if the program fails.
+ */
+export async function safeRmAsync(target: string): Promise<void> {
+  guard('delete', target)
+  if (!fs.existsSync(target)) return
+  const win = process.platform === 'win32'
+  const ok = await new Promise<boolean>((resolve) => {
+    try {
+      const child = win
+        ? spawn('cmd.exe', ['/d', '/s', '/c', `rd /s /q "${target}"`], { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true })
+        : spawn('rm', ['-rf', '--', target], { stdio: 'ignore' })
+      child.on('error', () => resolve(false))
+      child.on('close', (code) => resolve(code === 0))
+    } catch { resolve(false) }
+  })
+  if (ok && !fs.existsSync(target)) { audit('delete', target, 'ok'); return }
+  safeRm(target)
 }
 
 /** Writes a file (replacing it) after the same check. Checkout files are inside the data folder, so they pass. */

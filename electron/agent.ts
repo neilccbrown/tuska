@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
-import { safeRm } from './safeRm'
+import { safeRm, safeRmAsync } from './safeRm'
 import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
 import { HARNESSES, isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
@@ -377,7 +377,7 @@ export async function removeCheckout(checkoutsRoot: string, cwd: unknown, force 
       throw new Error(`Not deleting ${dir}: it has work that exists nowhere else (${state.uncommitted} uncommitted, ${state.unpushed} unpushed, ${state.stashes} stashed)`)
     }
   }
-  safeRm(dir)
+  await safeRmAsync(dir)
 }
 
 /** Checkouts (of any repository) that borrow history from `planet`, found by reading their alternates files. */
