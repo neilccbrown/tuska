@@ -121,6 +121,19 @@ function createWindow() {
     if (crashes.length <= 3) win.webContents.reload()
   })
 
+  // On Windows, after a stall the title bar recovers but the taskbar button can stay "(Not Responding)". Removing and
+  // re-adding the button makes the shell re-query the window's state.
+  if (process.platform === 'win32') {
+    win.on('responsive', () => {
+      if (win.isDestroyed()) return
+      setTimeout(() => {
+        if (win.isDestroyed()) return
+        win.setSkipTaskbar(true)
+        win.setSkipTaskbar(false)
+      }, 250)
+    })
+  }
+
   // Developer tools (the browser-style HTML inspector). Always reachable with F12 or
   // Cmd/Ctrl+Shift+I, even in a packaged build with no menu. Set TUSKA_DEVTOOLS=1 to open at launch.
   win.webContents.on('before-input-event', (event, input) => {
