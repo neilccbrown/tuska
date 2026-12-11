@@ -73,7 +73,7 @@ export function buildSite({ root = ROOT, out = path.join(root, 'dist-site') } = 
   fs.rmSync(out, { recursive: true, force: true })
   fs.mkdirSync(out, { recursive: true })
   fs.writeFileSync(path.join(out, 'index.html'), page)
-  for (const file of ['site/style.css', 'site/release.js']) fs.copyFileSync(path.join(root, file), path.join(out, path.basename(file)))
+  for (const file of ['site/style.css', 'site/downloads.js', 'site/release.js']) fs.copyFileSync(path.join(root, file), path.join(out, path.basename(file)))
   for (const file of new Set([...images, ICON])) {
     fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true })
     fs.copyFileSync(path.join(root, file), path.join(out, file))

@@ -33,3 +33,6 @@ pre { background: var(--code); border-radius: 6px; padding: 1rem; overflow-x: au
 pre code { padding: 0; }
 table { display: block; overflow-x: auto; border-collapse: collapse; }
 th, td { border: 1px solid var(--line); padding: 0.4rem 0.75rem; text-align: left; vertical-align: top; }
+#download-second { margin-left: 0.5rem; }
+#download-note { margin: 0.75rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.button[hidden], #download-note[hidden] { display: none; }

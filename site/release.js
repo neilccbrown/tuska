@@ -25,9 +25,28 @@
     return new Intl.RelativeTimeFormat('en-GB').format(-Math.floor(age / size), unit)
   }
 
+  function setButtons(release) {
+    const main = document.getElementById('download')
+    const second = document.getElementById('download-second')
+    main.href = release.html_url
+    document.getElementById('download-note-link').href = release.html_url
+    const { platform, downloads, asset } = window.tuskaDownloads
+    const system = platform(navigator.userAgent)
+    const choices = downloads[system] || []
+    const found = choices.map(([label, os, ext]) => [label, asset(release, os, ext)]).filter(([, a]) => a)
+    // If the release lacks the files for this system, the buttons stay as links to the release.
+    ;[main, second].forEach((button, i) => {
+      if (!found[i]) return
+      button.textContent = found[i][0]
+      button.href = found[i][1].browser_download_url
+      button.hidden = false
+    })
+    document.getElementById('download-note').hidden = !(system === 'mac' && found.length > 0)
+  }
+
   const release = await latestRelease()
   if (!release) return
   const kind = release.prerelease ? ' (pre-release)' : ''
-  document.getElementById('download').href = release.html_url
+  setButtons(release)
   document.getElementById('release-info').textContent = `Version ${release.tag_name.replace(/^v/, '')}${kind}, released ${when(Date.parse(release.published_at))}`
 })().catch(() => {})
