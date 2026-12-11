@@ -465,7 +465,7 @@ test('a remote on a host that is neither GitHub nor GitLab shows no status line'
   await page.route('**/api/repo-stats', (route) => { asked.n++; return route.fulfill({ json: { errors: {}, unsupported: true } }) })
   await mockClone(page)
   await addProject(page, 'https://code.example.org/me/thing.git')
-  await expect.poll(() => asked.n).toBe(1)
+  await expect.poll(() => asked.n).toBe(2) // the wizard's access check (the host could be a GitLab), then the status line's own
   await expect(project(page, 'thing')).toBeVisible()
   await expect(page.locator('.status')).toHaveCount(0)
 })

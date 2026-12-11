@@ -163,6 +163,9 @@ async function clone() {
  */
 async function offerSignInIfNeeded() {
   if (!canSignInToGitLab()) return
+  // Local paths and GitHub can never need a GitLab sign-in, so they cost no extra request.
+  const remote = (url: string) => /^(https?:\/\/|ssh:\/\/|[\w.-]+@)/.test(url) && !/^(https?:\/\/|ssh:\/\/)?([\w.-]+@)?github\.com[/:]/.test(url)
+  if (!remote(o.value) && !(u.value && remote(u.value))) return
   try {
     const s = await platform.getRepoStats({ issuesUrl: u.value || o.value, ciUrl: o.value })
     if (s.signInHost && s.authenticated === false && Object.keys(s.errors).length) openGitLabSignIn(s.signInHost)
