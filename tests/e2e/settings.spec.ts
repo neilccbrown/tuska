@@ -418,12 +418,12 @@ test('German is offered in the language picker and translates the main screen', 
   await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible()
 })
 
-test('the project dialog\'s Git tab has a target branch for diff calculation, defaulting to upstream/main and remembered', async ({ page }) => {
+test('the project dialog\'s Git tab has a target branch for diff calculation, pre-filled by the wizard and remembered', async ({ page }) => {
   await addProject(page)
   const dialog = await openProjectSettings(page)
   await expect(dialog.getByRole('tab', { name: 'Git', exact: true })).toHaveAttribute('aria-selected', 'true') // the first tab
   const field = dialog.getByRole('textbox', { name: 'Target branch for diff calculation' })
-  await expect(field).toHaveValue('')
+  await expect(field).toHaveValue('origin/main') // the wizard's default without an upstream
   await expect(field).toHaveAttribute('placeholder', 'upstream/main')
   await field.fill('origin/develop')
   await page.reload()

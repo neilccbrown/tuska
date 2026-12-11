@@ -123,6 +123,26 @@ test('step two pre-selects pull requests, "pull request created" and the develop
   await expect(settings.getByRole('textbox', { name: 'Target branch for diff calculation' })).toHaveValue('origin/main')
 })
 
+test('step two fills the target branch with origin/main, or upstream/main once an upstream is registered, and will not take it blank', async ({ page }) => {
+  await page.getByRole('button', { name: '+ Add project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Origin repository URL').fill(FIXTURE_URL)
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  const target = dialog.getByRole('textbox', { name: /^Target branch/ })
+  await expect(target).toHaveValue('origin/main', { timeout: 30000 })
+  await expect(target).toHaveAttribute('placeholder', 'origin/main')
+  await expect(dialog.getByText(/leave blank/i)).toHaveCount(0)
+  await expect(dialog.getByText('Optional')).toHaveCount(0)
+  await target.fill('')
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeDisabled()
+
+  await dialog.getByRole('button', { name: '< Back' }).click()
+  await dialog.getByLabel('Upstream repository URL').fill('https://github.com/up/stream.git')
+  await dialog.getByRole('button', { name: 'Clone >' }).click()
+  await expect(target).toHaveValue('upstream/main')
+  await expect(target).toHaveAttribute('placeholder', 'upstream/main')
+})
+
 test('cancelling on the second step removes the shared clone made by the first', async ({ page }) => {
   // Its own repository, so no other test (they run in parallel) shares this planet.
   const repo = path.join(FIXTURES, 'wizard-cancel')

@@ -73,7 +73,7 @@ watch(o, async (url) => {
 const errorSignIn = computed(() => (canSignInToGitLab() ? signInHostIn(cloneError.value) : undefined))
 const urlsOk = computed(() => !!o.value && !originError.value && !upstreamError.value)
 const contribute = computed(() => texts.value[choice.value].trim())
-const targetError = computed(() => (isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
+const targetError = computed(() => (gitTarget.value.trim() && isValidTarget(gitTarget.value) ? '' : t('project.target.error')))
 const canAdd = computed(() => !!contribute.value && !targetError.value)
 /** The last step asks for a dev server command for a web project, and for a run command otherwise. */
 const isWeb = computed(() => !!detection.value?.webApp)
@@ -119,7 +119,7 @@ function applySuggestion() {
   const s = suggestSetup(detection.value?.workflow, !!u.value)
   choice.value = s.contribute
   doneWhen.value = s.doneWhen
-  gitTarget.value = s.target
+  gitTarget.value = s.target || (u.value ? 'upstream/main' : 'origin/main')
   reasons.value = s.reasons
 }
 
@@ -239,8 +239,8 @@ async function submit() {
         </fieldset>
 
         <label>
-          {{ t('project.target') }} <span class="opt">{{ t('common.optional') }}</span>
-          <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="detection?.workflow?.defaultBranch ? `origin/${detection.workflow.defaultBranch}` : t('project.target.placeholder')" />
+          {{ t('project.target') }}
+          <input v-model="gitTarget" @input="setupTouched = true" type="text" spellcheck="false" autocomplete="off" :placeholder="u ? 'upstream/main' : 'origin/main'" />
           <span class="help">{{ t('project.target.help') }}</span>
         </label>
         <p class="error">{{ targetError }}</p>
