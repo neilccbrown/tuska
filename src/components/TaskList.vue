@@ -176,7 +176,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
         <button class="add-task search" data-testid="project-search-button" :title="t('project.search')" :aria-label="t('project.search.aria', { project: p.name })" @click="emit('project-search', p.id)"><SearchIcon /></button>
         <button class="add-task" :title="t('project.settings')" :aria-label="t('project.settings.aria', { project: p.name })" @click="emit('project-settings', p.id)"><CogIcon /></button>
       </div>
-      <ProjectStatus :stats="projectStats[p.id]" :supported="hasStatus(p)" />
+      <ProjectStatus v-if="!collapsed.has(p.id)" :stats="projectStats[p.id]" :supported="hasStatus(p)" />
       <ul v-show="!collapsed.has(p.id)">
         <li
           v-for="t in active(p)"

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, freshApp, mockClone, openProjectSettings, project } from './helpers'
+import { addProject, API, freshApp, mockClone, openProjectSettings, project, taskRow } from './helpers'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -302,6 +302,34 @@ test('shows open issues (from upstream) and CI queue (from origin) under a GitHu
   await expect(page.getByText('12 open issues')).toBeVisible()
   await expect(page.getByText('CI: 1+2 running')).toBeVisible()
   expect(requests.at(-1)).toEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
+})
+
+test('folding a project in hides its issues and CI status line, its tasks and its Archived section', async ({ page, request }) => {
+  await page.route('**/api/repo-stats', (route) =>
+    route.fulfill({ json: { issues: 12, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'me/fork', ciRepo: 'me/fork' } }))
+  // Seeded, as a task can't be archived with a mocked clone.
+  const task = (id: string, name: string, archived: boolean) => ({ id, name, status: 'idle', sessionId: id, sessionStarted: false, messages: [], draft: '', archived })
+  const res = await request.put('/api/state', { headers: API, data: JSON.stringify({ version: 1, projects: [
+    { id: 'p1', name: 'fork', gitUrl: 'https://github.com/me/fork.git', tasks: [task('t1', 'Task 1', false), task('t2', 'Task 2', true)] },
+  ] }) })
+  expect(res.ok()).toBe(true)
+  await page.reload()
+
+  const status = page.locator('div.status')
+  const archived = page.locator('.archived-head')
+  await expect(status).toContainText('12 open issues')
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+  await expect(archived).toContainText('Archived (1)')
+
+  await project(page, 'fork').click()
+  await expect(status).toHaveCount(0)
+  await expect(taskRow(page, 'Task 1')).toBeHidden()
+  await expect(archived).toBeHidden()
+
+  await project(page, 'fork').click()
+  await expect(status).toContainText('12 open issues')
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+  await expect(archived).toBeVisible()
 })
 
 test('shows no status line for a non-GitHub project', async ({ page }) => {
