@@ -135,7 +135,10 @@ export async function checkoutPath(page: Page): Promise<string> {
   const button = page.getByTestId('copy-path')
   await expect(button).toBeVisible({ timeout: 60_000 })
   // The tooltip helper moves `title` to `data-tip` while the pointer is over an element.
-  return (await button.getAttribute('title')) ?? (await button.getAttribute('data-tip'))!
+  const path = (await button.getAttribute('title')) ?? (await button.getAttribute('data-tip'))!
+  // The task is usable while its dependencies install, so wait for node_modules to be there.
+  await expect(page.getByTestId('installing')).toHaveCount(0, { timeout: 120_000 })
+  return path
 }
 
 export function isAlive(pid: number): boolean {

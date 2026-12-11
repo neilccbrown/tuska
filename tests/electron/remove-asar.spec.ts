@@ -29,7 +29,12 @@ test('a checkout containing an .asar archive can be removed', async ({ world }) 
   await createPackage(src, asar)
   fs.chmodSync(asar, 0o444)
   // Electron's own, as node_modules/electron ships it.
-  fs.copyFileSync(path.resolve('node_modules/electron/dist/resources/default_app.asar'), path.join(dir, 'other.asar'))
+  // (On macOS it sits inside the app bundle.)
+  const own = [
+    'node_modules/electron/dist/resources/default_app.asar',
+    'node_modules/electron/dist/Electron.app/Contents/Resources/default_app.asar',
+  ].map((p) => path.resolve(p)).find((p) => fs.existsSync(p))!
+  fs.copyFileSync(own, path.join(dir, 'other.asar'))
   // Opening it through Electron's fs, as anything walking the checkout would, is what holds the file.
 
   await api(page, 'removeCheckout', cwd, true)
