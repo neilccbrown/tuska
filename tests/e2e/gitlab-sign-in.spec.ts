@@ -16,7 +16,7 @@ async function privateProject(page: import('@playwright/test').Page) {
   const asked = { n: 0, signedIn: false }
   await page.route('**/api/repo-stats', (route) => {
     asked.n++
-    return route.fulfill({ json: asked.signedIn
+    return route.fulfill({ json: asked.signedIn || asked.n === 1 // the first call is the wizard's own access check (see the test further down): "fine" here
       ? { issues: 4, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'grp/proj', ciRepo: 'grp/proj', forge: 'GitLab', authenticated: true }
       : { errors: { issues: `404 Project Not Found (not signed in to ${BASE})` }, issuesRepo: 'grp/proj', ciRepo: 'grp/proj', forge: 'GitLab', authenticated: false, anonymousReason: `not signed in to ${BASE}`, signInHost: BASE } })
   })
@@ -151,6 +151,17 @@ test('the new project wizard offers signing in when its error says GitLab needs 
   await wizard.getByRole('button', { name: 'Clone >' }).click()
   await expect(wizard.getByRole('alert')).toContainText('404 Project Not Found')
   await wizard.getByTestId('gitlab-sign-in-wizard').click()
+  await expect(page.getByTestId('gitlab-sign-in').getByRole('button', { name: 'Sign in with GitLab' })).toBeEnabled()
+})
+
+test('the wizard opens the sign-in right after step 1 when the clone worked but GitLab refuses anonymous reads', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) => route.fulfill({ json: { errors: { issues: `404 Project Not Found (not signed in to ${BASE})` }, forge: 'GitLab', authenticated: false, signInHost: BASE } }))
+  await page.route('**/api/gitlab/accounts', (route) => route.fulfill({ json: accounts([], [BASE]) }))
+  await mockClone(page)
+  await page.getByRole('button', { name: '+ Add project' }).click()
+  const wizard = page.getByRole('dialog', { name: /project/i }).first()
+  await wizard.getByLabel('Origin repository URL').fill(`${BASE}/grp/proj.git`)
+  await wizard.getByRole('button', { name: 'Clone >' }).click()
   await expect(page.getByTestId('gitlab-sign-in').getByRole('button', { name: 'Sign in with GitLab' })).toBeEnabled()
 })
 

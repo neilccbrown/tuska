@@ -7,7 +7,7 @@ import { canSignInToGitLab, openGitLabSignIn, signInHostIn } from '../model/gitl
 import { DONE_CHOICES } from '../model/finish'
 import { isValidTarget, suggestSetup } from '../model/workflow'
 import type { DoneWhen } from '../model/types'
-import type { ProjectDetection } from '../platform'
+import { platform, type ProjectDetection } from '../platform'
 
 const props = defineProps<{
   open: boolean
@@ -145,6 +145,7 @@ async function clone() {
       planetCreated = r.planetCreated
       devCommand.value = detection.value.devCommands[0] ?? ''
       runCommand.value = detection.value.runCommands?.[0] ?? ''
+      await offerSignInIfNeeded()
     } catch (e: any) {
       cloneError.value = String(e?.message ?? e)
       return
@@ -154,6 +155,18 @@ async function clone() {
   }
   applySuggestion()
   step.value = 2
+}
+
+/**
+ * A clone can work (through git's own credentials) while GitLab's API still refuses an anonymous reader, which the project's
+ * status would only reveal after the wizard is finished. So the access is checked here, and the sign-in opened over step 2.
+ */
+async function offerSignInIfNeeded() {
+  if (!canSignInToGitLab()) return
+  try {
+    const s = await platform.getRepoStats({ issuesUrl: u.value || o.value, ciUrl: o.value })
+    if (s.signInHost && s.authenticated === false && Object.keys(s.errors).length) openGitLabSignIn(s.signInHost)
+  } catch { /* the status line says so later; the wizard goes on */ }
 }
 
 async function discardPlanetIfWeMadeIt() {
