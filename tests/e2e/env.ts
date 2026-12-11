@@ -15,25 +15,27 @@ function ports(): [number, number] {
   return picked
 }
 export const [WEB_PORT, SERVER_PORT] = ports()
+/** A file: URL for a local path; on Windows the drive letter needs the extra slash (file:///C:/...), as on POSIX paths. */
+export const fileUrl = (p: string) => `file://${p.startsWith('/') ? '' : '/'}${p.replaceAll(path.sep, '/')}`
 export const TMP = path.resolve('tests/.tmp')
 export const DATA_DIR = path.join(TMP, 'data')
 /** The server's Claude config dir, so tests never read the developer's own; its settings.json picks the default effort. */
 export const CLAUDE_CONFIG = path.join(TMP, 'claude-config')
 /** A tiny committed repository that tasks clone from (via file://). */
 export const FIXTURE_REPO = path.join(TMP, 'origin')
-export const FIXTURE_URL = `file://${FIXTURE_REPO}`
+export const FIXTURE_URL = fileUrl(FIXTURE_REPO)
 /** Node projects, built by playwright.config.ts. Dependencies are local file: packages, so installs work offline. */
 export const FIXTURES = path.join(TMP, 'fixtures')
 export const WEB_REPO = path.join(FIXTURES, 'webapp')
-export const WEB_URL = `file://${WEB_REPO}`
+export const WEB_URL = fileUrl(WEB_REPO)
 export const WEB2_REPO = path.join(FIXTURES, 'webapp-two')
-export const WEB2_URL = `file://${WEB2_REPO}`
+export const WEB2_URL = fileUrl(WEB2_REPO)
 /** A plain command-line program (no web framework): `npm start` runs it, prints a line and exits. */
 export const CLI_REPO = path.join(FIXTURES, 'cli-app')
-export const CLI_URL = `file://${CLI_REPO}`
+export const CLI_URL = fileUrl(CLI_REPO)
 /** A web app whose package.json and lockfile disagree, so `npm ci` fails. */
 export const BROKEN_REPO = path.join(FIXTURES, 'broken-install')
-export const BROKEN_URL = `file://${BROKEN_REPO}`
+export const BROKEN_URL = fileUrl(BROKEN_REPO)
 export const FAKE_CLAUDE = path.resolve('tests/fixtures/fake-claude.mjs')
 export const FAKE_CODEX = path.resolve('tests/fixtures/fake-codex.mjs')
 export const FAKE_PI = path.resolve('tests/fixtures/fake-pi.mjs')

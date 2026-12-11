@@ -3,9 +3,9 @@ import { addProject, API, freshApp, mockClone, openProjectSettings, project, tas
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { DATA_DIR, FIXTURES, FIXTURE_URL, WEB_REPO } from './env'
+import { DATA_DIR, FIXTURES, FIXTURE_REPO, FIXTURE_URL, WEB_REPO, fileUrl } from './env'
 
-const WEB_URL = `file://${WEB_REPO}`
+const WEB_URL = fileUrl(WEB_REPO)
 
 test.beforeEach(async ({ page, request }) => freshApp(page, request))
 
@@ -99,7 +99,7 @@ test('step two pre-selects pull requests, "pull request created" and the develop
 
   await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Origin repository URL').fill(`file://${repo}`)
+  await dialog.getByLabel('Origin repository URL').fill(fileUrl(repo))
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog.getByTestId('suggested')).toContainText('6 of the last 6 commits on main came from pull requests', { timeout: 30000 })
   await expect(dialog.getByRole('radio', { name: /open a PR to upstream/ })).toBeChecked()
@@ -133,14 +133,16 @@ test('step two fills the target branch with origin/main, or upstream/main once a
   await expect(target).toHaveAttribute('placeholder', 'origin/main')
   await expect(dialog.getByText(/leave blank/i)).toHaveCount(0)
   await expect(dialog.getByText('Optional')).toHaveCount(0)
-  await target.fill('')
-  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeDisabled()
 
   await dialog.getByRole('button', { name: '< Back' }).click()
   await dialog.getByLabel('Upstream repository URL').fill('https://github.com/up/stream.git')
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(target).toHaveValue('upstream/main')
   await expect(target).toHaveAttribute('placeholder', 'upstream/main')
+
+  // Nothing is not an answer here.  (Typing marks the step as the user's own, so this comes last.)
+  await target.fill('')
+  await expect(dialog.getByRole('button', { name: 'Next >' })).toBeDisabled()
 })
 
 test('cancelling on the second step removes the shared clone made by the first', async ({ page }) => {
@@ -151,7 +153,7 @@ test('cancelling on the second step removes the shared clone made by the first',
   for (const d of planetsFor('wizard-cancel')) fs.rmSync(path.join(PLANETS, d), { recursive: true, force: true })
   await page.getByRole('button', { name: '+ Add project' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Origin repository URL').fill(`file://${repo}`)
+  await dialog.getByLabel('Origin repository URL').fill(fileUrl(repo))
   await dialog.getByRole('button', { name: 'Clone >' }).click()
   await expect(dialog.getByRole('button', { name: 'Next >' })).toBeVisible({ timeout: 30000 })
   expect(planetsFor('wizard-cancel')).toHaveLength(1)
@@ -216,7 +218,7 @@ test('the origin can be changed to another copy of the same history, updating th
   // A second repository with the same history as the fixture (a fork or move of it).
   const copy = path.join(FIXTURES, 'origin-copy')
   fs.rmSync(copy, { recursive: true, force: true })
-  execFileSync('git', ['clone', '-q', FIXTURE_URL.replace('file://', ''), copy])
+  execFileSync('git', ['clone', '-q', FIXTURE_REPO, copy])
   await addProject(page)
   const dialog = await openProjectSettings(page)
   await dialog.getByRole('tab', { name: 'Git remotes' }).click()
@@ -228,13 +230,13 @@ test('the origin can be changed to another copy of the same history, updating th
   await expect(dialog.getByText('Enter a Git URL, e.g.')).toBeVisible()
   await expect(change).toBeDisabled()
 
-  await origin.fill(`file://${copy}`)
+  await origin.fill(fileUrl(copy))
   await change.click()
   await expect(dialog.getByTestId('origin-message')).toContainText('Origin changed', { timeout: 30000 })
   await page.keyboard.press('Escape')
   const again = await openProjectSettings(page)
   await again.getByRole('tab', { name: 'Git remotes' }).click()
-  await expect(again.getByLabel('Origin repository URL')).toHaveValue(`file://${copy}`)
+  await expect(again.getByLabel('Origin repository URL')).toHaveValue(fileUrl(copy))
 })
 
 test('an origin with a different history is refused, and the project keeps its origin', async ({ page }) => {
@@ -247,7 +249,7 @@ test('an origin with a different history is refused, and the project keeps its o
   await addProject(page)
   const dialog = await openProjectSettings(page)
   await dialog.getByRole('tab', { name: 'Git remotes' }).click()
-  await dialog.getByLabel('Origin repository URL').fill(`file://${other}`)
+  await dialog.getByLabel('Origin repository URL').fill(fileUrl(other))
   await dialog.getByRole('button', { name: 'Change origin' }).click()
   await expect(dialog.getByRole('alert')).toContainText('different history', { timeout: 30000 })
   await expect(dialog.getByLabel('Origin repository URL')).toHaveValue(FIXTURE_URL) // put back
