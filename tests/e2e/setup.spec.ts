@@ -126,6 +126,7 @@ test('while dependencies install, the task says so but can already be used, and 
   await expect(page.locator('.meta .port')).toBeVisible()
   await expect(page.getByTestId('installing')).toHaveCount(0)
   await expect(page.getByTestId('install-hint')).toHaveCount(0)
+  await prompt(page).fill('one more') // the box was emptied by the send above
   await expect(send(page)).toBeEnabled()
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/done|idle/)
 })
