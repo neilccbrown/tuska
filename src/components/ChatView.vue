@@ -274,6 +274,7 @@ const diff = computed(() => {
           <button type="button" class="dev-btn" data-testid="copy-path" :title="task.checkout.path" @click="copyPath(task.checkout.path)">{{ copied ? t('chat.copied') : t('chat.copyPath') }}</button>
           <button type="button" class="dev-btn" data-testid="view-folder" :title="t('chat.viewFolder.title')" @click="viewFolder(task.checkout.path)">{{ t('chat.viewFolder') }}</button>
           <button type="button" class="dev-btn" data-testid="open-terminal" :title="t('chat.openTerminal.title')" @click="openTerminal(task.checkout.path)">{{ t('chat.openTerminal') }}</button>
+          <span v-if="task.checkout.installing" data-testid="installing">{{ t('chat.co.setup') }}</span>
           <span v-if="toolError" class="tool-error" role="alert" data-testid="tool-error">{{ toolError }}</span>
           <template v-if="task.devPort">{{ t('chat.devServer') }}<a class="port" :href="`http://localhost:${task.devPort}/`" target="_blank" rel="noopener noreferrer" :title="t('chat.port.title', { port: task.devPort })"><code>:{{ task.devPort }}</code><ExternalLinkIcon class="external" /></a>
             <span class="dev-status" :class="task.devServer?.status ?? 'none'" data-testid="dev-status">{{ devLabel }}</span>
@@ -366,6 +367,10 @@ const diff = computed(() => {
         <pre class="log">{{ task.checkout.log.slice(-40).join('\n') || t('chat.starting') }}</pre>
       </div>
       <p v-else-if="!task.messages.length" class="hint">{{ t('chat.hint.start') }}</p>
+      <div v-if="task.checkout?.state === 'ready' && task.checkout.installing" class="clone" data-testid="install-hint">
+        <div class="hint">{{ t('chat.hint.installing') }}</div>
+        <pre class="log">{{ task.checkout.installing.log.slice(-40).join('\n') || t('chat.starting') }}</pre>
+      </div>
       <template v-for="g in groups" :key="g.key">
         <div v-if="g.kind === 'tools'" class="tools">
           <TranscriptItem v-for="e in g.entries" :key="e.index" :data-msg-index="e.index" :item="e.item" :root="root" :agent="agentLabel" @decide="(i, m) => emit('decide', i, m)" />

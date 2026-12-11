@@ -820,17 +820,17 @@ describe('setting up a new checkout (install and dev-server port)', () => {
   }
   const task = (S: Awaited<ReturnType<typeof loadStore>>, p = 0, i = 0) => S.projects.value[p].tasks[i]
 
-  it('goes clone, then set up, then ready, and only then lets the task be used', async () => {
+  it('goes clone, then ready while the install runs alongside, then fully ready', async () => {
     const S = await withProjects()
     let finish!: (r: any) => void
     setupImpl = () => new Promise((r) => (finish = r))
     S.addTask('p0')
     expect(task(S).checkout?.state).toBe('cloning')
     await flush()
-    expect(task(S).checkout).toMatchObject({ state: 'setup', path: expect.stringContaining('/c/') })
-    expect(task(S).status).toBe('running')
+    expect(task(S).checkout).toMatchObject({ state: 'ready', path: expect.stringContaining('/c/'), installing: { log: [] } })
+    expect(task(S).status).toBe('idle')
     finish(ok()); await flush()
-    expect(task(S).checkout).toMatchObject({ state: 'ready' })
+    expect(task(S).checkout).toEqual({ state: 'ready', path: expect.any(String) })
     expect(task(S).status).toBe('idle')
     expect(task(S).setup).toMatchObject({ command: 'npm ci', error: undefined, log: ['added 5 packages'] })
   })
@@ -841,7 +841,7 @@ describe('setting up a new checkout (install and dev-server port)', () => {
     S.addTask('p0'); await flush()
     const id = task(S).id
     for (let i = 1; i <= 250; i++) progressCb!({ taskId: id, line: `line ${i}` })
-    const log = (task(S).checkout as { log: string[] }).log
+    const log = (task(S).checkout as { installing: { log: string[] } }).installing.log
     expect(log).toHaveLength(200)
     expect(log[0]).toBe('line 51'); expect(log.at(-1)).toBe('line 250')
   })
@@ -945,12 +945,21 @@ describe('setting up a new checkout (install and dev-server port)', () => {
     expect(setupCalls).toHaveLength(0)
   })
 
-  it('keeps the send button locked while setting up', async () => {
+  it('keeps the send button locked while cloning', async () => {
     const S = await withProjects()
-    setupImpl = () => new Promise(() => {})
+    cloneImpl = () => new Promise(() => {})
     S.addTask('p0'); await flush()
     task(S).draft = 'too early'; S.sendPrompt(task(S))
     expect(sent).toHaveLength(0)
+  })
+
+  it('lets a message be sent while installing, and tells the agent the install is running', async () => {
+    const S = await withProjects()
+    setupImpl = () => new Promise(() => {})
+    S.addTask('p0'); await flush()
+    task(S).type = 'prompt'; task(S).draft = 'hello'; S.sendPrompt(task(S))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].prompt).toMatch(/^hello[\s\S]*Note from the app:[\s\S]*install/)
   })
 })
 

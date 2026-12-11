@@ -477,7 +477,8 @@ const assignedPorts = () => projects.value.flatMap((p) => [...p.tasks.flatMap((t
 
 /** After cloning: install dependencies and, for a web app, get a port. The task stays usable if this fails. */
 function beginSetup(task: Task, path: string) {
-  task.checkout = { state: 'setup', path, log: [] }
+  task.checkout = { state: 'ready', path, installing: { log: [] } } // usable while the install runs
+  task.status = 'idle'
   platform.setupCheckout(task.id, path, assignedPorts(), undefined, fastInstallFor(projectOf(task))).then(
     (r) => finishSetup(task, path, r),
     (e) => finishSetup(task, path, undefined, String(e?.message ?? e)),
@@ -490,8 +491,9 @@ function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string
     : { error: failure }
   if (r?.devPort) task.devPort = r.devPort
   if (r?.webApp) noteWebApp()
+  const alongside = task.checkout?.state === 'ready' // the user may already have started a run alongside the install
   task.checkout = { state: 'ready', path }
-  task.status = 'idle'
+  if (!alongside) task.status = 'idle'
   void refreshRepoState(task)
   // A web app gets its dev server going: with the project's remembered command, or by asking for one (once per project).
   const project = projectOf(task)
@@ -1091,10 +1093,14 @@ export function resendLastPrompt(task: Task) {
   if (last?.kind === 'user') dispatchPrompt(task, last.text, false, last.images)
 }
 
+/** Appended (to what the agent receives, not the transcript) while the app is still installing dependencies in the checkout. */
+const INSTALLING_NOTE = '[Note from the app: the project\'s dependencies (npm ci or similar) are being installed in this checkout right now, in the background. Do not run the install yourself; node_modules may be incomplete until it finishes.]'
+
 function dispatchPrompt(task: Task, text: string, isUpload = false, images?: string[]) {
   const project = projects.value.find((p) => p.tasks.includes(task))
   if (task.checkout?.state !== 'ready') return
   task.messages.push({ kind: 'user', text, ...(images?.length ? { images } : {}) })
+  const installing = task.checkout.installing
   // Any new prompt ends a pending "Done"; only the Upload prompt itself turns the button into "Done".
   task.uploaded = isUpload || undefined
   task.finish = undefined
@@ -1122,7 +1128,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false, images?: str
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
+    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: installing ? `${text}\n\n${INSTALLING_NOTE}` : text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }
@@ -1225,9 +1231,10 @@ function estimatePercent(line: string): number | undefined {
 /** Appends a git progress line, replacing the previous one if it's the same phase (e.g. "Receiving objects"). */
 function handleCloneProgress(taskId: string, line: string) {
   const task = findTask(taskId)
-  if (task?.checkout?.state === 'setup') {
+  const installLog = task?.checkout?.state === 'ready' ? task.checkout.installing?.log : task?.checkout?.state === 'setup' ? task.checkout.log : undefined
+  if (installLog) {
     // Install output: keep the most recent lines.
-    const log = task.checkout.log
+    const log = installLog
     log.push(line)
     if (log.length > 200) log.splice(0, log.length - 200)
     return

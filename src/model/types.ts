@@ -71,9 +71,10 @@ export type MessageKind = ChatMessage['kind']
 
 export type Checkout =
   | { state: 'cloning'; log: string[]; /** Estimated overall progress, 0-100. */ percent: number }
-  /** Cloned; now installing dependencies and (for a web app) assigning a dev-server port. */
+  /** Cloned, but still being brought up to date (git); nothing can be sent yet. */
   | { state: 'setup'; path: string; log: string[] }
-  | { state: 'ready'; path: string }
+  /** Usable. `installing` is set while dependencies are still being installed alongside (the agent is told so). */
+  | { state: 'ready'; path: string; installing?: { log: string[] } }
   | { state: 'error'; error: string }
   /** Deleted when the task was archived; the transcript remains but the agent can't continue. */
   | { state: 'removed' }
