@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { t } from '../i18n'
+import { readPref, writePref } from '../model/uiPrefs'
 
 /**
  * Two panes with a draggable divider. The `fixed` pane (left by default) has the width the divider sets; the other
@@ -9,15 +10,12 @@ import { t } from '../i18n'
 const props = withDefaults(defineProps<{ initial?: number; min?: number; fixed?: 'left' | 'right'; open?: boolean; storageKey?: string }>(), { initial: 280, min: 160, fixed: 'left', open: true })
 /** With a `storageKey` the width is remembered (in this browser or app) and used again next time. */
 function savedWidth(): number | undefined {
-  try {
-    const w = Number(props.storageKey && localStorage.getItem(props.storageKey))
-    return Number.isFinite(w) && w >= props.min ? w : undefined
-  } catch { return undefined }
+  const w = Number(props.storageKey && readPref(props.storageKey))
+  return Number.isFinite(w) && w >= props.min ? w : undefined
 }
 const width = ref(savedWidth() ?? props.initial)
 watch(width, (w) => {
-  if (!props.storageKey) return
-  try { localStorage.setItem(props.storageKey, String(Math.round(w))) } catch { /* just not remembered */ }
+  if (props.storageKey) writePref(props.storageKey, String(Math.round(w)))
 })
 const dragging = ref(false)
 const root = ref<HTMLElement>()

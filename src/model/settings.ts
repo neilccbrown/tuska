@@ -2,16 +2,23 @@ import { ref, watch } from 'vue'
 import { isHarnessId, type HarnessId } from '../../electron/agentEvents'
 import { ENGAGE_INSTRUCTIONS, type EngageStarter } from './engage'
 import { DEFAULT_REVIEW_PROMPT } from './taskTypes'
+import { readBoolPref, readJsonPref, readPref, writeBoolPref, writeJsonPref, writePref } from './uiPrefs'
+
+// Everything here is a central UI setting kept in localStorage through ./uiPrefs (see docs/architecture.md, "Two places for state").
+
+/** A stored JSON object, or `{}` if there is none or it is anything else. Its fields still need checking. */
+function readObjectPref(key: string): Record<string, unknown> {
+  const v = readJsonPref(key)
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+}
 
 export type Theme = 'light' | 'dark' | 'vdu'
 
 const THEME_KEY = 'tuska.theme'
 
 function load(): Theme {
-  try {
-    const saved = localStorage.getItem(THEME_KEY)
-    return saved === 'dark' || saved === 'vdu' ? saved : 'light'
-  } catch { return 'light' }
+  const saved = readPref(THEME_KEY)
+  return saved === 'dark' || saved === 'vdu' ? saved : 'light'
 }
 
 /** The colour theme. Light is the default; changing it restyles the running app via `data-theme` on <html>. */
@@ -19,23 +26,17 @@ export const theme = ref<Theme>(load())
 
 watch(theme, (t) => {
   if (typeof document !== 'undefined') document.documentElement.dataset.theme = t
-  try { localStorage.setItem(THEME_KEY, t) } catch { /* storage unavailable: keep it for this session only */ }
+  writePref(THEME_KEY, t)
 }, { immediate: true })
 
 // ---- Sound ----
 
 const SOUND_KEY = 'tuska.soundOnFinish'
 
-function loadSound(): boolean {
-  try { return localStorage.getItem(SOUND_KEY) === 'true' } catch { return false }
-}
-
 /** Whether to play a short sound when the agent has stopped and is waiting for the user. Off by default. */
-export const soundOnFinish = ref<boolean>(loadSound())
+export const soundOnFinish = ref<boolean>(readBoolPref(SOUND_KEY, false))
 
-watch(soundOnFinish, (v) => {
-  try { localStorage.setItem(SOUND_KEY, String(v)) } catch { /* keep for this session only */ }
-})
+watch(soundOnFinish, (v) => writeBoolPref(SOUND_KEY, v))
 
 let audio: AudioContext | undefined
 
@@ -81,16 +82,10 @@ export function validMinutes(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 525600 ? v : undefined
 }
 
-function loadAutoFetch(): number {
-  try { return validMinutes(JSON.parse(localStorage.getItem(AUTO_FETCH_KEY) ?? 'null')) ?? DEFAULT_AUTO_FETCH_MINUTES } catch { return DEFAULT_AUTO_FETCH_MINUTES }
-}
-
 /** How often, in minutes, each project's shared history is fetched from its remote while the window is in use. 0 turns it off. */
-export const autoFetchMinutes = ref<number>(loadAutoFetch())
+export const autoFetchMinutes = ref<number>(validMinutes(readJsonPref(AUTO_FETCH_KEY)) ?? DEFAULT_AUTO_FETCH_MINUTES)
 
-watch(autoFetchMinutes, (m) => {
-  try { localStorage.setItem(AUTO_FETCH_KEY, JSON.stringify(m)) } catch { /* keep for this session only */ }
-})
+watch(autoFetchMinutes, (m) => writeJsonPref(AUTO_FETCH_KEY, m))
 
 /** The auto-fetch interval for a project: its own setting if it has one, else the central one. 0 means never. */
 export function autoFetchMinutesFor(project?: { autoFetchMinutes?: number }): number {
@@ -101,19 +96,13 @@ export function autoFetchMinutesFor(project?: { autoFetchMinutes?: number }): nu
 
 const FAST_INSTALL_KEY = 'tuska.fastInstall'
 
-function loadFastInstall(): boolean {
-  try { return localStorage.getItem(FAST_INSTALL_KEY) !== 'false' } catch { return true }
-}
-
 /**
  * "Speed up npm installation": a new task copies the node_modules of another task of the same project that has an identical
  * install, rather than running `npm ci`. On by default; a project can override it.
  */
-export const fastInstall = ref<boolean>(loadFastInstall())
+export const fastInstall = ref<boolean>(readBoolPref(FAST_INSTALL_KEY, true))
 
-watch(fastInstall, (v) => {
-  try { localStorage.setItem(FAST_INSTALL_KEY, String(v)) } catch { /* keep for this session only */ }
-})
+watch(fastInstall, (v) => writeBoolPref(FAST_INSTALL_KEY, v))
 
 /** Whether new tasks in a project copy an identical install instead of running one: its own setting if it has one, else the central one. */
 export function fastInstallFor(project?: { fastInstall?: boolean }): boolean {
@@ -127,18 +116,13 @@ const ENGAGE_KEY = 'tuska.engagePrompts'
 export const ENGAGE_INSTRUCTIONS_KEY = 'instructions'
 
 function loadEngagePrompts(): Record<string, string> {
-  try {
-    const saved = JSON.parse(localStorage.getItem(ENGAGE_KEY) ?? '{}') ?? {}
-    return Object.fromEntries(Object.entries(saved).filter(([, v]) => typeof v === 'string')) as Record<string, string>
-  } catch { return {} }
+  return Object.fromEntries(Object.entries(readObjectPref(ENGAGE_KEY)).filter(([, v]) => typeof v === 'string')) as Record<string, string>
 }
 
 /** The user's own wording for the Engage pane's instructions and starters, by key. Blank or absent means the built-in text. */
 export const engagePrompts = ref<Record<string, string>>(loadEngagePrompts())
 
-watch(engagePrompts, (p) => {
-  try { localStorage.setItem(ENGAGE_KEY, JSON.stringify(p)) } catch { /* keep for this session only */ }
-}, { deep: true })
+watch(engagePrompts, (p) => writeJsonPref(ENGAGE_KEY, p), { deep: true })
 
 /** The standing instructions every Engage conversation runs under. */
 export const engageInstructions = (): string => engagePrompts.value[ENGAGE_INSTRUCTIONS_KEY]?.trim() || ENGAGE_INSTRUCTIONS
@@ -155,21 +139,17 @@ export const DEFAULT_PROMPTS: PromptTexts = { upload: DEFAULT_UPLOAD_PROMPT, ins
 const PROMPTS_KEY = 'tuska.prompts'
 
 function loadPrompts(): PromptTexts {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PROMPTS_KEY) ?? '{}') ?? {}
-    return {
-      upload: typeof saved.upload === 'string' ? saved.upload : DEFAULT_PROMPTS.upload,
-      instructions: typeof saved.instructions === 'string' ? saved.instructions : DEFAULT_PROMPTS.instructions,
-    }
-  } catch { return { ...DEFAULT_PROMPTS } }
+  const saved = readObjectPref(PROMPTS_KEY)
+  return {
+    upload: typeof saved.upload === 'string' ? saved.upload : DEFAULT_PROMPTS.upload,
+    instructions: typeof saved.instructions === 'string' ? saved.instructions : DEFAULT_PROMPTS.instructions,
+  }
 }
 
 /** The central prompt texts, shared by every project unless a project overrides them. */
 export const prompts = ref<PromptTexts>(loadPrompts())
 
-watch(prompts, (p) => {
-  try { localStorage.setItem(PROMPTS_KEY, JSON.stringify(p)) } catch { /* keep for this session only */ }
-}, { deep: true })
+watch(prompts, (p) => writeJsonPref(PROMPTS_KEY, p), { deep: true })
 
 type Overrides = { prompts?: Partial<PromptTexts> }
 
@@ -188,15 +168,14 @@ export function instructionsFor(project?: Overrides): string {
 const REVIEW_KEY = 'tuska.reviewPrompt'
 
 function loadReviewPrompt(): string {
-  try { const v = JSON.parse(localStorage.getItem(REVIEW_KEY) ?? '""'); return typeof v === 'string' ? v : '' } catch { return '' }
+  const v = readJsonPref(REVIEW_KEY)
+  return typeof v === 'string' ? v : ''
 }
 
 /** The user's own wording for the "review a pull request" prompt; blank means the built-in one. Wrapped in an object so it can be edited in place. */
 export const reviewPrompt = ref<{ text: string }>({ text: loadReviewPrompt() })
 
-watch(reviewPrompt, (v) => {
-  try { localStorage.setItem(REVIEW_KEY, JSON.stringify(v.text)) } catch { /* keep for this session only */ }
-}, { deep: true })
+watch(reviewPrompt, (v) => writeJsonPref(REVIEW_KEY, v.text), { deep: true })
 
 /** The instructions sent when reviewing a pull request: the user's wording, else the built-in one. */
 export const reviewPromptText = (): string => reviewPrompt.value.text.trim() || DEFAULT_REVIEW_PROMPT
@@ -208,18 +187,14 @@ export interface VerificationSetting { enabled: boolean; text: string }
 const VERIFICATION_KEY = 'tuska.verification'
 
 function loadVerification(): VerificationSetting {
-  try {
-    const saved = JSON.parse(localStorage.getItem(VERIFICATION_KEY) ?? '{}') ?? {}
-    return { enabled: saved.enabled !== false, text: typeof saved.text === 'string' ? saved.text : '' }
-  } catch { return { enabled: true, text: '' } }
+  const saved = readObjectPref(VERIFICATION_KEY)
+  return { enabled: saved.enabled !== false, text: typeof saved.text === 'string' ? saved.text : '' }
 }
 
 /** Whether the agent is asked to end substantial replies with a "## Verification" section, and optionally the user's own wording for that request (blank means the built-in one). */
 export const verification = ref<VerificationSetting>(loadVerification())
 
-watch(verification, (v) => {
-  try { localStorage.setItem(VERIFICATION_KEY, JSON.stringify(v)) } catch { /* keep for this session only */ }
-}, { deep: true })
+watch(verification, (v) => writeJsonPref(VERIFICATION_KEY, v), { deep: true })
 
 /** What to send with a prompt: false to turn the Verification request off, the user's wording, or undefined for the built-in one. */
 export function verificationFor(): string | false | undefined {
@@ -232,15 +207,14 @@ export function verificationFor(): string | false | undefined {
 const HARNESS_KEY = 'tuska.harness'
 
 function loadHarness(): HarnessId {
-  try { const v = localStorage.getItem(HARNESS_KEY); return isHarnessId(v) ? v : 'claude' } catch { return 'claude' }
+  const v = readPref(HARNESS_KEY)
+  return isHarnessId(v) ? v : 'claude'
 }
 
 /** The coding agent new tasks use in every project that does not choose its own. */
 export const defaultHarness = ref<HarnessId>(loadHarness())
 
-watch(defaultHarness, (h) => {
-  try { localStorage.setItem(HARNESS_KEY, h) } catch { /* keep for this session only */ }
-})
+watch(defaultHarness, (h) => writePref(HARNESS_KEY, h))
 
 /** The coding agent new tasks in a project use: the project's own choice if it has one, else the central default. */
 export function harnessFor(project?: { harness?: HarnessId }): HarnessId {
@@ -269,20 +243,16 @@ export const INITIAL_AI: AiChoice = {
 }
 
 function loadAi(): AiChoice {
-  try {
-    const raw = localStorage.getItem(AI_KEY)
-    if (raw === null) return { ...INITIAL_AI }
-    const saved = JSON.parse(raw) ?? {}
-    return { model: validModel(saved.model), effort: validEffort(saved.effort) }
-  } catch { return { ...INITIAL_AI } }
+  const raw = readJsonPref(AI_KEY)
+  if (!raw || typeof raw !== 'object') return { ...INITIAL_AI } // never saved, or damaged
+  const saved = raw as Record<string, unknown>
+  return { model: validModel(saved.model), effort: validEffort(saved.effort) }
 }
 
 /** The model and effort new tasks start with, for every project that does not override them ('' = Claude's own default). */
 export const aiDefaults = ref<AiChoice>(loadAi())
 
-watch(aiDefaults, (c) => {
-  try { localStorage.setItem(AI_KEY, JSON.stringify(c)) } catch { /* keep for this session only */ }
-}, { deep: true })
+watch(aiDefaults, (c) => writeJsonPref(AI_KEY, c), { deep: true })
 
 /** The model and effort a task uses unless it was given its own: the project's override if set, else the central default. */
 export function aiFor(project?: AiOverrides): AiChoice {
@@ -292,28 +262,17 @@ export function aiFor(project?: AiOverrides): AiChoice {
   }
 }
 
-function loadClaudeDefault(): string {
-  try { return localStorage.getItem(CLAUDE_DEFAULT_KEY) ?? '' } catch { return '' }
-}
-
 /** The model Claude itself picked the last time a run was started without choosing one; what "Default" currently means. '' until one has run. */
-export const claudeDefaultModel = ref(loadClaudeDefault())
+export const claudeDefaultModel = ref(readPref(CLAUDE_DEFAULT_KEY) ?? '')
 
-watch(claudeDefaultModel, (m) => {
-  try { localStorage.setItem(CLAUDE_DEFAULT_KEY, m) } catch { /* keep for this session only */ }
-})
+watch(claudeDefaultModel, (m) => writePref(CLAUDE_DEFAULT_KEY, m))
 
 const CLAUDE_DEFAULT_EFFORT_KEY = 'tuska.claudeDefaultEffort'
-function loadClaudeDefaultEffort(): string {
-  try { return validEffort(localStorage.getItem(CLAUDE_DEFAULT_EFFORT_KEY)) } catch { return '' }
-}
 
 /** The effort Claude ran at the last time a run was started without choosing one (from the user's Claude settings); what effort "Default" currently means. */
-export const claudeDefaultEffort = ref(loadClaudeDefaultEffort())
+export const claudeDefaultEffort = ref(validEffort(readPref(CLAUDE_DEFAULT_EFFORT_KEY)))
 
-watch(claudeDefaultEffort, (e) => {
-  try { localStorage.setItem(CLAUDE_DEFAULT_EFFORT_KEY, e) } catch { /* keep for this session only */ }
-})
+watch(claudeDefaultEffort, (e) => writePref(CLAUDE_DEFAULT_EFFORT_KEY, e))
 
 /** The label for a "Default" choice in an effort list, saying which level that is when it is known. */
 export function defaultEffortLabel(): string {
@@ -332,18 +291,14 @@ export interface ToolSettings { terminalCommand: string }
 const TOOLS_KEY = 'tuska.tools'
 
 function loadTools(): ToolSettings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(TOOLS_KEY) ?? '{}') ?? {}
-    return { terminalCommand: typeof saved.terminalCommand === 'string' ? saved.terminalCommand : '' }
-  } catch { return { terminalCommand: '' } }
+  const saved = readObjectPref(TOOLS_KEY)
+  return { terminalCommand: typeof saved.terminalCommand === 'string' ? saved.terminalCommand : '' }
 }
 
 /** The central tool settings, shared by every project unless a project overrides them. */
 export const tools = ref<ToolSettings>(loadTools())
 
-watch(tools, (v) => {
-  try { localStorage.setItem(TOOLS_KEY, JSON.stringify(v)) } catch { /* keep for this session only */ }
-}, { deep: true })
+watch(tools, (v) => writeJsonPref(TOOLS_KEY, v), { deep: true })
 
 /** The terminal command for a project: its own override if set (even blank), else the central one. Blank means the system terminal. */
 export function terminalCommandFor(project?: { tools?: { terminalCommand?: string } }): string {

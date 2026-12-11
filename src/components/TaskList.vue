@@ -15,6 +15,7 @@ import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
 import { moveTask } from '../model/taskOrder'
 import { moveProject } from '../model/projectOrder'
+import { readStringSetPref, writeJsonPref } from '../model/uiPrefs'
 
 const props = defineProps<{ projects: Project[]; selectedId?: string }>()
 const emit = defineEmits<{
@@ -31,7 +32,10 @@ const emit = defineEmits<{
   'project-search': [projectId: string]
 }>()
 
-const collapsed = ref(new Set<string>())
+// Which projects are folded is remembered across restarts (ids of deleted projects are harmless and never match).
+const COLLAPSED_KEY = 'tuska.collapsedProjects'
+const collapsed = ref(readStringSetPref(COLLAPSED_KEY))
+watch(collapsed, (s) => writeJsonPref(COLLAPSED_KEY, [...s]))
 const archivedOpen = ref(new Set<string>())
 const flip = (set: Set<string>, id: string) => {
   const s = new Set(set)

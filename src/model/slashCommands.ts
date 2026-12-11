@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { readJsonPref, writeJsonPref } from './uiPrefs'
 import type { AgentCommands } from '../../electron/agentEvents'
 
 /** One "/" command the prompt box can complete. */
@@ -92,11 +93,9 @@ export const FALLBACK_COMMANDS: SlashCommand[] = Object.entries(BUILTIN_DESCRIPT
 
 const KEY = 'tuska.slashCommands'
 function load(): SlashCommand[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    const saved = Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string') : []
-    return saved.length ? saved : FALLBACK_COMMANDS
-  } catch { return FALLBACK_COMMANDS }
+  const v = readJsonPref(KEY)
+  const saved = Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string') : []
+  return saved.length ? saved : FALLBACK_COMMANDS
 }
 
 /** The commands Claude last reported. Kept across restarts so even a task that has not run yet can complete them. */
@@ -107,5 +106,5 @@ export function noteInit(ev: { commands?: AgentCommands }) {
   const cmds = commandsFromInit(ev)
   if (!cmds.length) return
   slashCommands.value = cmds
-  try { localStorage.setItem(KEY, JSON.stringify(cmds)) } catch { /* keep for this session only */ }
+  writeJsonPref(KEY, cmds)
 }

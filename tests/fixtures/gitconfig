@@ -1,0 +1,5 @@
+# The only git configuration the unit tests see (vitest.config.ts points GIT_CONFIG_GLOBAL here and turns the system one
+# off), so results do not depend on the machine's own settings. Line endings in particular: Git for Windows defaults to
+# converting them, and the tests compare file contents exactly.
+[core]
+	autocrlf = false

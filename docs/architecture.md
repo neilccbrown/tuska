@@ -175,6 +175,21 @@ closed is repaired: running tasks are marked interrupted, a clone that was cut s
 cut short is marked usable-with-a-warning, and open approval questions are cancelled. Older saved shapes are migrated
 ([`src/model/persist.ts`](../src/model/persist.ts)).
 
+### Two places for state
+
+State is deliberately split by how much losing it would hurt:
+
+- **Project data** (projects, tasks, transcripts) is saved by the host as the JSON file above. It is what the user would
+  be upset to lose, so it is written atomically and a corrupt file is moved aside.
+- **UI preferences** (theme, pane widths, which projects are folded, central settings such as the auto-fetch interval) live
+  in the renderer's `localStorage`, under keys starting `tuska.`. Losing one costs a click, and it needs no round trip
+  through the host. This also works unchanged in the web build.
+
+Rules for the second kind: use the helpers in [`src/model/uiPrefs.ts`](../src/model/uiPrefs.ts) rather than calling
+`localStorage` directly (they never throw, so unavailable storage just means "not remembered"); validate the shape of
+anything read back; and never put project or task data there. A preference that should follow a project belongs on the
+project itself, in the saved state.
+
 ## Usage and cost
 
 Claude's `rate_limit_event` reports your account's utilization of the 5-hour and 7-day windows, in whole percent, and

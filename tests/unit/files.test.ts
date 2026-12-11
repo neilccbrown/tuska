@@ -6,7 +6,7 @@ import { inlineImageType, MAX_INLINE_IMAGE_BYTES } from '../../electron/attachme
 import { streamJsonPrompt } from '../../electron/backends/claude'
 import { listCheckoutFiles, MAX_ATTACHMENT_BYTES, readCheckoutFile, resolveInCheckout, safeAttachmentName, saveAttachment, searchCheckoutContent, writeCheckoutFile } from '../../electron/files'
 import { ensurePlanet, MAX_FILE_BYTES, planetPath } from '../../electron/planet'
-import { git, makeRepo, tmpDir } from './helpers'
+import { git, makeRepo, symlinkIt, tmpDir } from './helpers'
 
 const made: string[] = []
 afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })))
@@ -92,7 +92,7 @@ describe('what a path may refer to', () => {
     expect(() => resolveInCheckout(sat, 42)).toThrow('Invalid file path')
   })
 
-  it('refuses a symlink that leads out of the checkout', () => {
+  symlinkIt('refuses a symlink that leads out of the checkout', () => {
     const secret = path.join(tmpDir('tuska-secret-'), 's.txt'); made.push(path.dirname(secret))
     fs.writeFileSync(secret, 'secret')
     fs.symlinkSync(secret, path.join(sat, 'link.txt'))

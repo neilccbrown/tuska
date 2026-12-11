@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { t } from '../i18n'
+import { readPref, writePref } from '../model/uiPrefs'
 import type { CiRun } from '../platform'
 import CiRunSection from './CiRunSection.vue'
 
@@ -12,10 +13,8 @@ const emit = defineEmits<{ pick: [run: CiRun]; cancel: [] }>()
 const KEY = 'tuska.ciRunsSplit'
 const MIN = 80 // px that either section keeps
 function savedShare(): number | undefined {
-  try {
-    const n = Number(localStorage.getItem(KEY))
-    return n > 0 && n < 1 ? n : undefined
-  } catch { return undefined }
+  const n = Number(readPref(KEY))
+  return n > 0 && n < 1 ? n : undefined
 }
 const share = ref(savedShare() ?? 0.5)
 const dragging = ref(false)
@@ -27,7 +26,7 @@ function moveTo(y: number) {
   const height = panes.value!.clientHeight - 3
   if (height < 2 * MIN) return
   share.value = Math.min(Math.max(y, MIN), height - MIN) / height
-  try { localStorage.setItem(KEY, String(share.value)) } catch { /* just not remembered */ }
+  writePref(KEY, String(share.value))
 }
 function onDown(e: PointerEvent) {
   e.preventDefault() // no text selection while dragging

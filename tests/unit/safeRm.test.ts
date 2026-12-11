@@ -62,7 +62,7 @@ describe('safeRm', () => {
   it('does not follow a symlink out of the temp folder', () => {
     const outside = fs.mkdtempSync(path.join(os.homedir(), '.saferm-outside-'))
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saferm-'))
-    fs.symlinkSync(outside, path.join(d, 'link'))
+    fs.symlinkSync(outside, path.join(d, 'link'), 'junction') // the type matters only on Windows, where a junction needs no privilege
     expect(() => safeRm(path.join(d, 'link', 'child'))).toThrow(/Refusing/)
     safeRm(path.join(d, 'link')) // removes the link only
     expect(fs.existsSync(outside)).toBe(true)

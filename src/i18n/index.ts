@@ -2,6 +2,7 @@ import { ref, watch } from 'vue'
 import { en, type MessageKey, type Messages } from './en'
 import { de } from './de'
 import { fr } from './fr'
+import { readPref, writePref } from '../model/uiPrefs'
 
 export type { MessageKey }
 
@@ -31,9 +32,7 @@ export function detectLocale(saved: string | null | undefined, preferred: readon
 }
 
 function initial(): string {
-  let saved: string | null = null
-  try { saved = localStorage.getItem(LOCALE_KEY) } catch { /* storage unavailable */ }
-  return detectLocale(saved, typeof navigator !== 'undefined' ? navigator.languages ?? [] : [])
+  return detectLocale(readPref(LOCALE_KEY) ?? null,typeof navigator !== 'undefined' ? navigator.languages ?? [] : [])
 }
 
 /** The current language code. Changing it re-renders every translated string live. */
@@ -41,7 +40,7 @@ export const locale = ref<string>(initial())
 
 watch(locale, (code) => {
   if (typeof document !== 'undefined') document.documentElement.lang = code
-  try { localStorage.setItem(LOCALE_KEY, code) } catch { /* keep for this session only */ }
+  writePref(LOCALE_KEY, code)
 }, { immediate: true })
 
 /** Looks `key` up in `code`'s catalogue, then English, then falls back to the key itself; fills `{name}` placeholders. */

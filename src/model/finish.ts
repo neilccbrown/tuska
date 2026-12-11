@@ -1,5 +1,6 @@
 import type { CommitCi } from '../platform/types'
 import type { DoneWhen } from './types'
+import { readJsonPref } from './uiPrefs'
 
 export const DONE_CHOICES: { id: DoneWhen; label: string; help: string }[] = [
   { id: 'ci', label: 'CI has passed', help: 'The pushed commit’s CI runs have passed (or it has none).' },
@@ -22,13 +23,11 @@ export interface FinishTiming {
 export const DEFAULT_FINISH_TIMING: FinishTiming = { pollMs: 15000, noCiGraceMs: 30000 }
 
 export function loadFinishTiming(): FinishTiming {
-  try {
-    const o = JSON.parse(localStorage.getItem('tuska.ci-timing') ?? '{}')
-    return {
-      pollMs: typeof o?.pollMs === 'number' ? o.pollMs : DEFAULT_FINISH_TIMING.pollMs,
-      noCiGraceMs: typeof o?.noCiGraceMs === 'number' ? o.noCiGraceMs : DEFAULT_FINISH_TIMING.noCiGraceMs,
-    }
-  } catch { return { ...DEFAULT_FINISH_TIMING } }
+  const o = readJsonPref('tuska.ci-timing') as Partial<Record<keyof FinishTiming, unknown>> | null | undefined
+  return {
+    pollMs: typeof o?.pollMs === 'number' ? o.pollMs : DEFAULT_FINISH_TIMING.pollMs,
+    noCiGraceMs: typeof o?.noCiGraceMs === 'number' ? o.noCiGraceMs : DEFAULT_FINISH_TIMING.noCiGraceMs,
+  }
 }
 
 /** What to do about a task waiting to be archived, given CI's state for its pushed commit. */

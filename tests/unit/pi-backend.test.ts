@@ -10,7 +10,7 @@ import {
 } from '../../electron/backends/pi'
 import { runHarnessText } from '../../electron/oneShot'
 import { scriptBin } from '../scriptBin'
-import { makeRepo, tmpDir } from './helpers'
+import { canSymlink, makeRepo, tmpDir } from './helpers'
 
 const FAKE_PI = scriptBin(path.resolve('tests/fixtures/fake-pi.mjs'))
 const SESSION = '01a24533-14a7-78a3-8c62-66b5ffd465b1'
@@ -60,9 +60,10 @@ describe('what pi may do without asking', () => {
   beforeAll(() => {
     cwd = tmpDir('tuska-pi-gate-'); outside = tmpDir('tuska-pi-outside-')
     fs.mkdirSync(path.join(cwd, '.git')); fs.mkdirSync(path.join(cwd, 'src'))
-    fs.symlinkSync(outside, path.join(cwd, 'link-out'))
-    fs.symlinkSync(path.join(outside, 'not-yet'), path.join(cwd, 'dangling'))
-    fs.symlinkSync(path.join(cwd, '.git'), path.join(cwd, 'sneaky'))
+    // Links to folders are junctions on Windows (no privilege needed). A dangling link has no folder to be a junction to, so it needs a real symlink.
+    fs.symlinkSync(outside, path.join(cwd, 'link-out'), 'junction')
+    fs.symlinkSync(path.join(cwd, '.git'), path.join(cwd, 'sneaky'), 'junction')
+    if (canSymlink) fs.symlinkSync(path.join(outside, 'not-yet'), path.join(cwd, 'dangling'))
   })
 
   it('may write inside the checkout, including new files in new folders', () => {
@@ -70,7 +71,7 @@ describe('what pi may do without asking', () => {
   })
 
   it('may not write outside it, through a link out of it, into .git, or by a spelling pi rewrites', () => {
-    for (const f of ['../x', '/etc/hosts', path.join(outside, 'x'), 'link-out/x', 'dangling', 'sneaky/hooks/pre-commit', '.git/config', 'src/.GIT/x', '~/x', '@/etc/hosts', 'file:///etc/hosts', 'a b', '', '.', undefined, 7]) {
+    for (const f of ['../x', '/etc/hosts', path.join(outside, 'x'), 'link-out/x', ...(canSymlink ? ['dangling'] : []), 'sneaky/hooks/pre-commit', '.git/config', 'src/.GIT/x', '~/x', '@/etc/hosts', 'file:///etc/hosts', 'a b', '', '.', undefined, 7]) {
       expect(writableInCheckout(cwd, f), String(f)).toBe(false)
     }
   })
@@ -148,6 +149,10 @@ describe('PiBackend (with the fake pi)', () => {
   })
 
   const gateDirs = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('tuska-pi-') && fs.existsSync(path.join(os.tmpdir(), f, 'tuska-gate.js')))
+  // Folders left by earlier runs (one that was killed) are not this test's concern: only what a run here leaves behind is.
+  const before = new Set<string>()
+  beforeAll(() => gateDirs().forEach((d) => before.add(d)))
+  const leftBehind = () => gateDirs().filter((d) => !before.has(d))
 
   /** Runs one prompt; `onEvent` may interrupt it. */
   function go(prompt: string, onEvent?: (e: AgentEvent, interrupt: () => void) => void, over: Record<string, unknown> = {}) {
@@ -177,7 +182,7 @@ describe('PiBackend (with the fake pi)', () => {
     expect(result(first.events)).toMatchObject([{ ok: true, costUsd: 0.01 }])
     expect(first).toMatchObject({ code: 0, stderr: '' }) // pi’s “creating a new session” notice is not an error
     expect(texts((await go('again', undefined, { sessionId })).events)).toContain('Session was resumed.')
-    expect(gateDirs()).toEqual([])
+    expect(leftBehind()).toEqual([])
   })
 
   it('splits pi’s output on line feeds only', async () => {
@@ -236,7 +241,7 @@ describe('PiBackend (with the fake pi)', () => {
     expect(texts(waiting.events)).toBe('')
     const stubborn = await go('ignore-stop', stopOn('text'))
     expect(stubborn.code).toBe(process.platform === 'win32' ? 1 : null) // killed: Windows has no signals to report
-    expect(gateDirs()).toEqual([])
+    expect(leftBehind()).toEqual([])
   }, 15000)
 
   it('knows whether pi is installed and has a model', async () => {

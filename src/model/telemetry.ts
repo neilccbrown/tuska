@@ -2,6 +2,7 @@ import { ref, watch } from 'vue'
 import { TELEMETRY_FEATURES, MAX_LIST, type ClientReport, type TelemetryFeature } from '../../electron/telemetrySchema'
 import { locale } from '../i18n'
 import { theme } from './settings'
+import { readBoolPref, readJsonPref, readPref, removePref, writeBoolPref, writeJsonPref, writePref } from './uiPrefs'
 
 /**
  * Anonymous usage statistics. The app counts a handful of things locally (always, whatever the user chose), and, unless
@@ -59,29 +60,19 @@ export function repairCounters(raw: unknown, now = Date.now()): Counters {
   return out
 }
 
-function loadCounters(): Counters {
-  try { return repairCounters(JSON.parse(localStorage.getItem(COUNTERS_KEY) ?? 'null')) } catch { return emptyCounters() }
-}
+let counters = repairCounters(readJsonPref(COUNTERS_KEY) ?? null)
 
-let counters = loadCounters()
-
-function save() {
-  try { localStorage.setItem(COUNTERS_KEY, JSON.stringify(counters)) } catch { /* storage unavailable: the counts stay in memory */ }
-}
-
-function loadEnabled(): boolean {
-  try { return localStorage.getItem(ENABLED_KEY) !== 'false' } catch { return true }
-}
+/** If storage is unavailable the counts stay in memory. */
+function save() { writeJsonPref(COUNTERS_KEY, counters) }
 
 /** Whether counts are sent. On by default; the user can opt out in Settings > Telemetry. Counting locally goes on either way. */
-export const telemetryEnabled = ref<boolean>(loadEnabled())
+export const telemetryEnabled = ref<boolean>(readBoolPref(ENABLED_KEY, true))
 
-watch(telemetryEnabled, (v) => {
-  try { localStorage.setItem(ENABLED_KEY, String(v)) } catch { /* keep for this session only */ }
-})
+watch(telemetryEnabled, (v) => writeBoolPref(ENABLED_KEY, v))
 
 function loadLastSent(): number {
-  try { const n = Number(localStorage.getItem(SENT_KEY)); return Number.isFinite(n) && n > 0 ? n : 0 } catch { return 0 }
+  const n = Number(readPref(SENT_KEY))
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 let lastSent = loadLastSent()
 
@@ -116,7 +107,7 @@ export function noteEngage(first: boolean) {
 export const currentCounters = (): Counters => JSON.parse(JSON.stringify(counters))
 
 /** Forgets all counts and the last send time. */
-export function resetTelemetry(now = Date.now()) { counters = emptyCounters(now); lastSent = 0; save(); try { localStorage.removeItem(SENT_KEY) } catch { /* nothing to remove */ } }
+export function resetTelemetry(now = Date.now()) { counters = emptyCounters(now); lastSent = 0; save(); removePref(SENT_KEY) }
 
 // ---- Reporting ----
 
@@ -172,7 +163,7 @@ export async function sendNow(deps: Pick<TelemetryDeps, 'projectCount' | 'send' 
     if (!accepted) return false
     forget(report, covered, now)
     lastSent = now
-    try { localStorage.setItem(SENT_KEY, String(now)) } catch { /* it would be sent again sooner than a day, at worst */ }
+    writePref(SENT_KEY, String(now)) // if this is lost, counts are sent again sooner than a day, at worst
     save()
     return true
   } finally { inFlight = false }

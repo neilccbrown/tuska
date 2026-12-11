@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { tmpDir } from './helpers'
+import { symlinkIt, tmpDir } from './helpers'
 
 const GUARD = path.resolve('electron/port-guard.cjs')
 const { RULES, rewriteArgs, withPort } = createRequire(import.meta.url)(GUARD) as {
@@ -117,7 +117,7 @@ describe('loaded into a real Node process through NODE_OPTIONS', () => {
     const copy = path.join(spaced, 'port-guard.cjs'); fs.copyFileSync(GUARD, copy)
     expect(run(fakeVite, [], { TUSKA_PORT: '5412' }, copy)).toEqual(['--port', '5412', '--strictPort'])
   })
-  it('works through a symlink, which is how node_modules/.bin/vite is launched', () => {
+  symlinkIt('works through a symlink, which is how node_modules/.bin/vite is launched', () => {
     const link = path.join(root, 'vite-link'); fs.symlinkSync(fakeVite, link)
     expect(run(link, ['--port', '1'], { TUSKA_PORT: '5412' })).toEqual(['--port', '5412', '--strictPort'])
   })
