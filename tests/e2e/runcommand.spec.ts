@@ -18,6 +18,7 @@ async function newTaskIn(page: Page, projectName: string) {
   await clickNewTaskOn(row)
   await chooseFreeText(page)
   await expect(page.getByTestId('run-button').or(page.locator('.meta .port'))).toBeVisible({ timeout: 30000 })
+  await expect(page.getByTestId('installing')).toHaveCount(0, { timeout: 60000 }) // the task is usable during the install, but what it finds (the start script) comes at its end
 }
 const status = (page: Page) => page.getByTestId('run-status')
 const ask = (page: Page) => page.getByTestId('run-ask')

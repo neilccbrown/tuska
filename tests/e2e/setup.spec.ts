@@ -17,7 +17,12 @@ async function newTaskIn(page: Page, projectName: string) {
   await clickNewTaskOn(row)
   await chooseFreeText(page)
 }
-const checkoutPath = async (page: Page) => (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
+/** The checkout's path, once its install is over (the task is usable earlier, while node_modules is still being made). */
+const checkoutPath = async (page: Page) => {
+  const path = (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
+  await expect(page.getByTestId('installing')).toHaveCount(0, { timeout: 60000 })
+  return path
+}
 const devPort = async (page: Page) => Number((await page.locator('.meta .port').textContent({ timeout: 30000 }))!.replace(':', ''))
 const sh = (cwd: string, cmd: string) => execSync(cmd, { cwd, encoding: 'utf8' }).trim()
 
@@ -114,7 +119,7 @@ test('while dependencies install, the task says so but can already be used, and 
   await prompt(page).fill('work while it installs')
   await expect(send(page)).toBeEnabled()
   await prompt(page).press('Enter')
-  await expect(page.getByText('You said: work while it installs')).toBeVisible()
+  await expect(page.getByText(/You said:.*work while it installs/)).toBeVisible() // (the install note makes the echo span paragraphs)
   await expect(page.getByText(NOTE).first()).toBeVisible() // what the agent received, shown by the stand-in agent's echo
 
   release()
