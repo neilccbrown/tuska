@@ -489,7 +489,7 @@ test('hovering the CI status lists what is running and queued, with branches', a
     route.fulfill({ json: { issues: 3, ciQueued: 1, ciRunning: 2, ciLive, errors: {}, issuesRepo: 'me/fork', ciRepo: 'me/fork', ciLink: 'https://github.com/me/fork/actions' } }))
   await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git')
-  await expect(page.locator('.status a', { hasText: 'CI: 2+1 running' })).toHaveAttribute('title', 'Running: Tests, Build @ main\nQueued: Lint @ dev')
+  await expect(page.locator('.status a', { hasText: 'CI: 2+1 running' })).toHaveAttribute('title', 'Running: Tests, Build @ main\nQueued: Lint @ dev\nhttps://github.com/me/fork/actions')
   await expect(page.locator('.status')).toHaveAttribute('title', /Issues: me\/fork/) // the rest of the line keeps its own
 })
 
