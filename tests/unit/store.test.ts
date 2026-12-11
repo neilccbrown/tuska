@@ -961,6 +961,110 @@ describe('setting up a new checkout (install and dev-server port)', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0].prompt).toMatch(/^hello[\s\S]*Note from the app:[\s\S]*install/)
   })
+
+  describe('while a long install runs alongside the user’s work', () => {
+    const start = async (S: Awaited<ReturnType<typeof loadStore>>) => {
+      let finish!: (r: any) => void, fail!: (e: Error) => void
+      setupImpl = () => new Promise((res, rej) => { finish = res; fail = rej })
+      S.addTask('p0'); await flush()
+      return { finish: (r: any) => finish(r), fail: (e: Error) => fail(e) }
+    }
+    const say = (S: Awaited<ReturnType<typeof loadStore>>, text: string) => { task(S).type = 'prompt'; task(S).draft = text; S.sendPrompt(task(S)) }
+    const endRun = (id: string) => agentCb!({ taskId: id, event: { type: 'process_exit', code: 0, stderr: '' } })
+
+    it('keeps a run going when the install finishes in the middle of it', async () => {
+      const S = await withProjects()
+      const install = await start(S)
+      say(S, 'go')
+      expect(task(S).status).toBe('running')
+      install.finish(ok()); await flush()
+      expect(task(S).status).toBe('running') // the install's end does not claim the task is idle
+      expect(task(S).checkout).toEqual({ state: 'ready', path: expect.any(String) })
+      expect(task(S).setup).toMatchObject({ command: 'npm ci', log: ['added 5 packages'] })
+      endRun(task(S).id)
+      expect(task(S).status).not.toBe('running')
+    })
+
+    it('stops telling the agent the install is running once it has finished', async () => {
+      const S = await withProjects()
+      const install = await start(S)
+      say(S, 'first')
+      endRun(task(S).id)
+      install.finish(ok()); await flush()
+      say(S, 'second')
+      expect(sent).toHaveLength(2)
+      expect(sent[0].prompt).toContain('Note from the app')
+      expect(sent[1].prompt).toBe('second')
+    })
+
+    it('tells the agent on every message sent while it is still running, and not in the transcript', async () => {
+      const S = await withProjects()
+      await start(S)
+      say(S, 'one'); endRun(task(S).id)
+      say(S, 'two')
+      expect(sent.map((s) => s.prompt.includes('Note from the app'))).toEqual([true, true])
+      expect(task(S).messages.filter((m) => m.kind === 'user').map((m: any) => m.text)).toEqual(['one', 'two'])
+    })
+
+    it('records an install that fails mid-run without disturbing the run', async () => {
+      const S = await withProjects()
+      const install = await start(S)
+      say(S, 'go')
+      install.finish(ok({ install: { command: 'npm ci', ok: false, error: 'npm ci failed (exit code 1)' }, log: ['npm error 404'] })); await flush()
+      expect(task(S).status).toBe('running')
+      expect(task(S).checkout).toEqual({ state: 'ready', path: expect.any(String) })
+      expect(task(S).setup).toMatchObject({ error: 'npm ci failed (exit code 1)', log: ['npm error 404'] })
+    })
+
+    it('records a setup call that rejects mid-run, and still ends the "installing" state', async () => {
+      const S = await withProjects()
+      const install = await start(S)
+      say(S, 'go')
+      install.fail(new Error('backend went away')); await flush()
+      expect(task(S).checkout).toEqual({ state: 'ready', path: expect.any(String) })
+      expect(task(S).setup?.error).toBe('backend went away')
+    })
+
+    it('does not start a dev server for a task archived while it installed', async () => {
+      const S = await withProjects()
+      S.projects.value[0].devCommand = 'npm run dev'
+      const install = await start(S)
+      task(S).messages.push({ kind: 'user', text: 'hi' }) // has history, so archiving keeps it
+      await S.requestArchive(task(S)); await flush()
+      expect(task(S).archived).toBe(true)
+      install.finish(web(5400)); await flush()
+      expect(devStarts).toEqual([])
+      expect(task(S).checkout).toEqual({ state: 'ready', path: expect.any(String) }) // no longer "installing"
+    })
+
+    it('ignores the end of an install for a blank task that was deleted by archiving it', async () => {
+      const S = await withProjects()
+      S.projects.value[0].devCommand = 'npm run dev'
+      const install = await start(S)
+      const detached = task(S)
+      await S.requestArchive(detached); await flush()
+      expect(S.projects.value[0].tasks).toHaveLength(0)
+      install.finish(web(5400)); await flush()
+      expect(devStarts).toEqual([])
+      expect(detached.devPort).toBeUndefined()
+    })
+
+    it('does not keep an install’s output forever: it holds at most the latest 200 lines even over a very long install', async () => {
+      const S = await withProjects()
+      await start(S)
+      const id = task(S).id
+      for (let i = 0; i < 5000; i++) progressCb!({ taskId: id, line: `l${i}` })
+      expect((task(S).checkout as any).installing.log).toHaveLength(200)
+    })
+
+    it('does not mix one task’s install output into another’s', async () => {
+      const S = await withProjects()
+      await start(S); S.addTask('p0'); await flush()
+      progressCb!({ taskId: task(S, 0, 0).id, line: 'for the first' })
+      expect((task(S, 0, 0).checkout as any).installing.log).toEqual(['for the first'])
+      expect((task(S, 0, 1).checkout as any).installing.log).toEqual([])
+    })
+  })
 })
 
 describe('starting a project’s dev server', () => {
@@ -1847,10 +1951,65 @@ describe('new-task pool', () => {
     it('does not expire an entry that is still being made', async () => {
       project({ poolSize: 1 })
       S.maintainPools()
-      vi.setSystemTime(T0 + 5 * DAY)
+      vi.setSystemTime(T0 + 20 * 60_000) // long past the two days only after the 30 minutes allowed for making it; see below
       S.maintainPools()
       expect(pool()).toMatchObject([{ state: 'preparing' }])
       expect(cancelled).toEqual([])
+    })
+    it('gives up on a clone that never finishes, so it does not stop the pool being made', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools()
+      await flush()
+      expect(pending).toHaveLength(1) // held open: never settles
+      vi.setSystemTime(T0 + 10 * 60_000)
+      S.maintainPools()
+      expect(pending).toHaveLength(1) // still within its time: not started again
+      vi.setSystemTime(T0 + 31 * 60_000)
+      S.maintainPools()
+      expect(cancelled).toContain(pending[0].id)
+      await flush()
+      expect(pool()).toEqual([]) // it waits for the next check rather than starting at once
+      S.maintainPools(); await flush()
+      expect(pending).toHaveLength(2) // a new attempt began
+      expect(pool()).toMatchObject([{ state: 'preparing' }])
+      expect(pool()[0].id).not.toBe(pending[0].id)
+    })
+    it('lets another project’s pool be made once a stuck clone for the first is given up', async () => {
+      S.projects.value = [{ id: 'a', name: 'A', gitUrl: 'ua', tasks: [], poolSize: 1 }, { id: 'b', name: 'B', gitUrl: 'ub', tasks: [], poolSize: 1 }]
+      S.maintainPools()
+      await flush()
+      expect(pending).toHaveLength(1) // A's, which hangs; B waits its turn
+      vi.setSystemTime(T0 + 31 * 60_000)
+      S.maintainPools()
+      await flush()
+      expect(S.projects.value[1].pool?.length ?? 0).toBeGreaterThan(0)
+    })
+    it('when a clone given up on finally finishes, deletes what it made and does not disturb its replacement', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools(); await flush()
+      const stuck = pending[0]
+      vi.setSystemTime(T0 + 31 * 60_000)
+      S.maintainPools(); await flush()
+      S.maintainPools(); await flush() // the replacement
+      stuck.resolve('/c/stuck'); await flush()
+      expect(removed).toContain('/c/stuck')
+      expect(pool()).toMatchObject([{ state: 'preparing' }]) // the replacement is still being made
+      expect(pool()[0].path).toBeUndefined()
+    })
+    it('keeps an install that never finishes from being handed to a new task, which clones for itself', async () => {
+      project({ poolSize: 1 })
+      S.maintainPools(); await flush()
+      const endInstalls: ((r: any) => void)[] = []
+      setupImpl = () => new Promise((r) => endInstalls.push(r))
+      await finishClone() // cloned; the install now hangs
+      expect(pool()).toMatchObject([{ state: 'preparing', path: expect.any(String) }])
+      S.addTask('p'); await flush()
+      expect(task().checkout?.state).toBe('cloning') // its own clone, not the pool's
+      await finishClone(); await flush()
+      expect(task().checkout?.state).toBe('ready')
+      expect(pool()).toHaveLength(1)
+      for (const end of endInstalls) end(installed())
+      await flush() // (the store makes one entry at a time, and remembers that between tests)
     })
     it('a task made from an entry that is nearly expired is not affected by its later expiry', async () => {
       await fillPool(1)

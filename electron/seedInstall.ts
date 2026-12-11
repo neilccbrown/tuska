@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -92,13 +92,21 @@ export function findDonor(cwd: string, key: string): string | undefined {
   return candidates.find((c) => intact(path.join(c.dir, 'node_modules'), key))?.dir
 }
 
+/** Copies in progress, so that quitting can stop them (a copy left running would carry on writing into a folder being deleted). */
+const copying = new Set<ChildProcess>()
+export function killCopies() {
+  for (const c of copying) { try { c.kill() } catch { /* already gone */ } }
+  copying.clear()
+}
+
 /** Runs a program to completion; true if it exited with a code `ok` accepts. */
-function run(cmd: string, args: string[], ok: (code: number) => boolean): Promise<boolean> {
+export function run(cmd: string, args: string[], ok: (code: number) => boolean): Promise<boolean> {
   return new Promise((resolve) => {
     try {
       const child = spawn(cmd, args, { stdio: 'ignore', windowsHide: true })
-      child.on('error', () => resolve(false))
-      child.on('close', (code) => resolve(code !== null && ok(code)))
+      copying.add(child)
+      child.on('error', () => { copying.delete(child); resolve(false) })
+      child.on('close', (code) => { copying.delete(child); resolve(code !== null && ok(code)) })
     } catch { resolve(false) }
   })
 }

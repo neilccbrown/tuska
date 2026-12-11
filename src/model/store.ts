@@ -18,7 +18,7 @@ import { canResend, isBusy, queueHeld } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordAllowance, recordReading, type UsageState, type UsageWindow } from './usage'
 import { REVIEW_COMMENTS_FORMAT, taskTypeById, type TaskTypeId } from './taskTypes'
 import { noteArchived, noteContribute, noteEngage, noteFeature, noteRun, noteTaskCreated, noteWebApp, startTelemetry } from './telemetry'
-import { MAX_POOL_SIZE, POOL_MAX_AGE_MS, type DoneWhen, type PoolEntry, type Project, type Task } from './types'
+import { MAX_POOL_SIZE, POOL_MAX_AGE_MS, POOL_PREPARE_TIMEOUT_MS, type DoneWhen, type PoolEntry, type Project, type Task } from './types'
 
 export const projects = ref<Project[]>([])
 export const selectedId = ref<string>()
@@ -373,6 +373,8 @@ export function addTask(projectId: string) {
 
 /** True while a pooled checkout is being made: one at a time, to limit the load of clones and installs. */
 let poolPreparing = false
+/** The entry being made now, so one given up on cannot clear the flag of the one that replaced it. */
+let preparingId: string | undefined
 
 /** How many ready-made checkouts a project should keep: the setting, within bounds. 0 (the default) means no pool. */
 export const poolTarget = (p: Project) => Math.min(MAX_POOL_SIZE, Math.max(0, Math.floor(Number(p.poolSize) || 0)))
@@ -413,6 +415,7 @@ function prepareForPool(project: Project) {
   const entry: PoolEntry = { id: newId('pool'), createdAt: Date.now(), state: 'preparing' }
   project.pool = [...(project.pool ?? []), entry]
   poolPreparing = true
+  preparingId = entry.id
   const live = () => project.pool?.find((e) => e.id === entry.id) // the reactive entry; gone once discarded
   const finish = (setup: SetupResult | undefined, path: string) => {
     const e = live()
@@ -433,7 +436,7 @@ function prepareForPool(project: Project) {
     },
     () => { const e = live(); if (e) project.pool = project.pool!.filter((x) => x.id !== e.id) }, // try again at the next check
   ).finally(() => {
-    poolPreparing = false
+    if (preparingId === entry.id) poolPreparing = false
     if (live()?.state === 'ready') maintainPools() // next one, if the pool is still short
   })
 }
@@ -446,9 +449,11 @@ export function maintainPools(only?: Project) {
   for (const p of only ? [only] : projects.value) {
     const target = poolTarget(p)
     for (const e of p.pool ?? []) if (e.state === 'ready' && Date.now() - e.createdAt >= POOL_MAX_AGE_MS) discardPoolEntry(p, e)
+    let gaveUp = false // a project whose copy was stuck waits for the next check, so the others get their turn
+    for (const e of p.pool ?? []) if (e.state === 'preparing' && Date.now() - e.createdAt >= POOL_PREPARE_TIMEOUT_MS) { discardPoolEntry(p, e); gaveUp = true; if (preparingId === e.id) poolPreparing = false }
     const pool = p.pool ?? []
     for (const e of pool.slice(target).reverse()) discardPoolEntry(p, e) // surplus: the newest go first
-    if (target && !poolPreparing && (p.pool?.length ?? 0) < target) prepareForPool(p)
+    if (target && !gaveUp && !poolPreparing && (p.pool?.length ?? 0) < target) prepareForPool(p)
     if (!p.pool?.length) delete p.pool
   }
 }
@@ -486,6 +491,7 @@ function beginSetup(task: Task, path: string) {
 }
 
 function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string) {
+  if (!projectOf(task)) return // the task was deleted (a blank one is, when archived) while this ran: nothing to update
   task.setup = r
     ? { command: r.install?.command, error: (r.install && !r.install.ok ? r.install.error : undefined) ?? failure, portError: r.portError, log: r.log.slice(-200), framework: r.webApp?.framework, devCommands: r.devCommands, runCommands: r.runCommands?.length ? r.runCommands : undefined, restored: r.restored.length ? r.restored : undefined }
     : { error: failure }
@@ -497,7 +503,7 @@ function finishSetup(task: Task, path: string, r?: SetupResult, failure?: string
   void refreshRepoState(task)
   // A web app gets its dev server going: with the project's remembered command, or by asking for one (once per project).
   const project = projectOf(task)
-  if (task.devPort && project) {
+  if (task.devPort && project && !task.archived) { // not for a task archived while it installed
     if (project.devCommand === undefined) task.awaitingDevCommand = true
     else if (project.devCommand) startDevServer(task)
   }

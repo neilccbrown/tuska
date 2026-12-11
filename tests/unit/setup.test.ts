@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { cloneRepo } from '../../electron/agent'
 import { releasePort, PORT_RANGE } from '../../electron/ports'
 import { seedBlocker } from '../../electron/seedInstall'
-import { detectWebApp, devServerEnv, devServerNote, planInstall, rankDevScripts, setupCheckout, suggestDevCommands } from '../../electron/setup'
+import { killSetups, detectWebApp, devServerEnv, devServerNote, planInstall, rankDevScripts, setupCheckout, suggestDevCommands } from '../../electron/setup'
 import { git, tmpDir } from './helpers'
 
 const made: string[] = []
@@ -181,6 +181,53 @@ describe('setupCheckout (real npm, offline)', () => {
     expect(r.install?.ok).toBe(false)
     expect(r.install?.error).toMatch(/did not finish within/)
   }, 30000)
+
+  describe('a long-running install', () => {
+    const slowPkg = (seconds = 60) => JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
+      scripts: { postinstall: `node -e "require('fs').writeFileSync('install-pid.txt', String(process.pid)); console.log('still working'); setTimeout(()=>{}, ${seconds * 1000})"` } })
+    const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+    const until = async (cond: () => boolean, ms = 20_000) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 100)); return cond() }
+
+    it('shows its output while it is still running, not only when it ends', async () => {
+      const co = await checkout(nodeRepo({ 'package.json': slowPkg() }))
+      const lines: string[] = []
+      const done = setupCheckout(co, { env: withScripts, onProgress: (l) => lines.push(l) })
+      let finished = false
+      void done.then(() => { finished = true })
+      expect(await until(() => lines.some((l) => l.includes('still working')))).toBe(true)
+      expect(finished).toBe(false) // the line arrived while the install was still going
+      killSetups(); await done
+    }, 60_000)
+
+    it('is stopped, with everything it started, when the app quits', async () => {
+      const co = await checkout(nodeRepo({ 'package.json': slowPkg() }))
+      const done = setupCheckout(co, { env: withScripts })
+      const pidFile = path.join(co, 'install-pid.txt')
+      expect(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '')).toBe(true)
+      const pid = Number(fs.readFileSync(pidFile, 'utf8'))
+      expect(alive(pid)).toBe(true)
+      killSetups()
+      const r = await done
+      expect(r.install?.ok).toBe(false)
+      expect(r.install?.error).toMatch(/was stopped|failed/)
+      expect(await until(() => !alive(pid))).toBe(true) // the script npm started is gone too, not left running
+    }, 60_000)
+
+    it('has the script it started killed too when it times out', async () => {
+      const co = await checkout(nodeRepo({ 'package.json': slowPkg() }))
+      const r = await setupCheckout(co, { timeoutMs: 2000, env: withScripts })
+      expect(r.install?.error).toMatch(/did not finish within/)
+      const pid = Number(fs.readFileSync(path.join(co, 'install-pid.txt'), 'utf8'))
+      expect(await until(() => !alive(pid))).toBe(true)
+    }, 60_000)
+
+    it('still tidies up after a stopped install, leaving git clean', async () => {
+      const co = await checkout(nodeRepo({ 'package.json': slowPkg() }))
+      const r = await setupCheckout(co, { timeoutMs: 1500, env: withScripts })
+      expect(r.install?.ok).toBe(false)
+      expect(r.hidden).toContain('node_modules')
+    }, 60_000)
+  })
 
   it('skips install scripts when asked to', async () => {
     const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },

@@ -304,3 +304,5 @@ export interface PoolEntry {
 /** A pooled checkout older than this is deleted: its dependencies may need redoing, and it takes disk space. */
 export const POOL_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000
 export const MAX_POOL_SIZE = 5
+/** A pooled checkout still being made after this long is given up on, so one stuck clone or install cannot stop every pool. */
+export const POOL_PREPARE_TIMEOUT_MS = 30 * 60 * 1000

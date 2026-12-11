@@ -6,7 +6,7 @@ import { buildEnv } from './env'
 import { git, gitDestructive } from './planet'
 import { safeAppend } from './safeRm'
 import { allocatePort } from './ports'
-import { markInstalled, seedFromDonor } from './seedInstall'
+import { killCopies, markInstalled, seedFromDonor } from './seedInstall'
 import type { RepoWorkflow } from './workflow'
 
 /**
@@ -187,6 +187,7 @@ const running = new Set<ChildProcess>()
 export function killSetups() {
   for (const c of running) killTree(c)
   running.clear()
+  killCopies()
 }
 
 /** Kills a child and everything it started (which would otherwise carry on, keeping its pipes open). */

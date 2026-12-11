@@ -17,12 +17,7 @@ async function newTaskIn(page: Page, projectName: string) {
   await clickNewTaskOn(row)
   await chooseFreeText(page)
 }
-/** The checkout's path, once it is usable and its dependencies have finished installing alongside. */
-const checkoutPath = async (page: Page) => {
-  const co = (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
-  await expect(page.getByTestId('installing')).toHaveCount(0, { timeout: 60000 })
-  return co
-}
+const checkoutPath = async (page: Page) => (await page.getByTestId('copy-path').getAttribute('title', { timeout: 30000 }))!.trim()
 const devPort = async (page: Page) => Number((await page.locator('.meta .port').textContent({ timeout: 30000 }))!.replace(':', ''))
 const sh = (cwd: string, cmd: string) => execSync(cmd, { cwd, encoding: 'utf8' }).trim()
 
@@ -98,21 +93,80 @@ test('a project with no port gets no port variables and no guard', async ({ page
   await expect(page.getByText('PORT=unset TUSKA_PORT=unset guard=absent note=absent')).toBeVisible()
 })
 
-test('while dependencies install, the task says so but can already be messaged', async ({ page }) => {
+/** Holds the install (the setup request) open until the returned function is called, so the app can be used meanwhile. */
+async function slowInstall(page: Page) {
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   await page.route('**/api/setup', async (route) => { const response = await route.fetch(); await gate; await route.fulfill({ response }) })
+  return release
+}
+const send = (p: Page) => p.getByRole('button', { name: 'Enter', exact: true })
+const NOTE = 'Note from the app'
+
+test('while dependencies install, the task says so but can already be used, and the agent is told', async ({ page }) => {
+  const release = await slowInstall(page)
   await addProject(page, WEB_URL)
   await newTaskIn(page, 'webapp')
 
-  await expect(page.locator('.meta')).toContainText('installing dependencies')
-  await expect(page.getByText('Dependencies are still installing')).toBeVisible()
-  await prompt(page).fill('no need to wait')
-  await expect(page.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled()
+  await expect(page.getByTestId('installing')).toContainText('installing dependencies')
+  await expect(page.getByTestId('install-hint')).toContainText('still installing')
+  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/idle/)
+  await prompt(page).fill('work while it installs')
+  await expect(send(page)).toBeEnabled()
+  await prompt(page).press('Enter')
+  await expect(page.getByText('You said: work while it installs')).toBeVisible()
+  await expect(page.getByText(NOTE).first()).toBeVisible() // what the agent received, shown by the stand-in agent's echo
 
   release()
   await expect(page.locator('.meta .port')).toBeVisible()
   await expect(page.getByTestId('installing')).toHaveCount(0)
+  await expect(page.getByTestId('install-hint')).toHaveCount(0)
+  await expect(send(page)).toBeEnabled()
+  await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/done|idle/)
+})
+
+test('once the install has finished, messages no longer carry the install note', async ({ page }) => {
+  const release = await slowInstall(page)
+  await addProject(page, WEB_URL)
+  await newTaskIn(page, 'webapp')
+  await expect(page.getByTestId('install-hint')).toBeVisible()
+  release()
+  await expect(page.locator('.meta .port')).toBeVisible()
+  await ask(page, 'after the install')
+  await expect(page.getByText(NOTE)).toHaveCount(0)
+})
+
+test('an install that takes a long time keeps showing its output and does not freeze the app', async ({ page }) => {
+  const release = await slowInstall(page)
+  await addProject(page, WEB_URL)
+  await newTaskIn(page, 'webapp')
+  const log = page.getByTestId('install-hint').locator('pre.log')
+  await expect(log).toContainText(/Installing dependencies|npm ci/, { timeout: 30000 }) // progress arrives while the request is still open
+  // Still responsive: the draft can be edited, and another tab of the UI (the task list) can be used.
+  await prompt(page).fill('typing while waiting')
+  await expect(prompt(page)).toHaveValue('typing while waiting')
+  await page.waitForTimeout(3000) // a few seconds of waiting changes nothing
+  await expect(page.getByTestId('install-hint')).toBeVisible()
+  await expect(taskRow(page, 'Task 1')).toBeVisible()
+  release()
+  await expect(page.getByTestId('install-hint')).toHaveCount(0)
+})
+
+test('archiving a blank task while it installs removes it cleanly, and the install ending afterwards changes nothing', async ({ page }) => {
+  const release = await slowInstall(page)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await addProject(page, WEB_URL)
+  await newTaskIn(page, 'webapp')
+  await expect(page.getByTestId('install-hint')).toBeVisible()
+  await taskRow(page, 'Task 1').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await expect(page.locator('.task')).toHaveCount(0)
+  release()
+  await page.waitForTimeout(1500)
+  await expect(page.locator('.task')).toHaveCount(0)
+  await expect(page.getByTestId('dev-status')).toHaveCount(0) // no dev server was started for it
+  expect(errors).toEqual([])
 })
 
 test('a failed install is reported with its output, and the task still works', async ({ page }) => {

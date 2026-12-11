@@ -136,6 +136,17 @@ describe('persisted setup', () => {
     expect(back.status).toBe('idle')
     expect(back.setup?.error).toMatch(/interrupted/)
   })
+  it('turns an install interrupted while the task was already usable into a plain ready checkout with a warning', () => {
+    const t = makeTask({ id: 'a', status: 'idle', checkout: { state: 'ready', path: '/c/a', installing: { log: ['npm http fetch'] } } })
+    const back = deserialize(serialize([{ id: 'p', name: 'P', gitUrl: 'u', tasks: [t] }], undefined)).projects[0].tasks[0]
+    expect(back.checkout).toEqual({ state: 'ready', path: '/c/a' })
+    expect(back.setup?.error).toMatch(/interrupted/)
+  })
+  it('adds no warning to a ready checkout that was not installing', () => {
+    const t = makeTask({ id: 'a', status: 'idle', checkout: { state: 'ready', path: '/c/a' } })
+    const back = deserialize(serialize([{ id: 'p', name: 'P', gitUrl: 'u', tasks: [t] }], undefined)).projects[0].tasks[0]
+    expect(back.setup).toBeUndefined()
+  })
 })
 
 
