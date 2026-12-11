@@ -46,3 +46,17 @@ test('stored fold state that is damaged is ignored', async ({ page }) => {
   await page.reload()
   await expect(heading(page, 0)).toHaveAttribute('aria-expanded', 'true')
 })
+
+test('the width of the task list is remembered after a reload', async ({ page }) => {
+  const divider = page.getByRole('separator').first()
+  const width = async () => Number(await divider.getAttribute('aria-valuenow'))
+  const before = await width()
+  await divider.focus()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  const after = await width()
+  expect(after).toBeGreaterThan(before)
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: '+ Add project' })).toBeVisible()
+  expect(await width()).toBe(after)
+})

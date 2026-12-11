@@ -319,7 +319,7 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 
 <template>
   <div class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</div>
-  <SplitPane :initial="340">
+  <SplitPane storage-key="tuska.taskListWidth" :initial="340">
     <template #left>
       <div class="side">
       <UsageMeter :show-claude="agentProblems.claude !== 'missing'" />
