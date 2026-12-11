@@ -265,7 +265,8 @@ describe('project status', () => {
     const S = await loadStore()
     S.addProject('https://github.com/me/fork.git', 'https://github.com/up/stream.git')
     await vi.waitFor(() => expect(S.projectStats.value[S.projects.value[0].id]?.loading).toBe(false))
-    expect(statsRequests.at(-1)).toEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
+    expect(statsRequests).toContainEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
+    expect(statsRequests).toContainEqual({ ciUrl: 'https://github.com/up/stream.git' }) // upstream's CI, shown after origin's
     expect(S.projectStats.value[S.projects.value[0].id].issues).toBe(12)
   })
   it('uses origin for both when there is no upstream, and when upstream is cleared', async () => {
@@ -704,8 +705,8 @@ describe('status polling schedule', () => {
   it('editing a project replaces its schedule instead of adding a second one', async () => {
     const { S, id } = await start()
     S.setUpstreamUrl(id, 'https://github.com/up/stream.git')
-    await advance(0); expect(statsRequests).toHaveLength(2)
-    await advance(5 * MIN); expect(statsRequests).toHaveLength(3) // one chain, not two
+    await advance(0); expect(statsRequests).toHaveLength(3) // origin's, then origin's and upstream's
+    await advance(5 * MIN); expect(statsRequests).toHaveLength(5) // one chain, not two
   })
 
   it('stops polling a project that was removed', async () => {

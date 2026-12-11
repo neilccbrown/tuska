@@ -6,7 +6,8 @@ import { FIXTURE_URL } from './env'
 async function mockStats(page: Page) {
   const state = { calls: 0, reply: { issues: 4, ciQueued: 0, ciRunning: 0, errors: {}, authenticated: true } as any }
   await page.route('**/api/repo-stats', async (route) => {
-    state.calls++
+    // A check asks twice when there is an upstream (origin's issues and CI, then upstream's CI alone): count checks.
+    if ((route.request().postDataJSON() as { issuesUrl?: string }).issuesUrl) state.calls++
     await route.fulfill({ json: state.reply })
   })
   return state

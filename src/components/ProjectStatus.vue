@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ProjectStats } from '../model/store'
+import type { RepoStats } from '../platform'
 import { t } from '../i18n'
 import { ciTooltip } from '../model/ciTooltip'
 import { canSignInToGitLab, openGitLabSignIn } from '../model/gitlab'
@@ -8,24 +9,23 @@ import { canSignInToGitLab, openGitLabSignIn } from '../model/gitlab'
 const props = defineProps<{ stats?: ProjectStats; supported: boolean }>()
 
 const issues = computed(() => (props.stats?.issues === undefined ? undefined : t(props.stats.issues === 1 ? 'status.issues.one' : 'status.issues.many', { n: props.stats.issues })))
-const ci = computed(() => {
-  const s = props.stats
+/** One repo's CI entry: its text, tooltip, verdict mark and link. */
+function ciEntry(s: RepoStats | undefined) {
   if (!s || s.ciQueued === undefined || s.ciRunning === undefined) return undefined
-  if (!s.ciQueued && !s.ciRunning) return t('status.ci.idle')
-  return t('status.ci.running', { n: s.ciQueued ? `${s.ciRunning}+${s.ciQueued}` : s.ciRunning })
-})
-/** What is running and queued; hovering the CI text shows this instead of the line's tooltip. */
-const ciTitle = computed(() => ciTooltip(props.stats?.ciLive))
-/** Whether CI passed on the latest commit: a tick or a cross, or nothing while any CI is running or queued, or the verdict is unknown. */
-const verdict = computed(() => {
-  if (props.stats?.ciRunning || props.stats?.ciQueued) return undefined
-  const st = props.stats?.ciLatest?.state
-  if (st === 'passed') return { mark: '✓', cls: 'pass', text: t('status.ci.passed') }
-  if (st === 'failed') return { mark: '✗', cls: 'fail', text: props.stats?.ciLatest?.failedName ? t('status.ci.failedName', { name: props.stats.ciLatest.failedName }) : t('status.ci.failed') }
-  return undefined
-})
-/** The host gave a link we can open only if it is a plain web address. */
-const ciUrl = computed(() => (props.stats?.ciLink && /^https?:\/\//.test(props.stats.ciLink) ? props.stats.ciLink : undefined))
+  const busy = !!(s.ciRunning || s.ciQueued)
+  const text = busy ? t('status.ci.running', { n: s.ciQueued ? `${s.ciRunning}+${s.ciQueued}` : s.ciRunning }) : t('status.ci.idle')
+  const st = s.ciLatest?.state
+  const verdict = busy ? undefined
+    : st === 'passed' ? { mark: '✓', cls: 'pass', text: t('status.ci.passed') }
+    : st === 'failed' ? { mark: '✗', cls: 'fail', text: s.ciLatest?.failedName ? t('status.ci.failedName', { name: s.ciLatest.failedName }) : t('status.ci.failed') }
+    : undefined
+  // The host gave a link we can open only if it is a plain web address.
+  const url = s.ciLink && /^https?:\/\//.test(s.ciLink) ? s.ciLink : undefined
+  return { text, busy, verdict, url, title: ciTooltip(s.ciLive) }
+}
+/** Origin's CI first, then upstream's after a slash when the project has both. */
+const cis = computed(() => [ciEntry(props.stats), props.stats?.upstreamCi ? ciEntry(props.stats.upstreamCi) : undefined].filter((c): c is NonNullable<ReturnType<typeof ciEntry>> => !!c))
+const ci = computed(() => cis.value[0]?.text)
 const issuesUrl = computed(() => (props.stats?.issuesLink && /^https?:\/\//.test(props.stats.issuesLink) ? props.stats.issuesLink : undefined))
 const problems = computed(() => Object.values(props.stats?.errors ?? {}).filter(Boolean))
 /** A GitLab that could not be read without signing in (a private project), to offer signing in to. */
@@ -51,8 +51,11 @@ const title = computed(() => {
       <a v-if="issues && issuesUrl" class="ci-link" :href="issuesUrl" target="_blank" rel="noopener noreferrer">{{ issues }}</a>
       <span v-else-if="issues">{{ issues }}</span>
       <span v-if="issues && ci" class="sep">·</span>
-      <a v-if="ci && ciUrl" class="ci-link" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :href="ciUrl" :title="ciTitle" target="_blank" rel="noopener noreferrer"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</a>
-      <span v-else-if="ci" :class="{ busy: stats?.ciRunning || stats?.ciQueued }" :title="ciTitle"><span v-if="verdict" class="verdict" :class="verdict.cls" :title="verdict.text" :aria-label="verdict.text" role="img">{{ verdict.mark }}</span>{{ ci }}</span>
+      <template v-for="(c, i) in cis" :key="i">
+        <span v-if="i" class="sep">/</span>
+        <a v-if="c.url" class="ci-link" :class="{ busy: c.busy }" :href="c.url" :title="c.title" target="_blank" rel="noopener noreferrer"><span v-if="c.verdict" class="verdict" :class="c.verdict.cls" :title="c.verdict.text" :aria-label="c.verdict.text" role="img">{{ c.verdict.mark }}</span>{{ c.text }}</a>
+        <span v-else :class="{ busy: c.busy }" :title="c.title"><span v-if="c.verdict" class="verdict" :class="c.verdict.cls" :title="c.verdict.text" :aria-label="c.verdict.text" role="img">{{ c.verdict.mark }}</span>{{ c.text }}</span>
+      </template>
       <span v-if="problems.length || stats?.failure" class="warn">{{ issues || ci ? t('status.partial') : t('status.unavailable') }}</span>
       <button v-if="signInHost" type="button" class="sign-in" data-testid="gitlab-sign-in-status" @click="openGitLabSignIn(signInHost)">{{ t('gitlab.signInShort') }}</button>
     </template>

@@ -322,8 +322,9 @@ test('shows open issues (from upstream) and CI queue (from origin) under a GitHu
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
 
   await expect(page.getByText('12 open issues')).toBeVisible()
-  await expect(page.getByText('CI: 1+2 running')).toBeVisible()
-  expect(requests.at(-1)).toEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
+  await expect(page.locator('.status')).toContainText('CI: 1+2 running/CI: 1+2 running') // origin's, then upstream's
+  expect(requests).toContainEqual({ issuesUrl: 'https://github.com/up/stream.git', ciUrl: 'https://github.com/me/fork.git' })
+  expect(requests).toContainEqual({ ciUrl: 'https://github.com/up/stream.git' })
 })
 
 test('folding a project in hides its issues and CI status line, its tasks and its Archived section', async ({ page, request }) => {
@@ -411,12 +412,27 @@ test('the CI status links to the repository’s GitHub Actions page in a new tab
   await page.route('**/api/repo-stats', (route) =>
     route.fulfill({ json: { issues: 3, ciQueued: 0, ciRunning: 1, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork', forge: 'GitHub', ciLink: 'https://github.com/me/fork/actions' } }))
   await mockClone(page)
-  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+  await addProject(page, 'https://github.com/me/fork.git')
   const link = page.locator('.status a', { hasText: 'CI: 1 running' })
-  await expect(link).toHaveAttribute('href', 'https://github.com/me/fork/actions') // the CI repo (origin), not the issues repo
+  await expect(link).toHaveAttribute('href', 'https://github.com/me/fork/actions')
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toHaveAttribute('rel', /noopener/)
   await expect(page.locator('.status a')).toHaveCount(1) // the issue count is plain text
+})
+
+test('with an upstream, CI is shown twice: origin’s then upstream’s after a slash, each linking to its own repo', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) => {
+    const req = route.request().postDataJSON() as { issuesUrl?: string; ciUrl?: string }
+    return route.fulfill({ json: req.issuesUrl
+      ? { issues: 3, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork', forge: 'GitHub', ciLink: 'https://github.com/me/fork/actions', ciLatest: { state: 'passed', runs: 1 } }
+      : { ciQueued: 2, ciRunning: 1, errors: {}, ciRepo: 'up/stream', forge: 'GitHub', ciLink: 'https://github.com/up/stream/actions' } })
+  })
+  await mockClone(page)
+  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+  const status = page.locator('.status')
+  await expect(status).toContainText('✓CI idle/CI: 1+2 running')
+  await expect(status.locator('a', { hasText: 'CI idle' })).toHaveAttribute('href', 'https://github.com/me/fork/actions')
+  await expect(status.locator('a', { hasText: '1+2 running' })).toHaveAttribute('href', 'https://github.com/up/stream/actions')
 })
 
 test('a GitLab project shows its figures and links CI to the pipelines page', async ({ page }) => {

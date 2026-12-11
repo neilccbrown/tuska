@@ -209,6 +209,8 @@ export interface ProjectStats extends RepoStats {
   loading: boolean
   /** Set when the backend itself couldn't be reached. */
   failure?: string
+  /** The CI figures for the upstream repo, when the project has one that differs from origin (the main fields are origin's). */
+  upstreamCi?: RepoStats
 }
 export const projectStats = ref<Record<string, ProjectStats>>({})
 
@@ -232,8 +234,12 @@ export async function refreshStats(projectId: string) {
   const prev = projectStats.value[projectId]
   projectStats.value[projectId] = { ...(prev ?? { errors: {} }), loading: true, failure: undefined }
   try {
-    const s = await platform.getRepoStats({ issuesUrl: p.upstreamUrl || p.gitUrl, ciUrl: p.gitUrl })
-    projectStats.value[projectId] = { ...s, loading: false }
+    const up = p.upstreamUrl && p.upstreamUrl !== p.gitUrl && isRemoteUrl(p.upstreamUrl) ? p.upstreamUrl : undefined
+    const [s, upstreamCi] = await Promise.all([
+      platform.getRepoStats({ issuesUrl: p.upstreamUrl || p.gitUrl, ciUrl: p.gitUrl }),
+      up ? platform.getRepoStats({ ciUrl: up }).catch(() => undefined) : undefined,
+    ])
+    projectStats.value[projectId] = { ...s, upstreamCi, loading: false }
   } catch (e: any) {
     projectStats.value[projectId] = { ...(prev ?? { errors: {} }), loading: false, failure: String(e?.message ?? e) }
   }
@@ -242,7 +248,9 @@ export async function refreshStats(projectId: string) {
 
 function scheduleStats(projectId: string) {
   clearTimeout(statsTimers.get(projectId))
-  const delay = nextDelay({ now: Date.now(), burstUntil: burstUntil.get(projectId) ?? 0, stats: projectStats.value[projectId] })
+  const st = projectStats.value[projectId]
+  const stats = st && { ...st, ciQueued: (st.ciQueued ?? 0) + (st.upstreamCi?.ciQueued ?? 0), ciRunning: (st.ciRunning ?? 0) + (st.upstreamCi?.ciRunning ?? 0) }
+  const delay = nextDelay({ now: Date.now(), burstUntil: burstUntil.get(projectId) ?? 0, stats })
   statsTimers.set(projectId, setTimeout(() => {
     // Nobody is looking at a hidden window; check again the moment they come back (see visibilitychange below).
     if (document.visibilityState === 'visible') void refreshStats(projectId)
