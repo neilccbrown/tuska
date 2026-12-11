@@ -16,6 +16,7 @@ import { matchCommands, slashCommands } from '../model/slashCommands'
 import { groupTranscript } from '../model/transcript'
 import TranscriptItem from './transcript/TranscriptItem.vue'
 import Markdown from './Markdown.vue'
+import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 import ReviewDraft from './ReviewDraft.vue'
 import type { HarnessId } from '../../electron/agentEvents'
@@ -257,6 +258,14 @@ const diff = computed(() => {
   const r = repoStates.value[props.task.id]
   return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null
 })
+
+const copyMenu = ref<{ x: number; y: number; items: MenuItem[] }>()
+function onTranscriptMenu(e: MouseEvent) {
+  const text = window.getSelection()?.toString() ?? ''
+  if (!text.trim()) return // nothing selected: leave the default behaviour alone
+  e.preventDefault()
+  copyMenu.value = { x: e.clientX, y: e.clientY, items: [{ label: t('menu.copy'), onSelect: () => { void navigator.clipboard?.writeText(text).catch(() => {}) } }] }
+}
 </script>
 
 <template>
@@ -350,7 +359,7 @@ const diff = computed(() => {
       </div>
     </header>
 
-    <div ref="transcript" class="transcript" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" :aria-label="t('chat.transcript')" :aria-busy="isBusy(task) && task.status === 'running' ? true : undefined">
+    <div ref="transcript" class="transcript" role="log" @contextmenu="onTranscriptMenu" aria-live="polite" aria-relevant="additions" tabindex="0" :aria-label="t('chat.transcript')" :aria-busy="isBusy(task) && task.status === 'running' ? true : undefined">
       <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" @edit-file="emit('editFile')" />
       <p v-else-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
       <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
@@ -420,6 +429,7 @@ const diff = computed(() => {
         <button type="submit" :disabled="!canSend()" :title="isBusy(task) ? t('chat.queue.title') : t('chat.send.title')">{{ t('chat.send') }}</button>
       </div>
     </form>
+  <ContextMenu v-if="copyMenu" :items="copyMenu.items" :x="copyMenu.x" :y="copyMenu.y" @close="copyMenu = undefined" />
   </div>
 </template>
 

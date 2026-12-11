@@ -269,6 +269,7 @@ export const de: Messages = {
   'picker.editFile.desc': 'Dateien dieser Aufgabe öffnen und selbst bearbeiten',
   'picker.or': 'oder unten einen freien Text eingeben',
   'menu.rename': 'Umbenennen',
+  'menu.copy': 'Kopieren',
   'menu.unarchive': 'Wiederherstellen',
   'menu.archive': 'Archivieren',
   'menu.archive.wait': 'Warten Sie, bis die Aufgabe fertig ist',

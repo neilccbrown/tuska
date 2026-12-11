@@ -270,6 +270,7 @@ export const en = {
   'picker.editFile.desc': 'Open this task’s files and edit them yourself',
   'picker.or': 'or enter a free text prompt below',
   'menu.rename': 'Rename',
+  'menu.copy': 'Copy',
   'menu.unarchive': 'Unarchive',
   'menu.archive': 'Archive',
   'menu.archive.wait': 'Wait for the task to finish first',

@@ -269,6 +269,7 @@ export const fr: Messages = {
   'picker.editFile.desc': 'Ouvrir les fichiers de cette tâche et les modifier vous-même',
   'picker.or': 'ou saisissez une invite libre ci-dessous',
   'menu.rename': 'Renommer',
+  'menu.copy': 'Copier',
   'menu.unarchive': 'Désarchiver',
   'menu.archive': 'Archiver',
   'menu.archive.wait': 'Attendez d’abord la fin de la tâche',
