@@ -190,7 +190,15 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
       }))
     ci('ciQueued', 'pending', 'queued')
     ci('ciRunning', 'running', 'in_progress')
-    if (latestSha) jobs.push(getCommitCi(ciUrl, latestSha).then((v) => void (stats.ciLatest = v), (e) => void (stats.errors.ciLatest = String(e?.message ?? e))))
+    // With no local checkout to say which commit matters (e.g. the upstream repo), judge the default branch's head.
+    const sha = latestSha ?? (async () => {
+      const info = await glGet(ciRepo, projectApi(ciRepo), {}, via)
+      if (typeof info?.default_branch !== 'string') throw new Error('Unexpected response from GitLab')
+      const head = await glGet(ciRepo, `${projectApi(ciRepo)}/repository/commits/${enc(info.default_branch)}`, {}, via)
+      if (typeof head?.id !== 'string') throw new Error('Unexpected response from GitLab')
+      return head.id as string
+    })()
+    jobs.push(Promise.resolve(sha).then((s) => getCommitCi(ciUrl, s)).then((v) => void (stats.ciLatest = v), (e) => void (stats.errors.ciLatest = String(e?.message ?? e))))
   }
   await Promise.all(jobs)
   if (jobs.length) {

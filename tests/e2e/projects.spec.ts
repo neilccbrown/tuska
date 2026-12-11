@@ -425,7 +425,7 @@ test('with an upstream, CI is shown twice: origin’s then upstream’s after a 
     const req = route.request().postDataJSON() as { issuesUrl?: string; ciUrl?: string }
     return route.fulfill({ json: req.issuesUrl
       ? { issues: 3, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork', forge: 'GitHub', ciLink: 'https://github.com/me/fork/actions', ciLatest: { state: 'passed', runs: 1 } }
-      : { ciQueued: 2, ciRunning: 1, errors: {}, ciRepo: 'up/stream', forge: 'GitHub', ciLink: 'https://github.com/up/stream/actions' } })
+      : { ciQueued: 2, ciRunning: 1, errors: {}, ciRepo: 'up/stream', forge: 'GitHub', ciLink: 'https://github.com/up/stream/actions', ciLatest: { state: 'passed', runs: 1 } } })
   })
   await mockClone(page)
   await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
@@ -433,6 +433,20 @@ test('with an upstream, CI is shown twice: origin’s then upstream’s after a 
   await expect(status).toContainText('✓CI idle/CI: 1+2 running')
   await expect(status.locator('a', { hasText: 'CI idle' })).toHaveAttribute('href', 'https://github.com/me/fork/actions')
   await expect(status.locator('a', { hasText: '1+2 running' })).toHaveAttribute('href', 'https://github.com/up/stream/actions')
+})
+
+test('when both origin and upstream CI are idle, each shows its own ✓ or ✗', async ({ page }) => {
+  await page.route('**/api/repo-stats', (route) => {
+    const req = route.request().postDataJSON() as { issuesUrl?: string; ciUrl?: string }
+    return route.fulfill({ json: req.issuesUrl
+      ? { issues: 3, ciQueued: 0, ciRunning: 0, errors: {}, issuesRepo: 'up/stream', ciRepo: 'me/fork', forge: 'GitHub', ciLink: 'https://github.com/me/fork/actions', ciLatest: { state: 'passed', runs: 1 } }
+      : { ciQueued: 0, ciRunning: 0, errors: {}, ciRepo: 'up/stream', forge: 'GitHub', ciLink: 'https://github.com/up/stream/actions', ciLatest: { state: 'failed', runs: 1 } } })
+  })
+  await mockClone(page)
+  await addProject(page, 'https://github.com/me/fork.git', 'https://github.com/up/stream.git')
+  const status = page.locator('.status')
+  await expect(status).toContainText('✓CI idle/✗CI idle')
+  await expect(status.locator('.verdict')).toHaveText(['✓', '✗'])
 })
 
 test('a GitLab project shows its figures and links CI to the pipelines page', async ({ page }) => {
