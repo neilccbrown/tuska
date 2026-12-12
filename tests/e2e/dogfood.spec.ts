@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE } from './env'
+import { DATA_DIR, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE } from './env'
 import { addProject, ask, freshApp, newTask } from './helpers'
 
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
@@ -76,4 +76,46 @@ test('the Dogfood button sits at the bottom right of the left pane, level with t
   expect(Math.abs((dog.y + dog.height / 2) - (cog.y + cog.height / 2))).toBeLessThan(2)
   expect(dog.x).toBeGreaterThan(cog.x)
   expect(side.x + side.width - (dog.x + dog.width)).toBeLessThan(16)
+})
+
+test('a reply that misses the cache early is noted in a file for the developer', async ({ page }) => {
+  const log = `${DATA_DIR}/cache-anomalies.jsonl`
+  fs.rmSync(log, { force: true })
+  await addProject(page)
+  await newTask(page)
+  await ask(page, 'first')
+  expect(fs.existsSync(log)).toBe(false)
+  await ask(page, 'second [cold-cache]')
+  await expect.poll(() => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '')).toContain('"kind":"early-miss"')
+  expect(fs.readFileSync(log, 'utf8')).not.toContain('second') // nothing of the conversation
+})
+
+test('repeated early misses bring up a banner, which stays across a reload until dismissed', async ({ page }) => {
+  const log = `${DATA_DIR}/cache-anomalies.jsonl`
+  fs.rmSync(log, { force: true })
+  await page.reload() // the page may already have read an earlier test's notes
+  try {
+    await addProject(page)
+    await newTask(page)
+    const banner = page.getByTestId('cache-banner')
+    for (const n of ['one', 'two', 'three']) await ask(page, `${n} [cold-cache]`)
+    await expect(banner).toBeHidden() // the first had nothing to miss, so two so far
+    await ask(page, 'four [cold-cache]')
+    await expect(banner).toContainText('3 replies in the last 7 days')
+    await expect.poll(() => fs.readFileSync(log, 'utf8').trim().split('\n').length).toBe(3)
+
+    await page.reload()
+    await expect(banner).toBeVisible()
+    // It spans the page, and the panes make room for it rather than being pushed off the bottom.
+    expect((await banner.boundingBox())!.width).toBe(page.viewportSize()!.width)
+    expect(await page.evaluate(() => document.querySelector('#app > .split')!.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true)
+
+    await banner.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(banner).toBeHidden()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Dogfood' })).toBeVisible()
+    await expect(banner).toBeHidden()
+  } finally {
+    fs.rmSync(log, { force: true }) // other tests share the server, and should not see the banner
+  }
 })

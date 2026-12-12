@@ -133,6 +133,14 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/dogfood/update')
   },
+  async reportCacheAnomaly(anomaly) {
+    await needBackend()
+    await api('POST', '/api/dogfood/cache-anomaly', JSON.stringify(anomaly))
+  },
+  async cacheAnomalies() {
+    await needBackend()
+    return api('GET', '/api/dogfood/cache-anomalies')
+  },
   async dogfoodStatus() {
     await needBackend()
     return api('GET', '/api/dogfood/status')

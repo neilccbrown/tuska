@@ -16,4 +16,8 @@
   `node scripts/release.mjs status` shows the latest release and open candidate. Pushing the tag makes
   `.github/workflows/electron.yml` build all platforms and publish a GitHub release (candidates are pre-releases).
   Don't hand-build tags; the script computes the next number.
+- When working on anything to do with the prompt cache (and whenever the user asks), look at
+  `~/.tuska-dev/cache-anomalies.jsonl` and tell the user what is in it. `npm run dogfood` adds a line when a reply does
+  not fit what Tuska believes about the cache (and shows a banner once they add up to a suspicion): `unknown-lifetime` means the CLI reports lifetimes in a new form;
+  several `early-miss` lines suggest the cache no longer lasts as long as we show (one alone proves little).
 - Run `npm run build`, `npm test` and `npm run test:e2e` before finishing. See [CONTRIBUTING.md](CONTRIBUTING.md).

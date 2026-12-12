@@ -290,6 +290,20 @@ export interface AppInfo {
   dogfood?: boolean
 }
 
+/** A reply that does not fit what the app believes about the prompt cache (see model/promptCache.ts). Holds nothing of the conversation. */
+export interface CacheAnomaly {
+  kind: 'early-miss' | 'unknown-lifetime'
+  at: string
+  sessionId: string
+  model?: string
+  readTokens: number
+  writtenTokens: number
+  expectedTokens?: number
+  minutesSinceUse?: number
+  lifetimeMinutes?: number
+  fields?: string[]
+}
+
 /** Where a dogfood checkout stands: when it was last updated and how far behind its upstream it is. */
 export interface DogfoodStatus {
   updatedAt: string
@@ -356,6 +370,10 @@ export interface Platform {
   checkForUpdate?(): Promise<{ version: string; url: string } | null>
   /** Dogfood mode only: git pull the app's own repo, reinstall dependencies if needed, and restart. Rejects (without restarting) if the pull fails. */
   dogfoodUpdate?(): Promise<DogfoodResult>
+  /** Dogfood mode only: notes a surprise about the prompt cache in a file, for whoever is developing the app. */
+  reportCacheAnomaly?(anomaly: CacheAnomaly): Promise<void>
+  /** Dogfood mode only: the notes recorded so far. */
+  cacheAnomalies?(): Promise<CacheAnomaly[]>
   /** Dogfood mode only: time of the checked-out commit and commits behind upstream. */
   dogfoodStatus?(): Promise<DogfoodStatus>
   /** Electron only: tells the app how many agents are mid-turn, so it can ask before quitting. */

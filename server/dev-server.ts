@@ -7,6 +7,8 @@
  *   GET  /api/state   -> saved state JSON text, or 204 if none
  *   PUT  /api/state   -> saves the request body
  *   GET  /api/dogfood/status -> { updatedAt, behind } (dogfood mode only: HEAD commit time, and commits behind upstream after a git fetch)
+ *   GET  /api/dogfood/cache-anomalies -> CacheAnomaly[] (dogfood mode only: the ones recorded)
+ *   POST /api/dogfood/cache-anomaly (CacheAnomaly) -> {} (dogfood mode only: adds it to cache-anomalies.jsonl in the data folder)
  *   POST /api/dogfood/update -> DogfoodResult (dogfood mode only: git pull --ff-only on the app's own repo, npm ci if dependencies changed, then asks scripts/dev.mjs to restart everything)
  *   POST /api/clone   { taskId, gitUrl } -> { path }
  *   POST /api/project-search { gitUrl, query, matchCase } -> { matches: { path, line, text }[], truncated } (literal text search of the file contents in the project's planet)
@@ -75,6 +77,7 @@ import { AgentRunner } from '../electron/agent'
 import { configureGitLabAuth } from '../electron/gitlabAuth'
 import { DevServerRunner } from '../electron/devserver'
 import { killSetups } from '../electron/setup'
+import { CACHE_ANOMALY_LOG } from '../electron/dogfood'
 import { createHttpBackend } from '../electron/httpBackend'
 import { RemoteAuth, remoteSettings } from '../electron/remoteAuth'
 import { StateHub } from '../electron/stateHub'
@@ -108,6 +111,7 @@ const backend = createHttpBackend({
   checkouts: path.join(DATA_DIR, 'checkouts'),
   hub: new StateHub(path.join(DATA_DIR, 'state.json')),
   details: `dev server, data in ${DATA_DIR}`,
+  cacheAnomalyLog: path.join(DATA_DIR, CACHE_ANOMALY_LOG),
   appVersion: APP_VERSION,
   /** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
   dogfood: process.env.TUSKA_DOGFOOD === '1',

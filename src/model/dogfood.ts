@@ -1,6 +1,9 @@
-import { ref } from 'vue'
-import { platform } from '../platform'
-import { projects } from './store'
+import { computed, ref } from 'vue'
+import { platform, type CacheAnomaly } from '../platform'
+import { cacheSuspicion } from './cacheHealth'
+import { now } from './clock'
+import { readPref, writePref } from './uiPrefs'
+import { cacheWatch, projects } from './store'
 import { isBusy } from './taskState'
 
 /** Dogfood mode: the app runs from its own checkout and can update and restart itself (see electron/dogfood.ts). */
@@ -13,6 +16,32 @@ export const dogfoodStatus = ref<{ updatedAt: string; behind: number | null } | 
 /** A newer release than the one running (Electron, not dogfood), or null. */
 export const availableUpdate = ref<{ version: string; url: string } | null>(null)
 
+const DISMISSED_KEY = 'tuska.cacheWarningDismissed'
+const cacheNotes = ref<CacheAnomaly[]>([])
+const dismissedAt = ref(Number(readPref(DISMISSED_KEY)) || 0)
+
+/** Why the prompt cache estimate looks broken, if it does; undefined outside dogfood mode, where nothing is noted. */
+export const cacheWarningReason = computed(() => cacheSuspicion(cacheNotes.value, Math.max(now.value, Date.now()), dismissedAt.value))
+
+export function dismissCacheWarning() {
+  dismissedAt.value = Date.now()
+  writePref(DISMISSED_KEY, String(dismissedAt.value))
+}
+
+async function loadCacheNotes() {
+  try { cacheNotes.value = (await platform.cacheAnomalies?.()) ?? [] } catch { /* keep what we have */ }
+}
+
+async function watchCache() {
+  await loadCacheNotes()
+  // With several windows open only one reads agents' events, so the others learn of new notes by asking again.
+  setInterval(loadCacheNotes, 60_000)
+  cacheWatch.report = (note) => {
+    cacheNotes.value.push(note)
+    void platform.reportCacheAnomaly?.(note).catch(() => { /* only a note for the developer */ })
+  }
+}
+
 export async function refreshDogfoodStatus() {
   try { dogfoodStatus.value = (await platform.dogfoodStatus?.()) ?? null } catch { /* keep the last known status */ }
 }
@@ -24,7 +53,10 @@ export async function initDogfood() {
     try {
       const info = await platform.getAppInfo()
       dogfoodEnabled.value = !!info?.dogfood && !!platform.dogfoodUpdate
-      if (dogfoodEnabled.value) { void refreshDogfoodStatus(); setInterval(refreshDogfoodStatus, 5 * 60_000) }
+      if (dogfoodEnabled.value) {
+        void watchCache()
+        void refreshDogfoodStatus(); setInterval(refreshDogfoodStatus, 5 * 60_000)
+      }
       else if (platform.checkForUpdate) {
         const check = async () => { try { availableUpdate.value = await platform.checkForUpdate!() } catch { /* try again later */ } }
         void check(); setInterval(check, 60 * 60_000)

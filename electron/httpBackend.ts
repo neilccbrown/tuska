@@ -17,7 +17,7 @@ import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { isHarnessId } from './agentEvents'
 import { type DevServerRunner, validateDevStart, validateRunStart } from './devserver'
-import { requestRestart, selfStatus, updateSelf } from './dogfood'
+import { readCacheAnomalies, recordCacheAnomaly, requestRestart, selfStatus, updateSelf } from './dogfood'
 import { setupCheckout } from './setup'
 import { openFile, openFolder, openTerminal } from './tools'
 import type { Participant, StateHub } from './stateHub'
@@ -41,6 +41,8 @@ export interface HttpBackendContext {
   /** `npm run dogfood`: the app may pull its own repository (selfDir) and restart (TUSKA_RESTART_FILE). */
   dogfood: boolean
   selfDir: string
+  /** Dogfood mode: the file noting replies that did not fit what the app believes about the prompt cache. */
+  cacheAnomalyLog?: string
   /** Whether telemetry may go to the built-in endpoint (a packaged app only). */
   telemetryDefault: boolean
   runner: AgentRunner
@@ -167,6 +169,15 @@ export function createHttpBackend(ctx: HttpBackendContext) {
     if (req.method === 'GET' && url.pathname === '/api/dogfood/status') {
       if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
       return json(res, 200, await selfStatus(SELF_DIR))
+    }
+    if (req.method === 'GET' && url.pathname === '/api/dogfood/cache-anomalies') {
+      if (!DOGFOOD || !ctx.cacheAnomalyLog) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
+      return json(res, 200, readCacheAnomalies(ctx.cacheAnomalyLog))
+    }
+    if (req.method === 'POST' && url.pathname === '/api/dogfood/cache-anomaly') {
+      if (!DOGFOOD || !ctx.cacheAnomalyLog) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
+      recordCacheAnomaly(ctx.cacheAnomalyLog, JSON.parse(await readBody(req)))
+      return json(res, 200, {})
     }
     if (req.method === 'POST' && url.pathname === '/api/dogfood/update') {
       if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })

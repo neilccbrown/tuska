@@ -26,7 +26,7 @@ import { HARNESSES, type HarnessId } from '../electron/agentEvents'
 import { LOCALES, locale, t, type MessageKey } from './i18n'
 import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
-import { busyAgentCount, availableUpdate, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
+import { busyAgentCount, availableUpdate, cacheWarningReason, dismissCacheWarning, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { HARNESS_IDS, harnessLabel } from './model/harness'
 import { aiDefaults, defaultEffortLabel, defaultHarness, defaultModelLabel, EFFORT_CHOICES, harnessFor, MODEL_CHOICES, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
@@ -319,6 +319,10 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 
 <template>
   <div class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</div>
+  <div v-if="cacheWarningReason" class="cache-banner" role="alert" data-testid="cache-banner">
+    <span><strong>The prompt cache estimate may be broken.</strong> {{ cacheWarningReason }} Details are in cache-anomalies.jsonl in the data folder.</span>
+    <button type="button" @click="dismissCacheWarning">Dismiss</button>
+  </div>
   <SplitPane storage-key="tuska.taskListWidth" :initial="340">
     <template #left>
       <div class="side">
@@ -536,6 +540,12 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
 }
 html { font-size: 15.6px; } /* the one place the base font size is set; every other size is in rem */
 html, body, #app { height: 100%; margin: 0; }
+/* A banner, when there is one, takes its height from the panes below. */
+#app { display: flex; flex-direction: column; }
+#app > .split { flex: 1; min-height: 0; }
+.cache-banner { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 12px; background: var(--c-error); color: var(--on-accent); }
+.cache-banner button { flex: none; font: inherit; padding: 2px 10px; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; }
+.cache-banner button:focus-visible { outline-color: var(--on-accent) !important; }
 /* One visible keyboard focus ring everywhere. !important because several components reset buttons with `all: unset`,
    which would otherwise leave the focused control invisible. Mouse clicks don't trigger :focus-visible. */
 :focus-visible { outline: 2px solid var(--c-running) !important; outline-offset: -2px; }

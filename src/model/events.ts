@@ -217,6 +217,16 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
       tool.patch = ev.patch
       break
     }
+    case 'cache': {
+      // Only the first piece of a reply sets the time: later ones arrive further from when the request was made.
+      if (task.promptCache?.messageId === ev.messageId) break
+      const lifetimeMs = ev.lifetimeMs === null ? undefined : ev.lifetimeMs ?? task.promptCache?.lifetimeMs
+      task.promptCache = lifetimeMs ? { at: Date.now(), lifetimeMs, messageId: ev.messageId, size: ev.read + ev.written, model: ev.model, effort: task.runEffort } : undefined
+      break
+    }
+    case 'compacted':
+      delete task.promptCache?.size
+      break
     case 'result': {
       // A harness may report a per-prompt cost, or only a running total for the session; with only a total, difference it.
       const totalCostUsd = ev.totalCostUsd ?? 0

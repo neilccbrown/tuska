@@ -1,5 +1,5 @@
 import { computed, ref, toRaw, watch } from 'vue'
-import { platform, type CiRun, type CommitCi, type Issue, type PullRequest, type RepoState, type RepoStats, type SetupResult } from '../platform'
+import { platform, type CacheAnomaly, type CiRun, type CommitCi, type Issue, type PullRequest, type RepoState, type RepoStats, type SetupResult } from '../platform'
 import type { AgentEvent } from '../../electron/agentEvents'
 import { isRemoteUrl, projectNameFromUrl } from './git'
 import { applyAgentEvent, fail, needsSignIn, provisionalTitle, clearBackground } from './events'
@@ -14,6 +14,7 @@ import { applyOps } from '../../electron/stateOps'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
 import { noteInit } from './slashCommands'
+import { cacheAnomaly } from './promptCache'
 import { progressContext } from './progress'
 import { canResend, isBusy, queueHeld } from './taskState'
 import { emptyUsage, finishRun, readingFromEvent, recordAllowance, recordReading, type UsageState, type UsageWindow } from './usage'
@@ -1184,6 +1185,9 @@ function refreshModelWeeks() {
   }).catch(() => { /* keep the last reading */ }).finally(() => { refreshingModelWeeks = false })
 }
 
+/** Where surprises about the prompt cache go. Set only in dogfood mode (see dogfood.ts), so nobody else records any. */
+export const cacheWatch: { report?: (anomaly: CacheAnomaly) => void } = {}
+
 function handleAgentEvent(taskId: string, ev: AgentEvent) {
   if (!leading()) return // the leader reads them, and this client gets what it makes of them
   const type = ev?.type
@@ -1210,6 +1214,10 @@ function handleAgentEvent(taskId: string, ev: AgentEvent) {
   }
   if (type === 'remote_updated') return task.id.startsWith('engage-') ? undefined : noteRemoteUpdated(task, (ev as { superseded?: boolean }).superseded === true)
   if (ev.type === 'session') noteInit(ev)
+  if (ev.type === 'cache' && cacheWatch.report) {
+    const anomaly = cacheAnomaly(task, ev, Date.now())
+    if (anomaly) cacheWatch.report(anomaly)
+  }
   applyAgentEvent(task, ev)
   if (type === 'result' || type === 'process_exit') {
     const last = task.messages[task.messages.length - 1]

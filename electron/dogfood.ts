@@ -73,3 +73,27 @@ export function requestRestart(restartFile: string | undefined, install = false)
   if (!restartFile) throw new Error('Not running under a supervisor: start it with `npm run dogfood` to enable restarts.')
   safeWrite(restartFile, install ? INSTALL_MARKER : String(Date.now()))
 }
+
+/** The name, in the data folder, of the notes on replies that did not fit what the app believes about the prompt cache. */
+export const CACHE_ANOMALY_LOG = 'cache-anomalies.jsonl'
+const MAX_LOG = 1024 * 1024
+
+/** Adds one note (a JSON object) as a line of the file, which is left alone once it is large. */
+export function recordCacheAnomaly(file: string, note: unknown) {
+  if (!note || typeof note !== 'object' || Array.isArray(note)) throw new Error('Not a cache anomaly.')
+  const size = fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0
+  const line = `${JSON.stringify(note)}\n`
+  if (size + line.length <= MAX_LOG) fs.appendFileSync(file, line, { mode: 0o600 })
+}
+
+/** The notes recorded so far; lines that are not JSON objects (a half-written one, say) are skipped. */
+export function readCacheAnomalies(file: string): unknown[] {
+  let text: string
+  try { text = fs.readFileSync(file, 'utf8') } catch { return [] }
+  return text.split('\n').flatMap((line) => {
+    try {
+      const note: unknown = JSON.parse(line)
+      return note && typeof note === 'object' && !Array.isArray(note) ? [note] : []
+    } catch { return [] }
+  })
+}

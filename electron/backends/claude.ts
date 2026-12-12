@@ -212,6 +212,31 @@ export async function probeClaudeUsage(): Promise<AgentEvent[]> {
 }
 
 /**
+ * What a reply's token counts say about the prompt cache, if it touched it at all. The lifetime is read from the names
+ * of the counts (`ephemeral_5m_input_tokens`, `ephemeral_1h_input_tokens`), so a new one needs no change here.
+ */
+function cacheUse(message: any): AgentEvent | undefined {
+  const usage = message?.usage
+  const count = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0)
+  const read = count(usage?.cache_read_input_tokens)
+  const breakdown = Object.entries(usage?.cache_creation ?? {}).filter(([, v]) => count(v))
+  const lifetimes = breakdown.map(([name]) => {
+    const m = /^ephemeral_(\d+)([mh])_input_tokens$/.exec(name)
+    return m ? Number(m[1]) * (m[2] === 'h' ? 60 : 1) * 60_000 : 0
+  })
+  const written = count(usage?.cache_creation_input_tokens) || breakdown.reduce((n, [, v]) => n + count(v), 0)
+  if (typeof message?.id !== 'string' || !(read || written)) return undefined
+  // Something written for a length of time we cannot tell: better to say nothing about expiry than to guess.
+  const unknown = written > 0 && (!lifetimes.length || lifetimes.some((ms) => !ms))
+  return {
+    type: 'cache', messageId: message.id, read, written,
+    model: typeof message.model === 'string' ? message.model : undefined,
+    lifetimeMs: unknown ? null : written ? Math.max(...lifetimes) : undefined,
+    unknownFields: unknown ? breakdown.map(([name]) => name) : undefined,
+  }
+}
+
+/**
  * Translates one raw Claude `stream-json` event into the harness-neutral events it stands for (none, for the kinds the
  * interface has no use for). Pure.
  */
@@ -221,6 +246,7 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
     case 'system': {
       // Includes a command moved to the background because it overran its time limit, which no tool call announces.
       if (ev.subtype === 'background_tasks_changed' && Array.isArray(ev.tasks)) return [{ type: 'background', ids: ev.tasks.map((t: any) => String(t?.task_id)) }]
+      if (ev.subtype === 'compact_boundary') return [{ type: 'compacted' }]
       if (ev.subtype !== 'init') return []
       const names = Array.isArray(ev.slash_commands) ? ev.slash_commands.filter((n: unknown): n is string => typeof n === 'string') : undefined
       return [{
@@ -257,6 +283,8 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
         else if (block.type === 'thinking' && typeof block.thinking === 'string' && block.thinking.trim()) out.push({ type: 'thinking', text: block.thinking, parentId })
         else if (block.type === 'tool_use') out.push({ type: 'tool_start', id: block.id, name: block.name, input: block.input ?? {}, parentId })
       }
+      const cache = parentId ? undefined : cacheUse(ev.message)
+      if (cache) out.push(cache)
       return out
     }
     case 'user': {

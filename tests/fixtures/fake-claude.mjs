@@ -279,9 +279,12 @@ process.stdin.on('end', async () => {
   // Like the real agent, it gives a title and description only when the system prompt asks for them (the task has none yet).
   const asked = !/already has a title/.test(flag('--append-system-prompt') ?? '')
   const meta = { state, ...(!asked ? {} : { title: prompt.trim().split(/\s+/).slice(0, 3).join(' '), description: `Fake description of: ${prompt.trim()}` }) }
+  // The real CLI reports each reply's token counts, which say how long the prompt cache now lasts.
+  // `[cold-cache]`: hardly anything is read from the cache, as when it has been lost.
+  const usage = { input_tokens: 2, cache_read_input_tokens: /\[cold-cache\]/.test(prompt) ? 1 : 100, cache_creation_input_tokens: 5, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5 } }
   out({
     type: 'assistant',
-    message: { content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

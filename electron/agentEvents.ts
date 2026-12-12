@@ -87,6 +87,27 @@ export interface AllowanceEvent {
   plan?: string
 }
 
+/**
+ * A request of the task's own conversation (not a sub-agent's) read or wrote the harness's prompt cache, which starts
+ * the cache's lifetime again.
+ */
+export interface CacheEvent {
+  type: 'cache'
+  /** The reply this belongs to; one reply can be reported in several pieces. */
+  messageId: string
+  /** How long what was written stays cached; absent when the request only read the cache, null if it was not said in a form we know. */
+  lifetimeMs?: number | null
+  /** Tokens read from the cache, and newly written to it. */
+  read: number
+  written: number
+  model?: string
+  /** The names the lifetimes of what was written came under, when we could not make sense of them. */
+  unknownFields?: string[]
+}
+
+/** The conversation was summarised to shorten it, so the next request cannot read most of what was cached. */
+export interface CompactedEvent { type: 'compacted' }
+
 /** A prompt's run is over. */
 export interface ResultEvent {
   type: 'result'
@@ -134,7 +155,7 @@ export interface RunCommandEvent { type: 'run_command'; status: 'running' | 'sto
 export interface RemoteUpdatedEvent { type: 'remote_updated'; superseded?: boolean }
 
 export type AgentEvent =
-  | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | AllowanceEvent | ResultEvent
+  | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | AllowanceEvent | CacheEvent | CompactedEvent | ResultEvent
   | SuggestionEvent | BackgroundEvent | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
 
 /** What a backend can do, so the interface can hide what a harness lacks instead of assuming Claude. */

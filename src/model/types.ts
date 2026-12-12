@@ -212,6 +212,16 @@ export interface Task {
   createdAt?: number
   /** Absent for mock tasks that have no checkout. */
   checkout?: Checkout
+  /** When the conversation's prompt cache was last used, and how long it lasts from then (see promptCache.ts). */
+  promptCache?: {
+    at: number
+    lifetimeMs: number
+    messageId: string
+    /** How much was cached then (absent once the conversation has been compacted), and with which model and effort. */
+    size?: number
+    model?: string
+    effort?: string
+  }
   /** Claude session id (a UUID) for this task's conversation. */
   sessionId: string
   /** True once the session exists on disk, so later prompts must `--resume` it. */
