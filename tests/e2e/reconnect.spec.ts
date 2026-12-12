@@ -31,13 +31,45 @@ test('the event stream reconnects after an error response, so replies still arri
   await expect(taskRow(page, 'Task 1').locator('svg.status')).not.toHaveClass(/running/)
 })
 
+/** Lets a test cut the event stream when it likes, and keep it from coming back until it says so. */
+async function cuttableStream(page: import('@playwright/test').Page) {
+  await page.addInitScript(() => {
+    const Real = window.EventSource
+    let current: EventSource | undefined
+    let offline = false
+    window.EventSource = class extends Real {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(offline ? '/api/this-answers-with-an-error' : url, init)
+        current = this
+      }
+    } as typeof EventSource
+    ;(window as any).__cut = () => { offline = true; current!.close(); current!.onerror!(new Event('error')) }
+    ;(window as any).__restore = () => { offline = false }
+  })
+}
+
+/** The tasks the server says have an agent running, from the greeting of a fresh event stream. */
+const runningAgents = async (page: import('@playwright/test').Page) => page.evaluate(async () => {
+  const abort = new AbortController()
+  const reader = (await fetch('/api/events', { signal: abort.signal })).body!.getReader()
+  let text = ''
+  while (!/"kind":"hello".*\n\n/.test(text)) text += new TextDecoder().decode((await reader.read()).value)
+  abort.abort()
+  return JSON.parse(/data: (.*"kind":"hello".*)/.exec(text)![1]).running as string[]
+})
+
 test('a run whose output was missed while disconnected is reported, not left "Working…" for ever', async ({ page, request }) => {
-  await failFirstConnections(page)
+  await cuttableStream(page)
   await freshApp(page, request)
   await addProject(page)
   await newTask(page)
-  // The fake agent finishes while the page is still retrying, so its events are lost; the reconnect then reports it.
+  // The stream is cut before the prompt goes, and stays down until the agent has finished, so all its output is lost.
+  await page.evaluate(() => (window as any).__cut())
+  const sent = page.waitForResponse('**/api/send')
   await ask(page, 'finished while disconnected', false)
+  await sent
+  await expect.poll(() => runningAgents(page)).toEqual([])
+  await page.evaluate(() => (window as any).__restore()) // the next retry gets through, and reports what was missed
   await expect(page.getByText(/connection to the local server dropped/)).toBeVisible({ timeout: 20000 })
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/error/)
 

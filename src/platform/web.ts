@@ -99,12 +99,14 @@ let greeted: () => void
 /** Settles when the server has first said which role this client has. */
 const firstHello = new Promise<void>((resolve) => { greeted = resolve })
 let hellos = 0
+/** The state was loaded before the stream was up, so others' changes may have gone by unheard. */
+let loadedUnheard = false
 
 function onHello(msg: Running & { leader?: boolean }) {
   sync.leader = msg.leader ?? true
   greeted()
   // After a dropped connection, catch up on others' changes before judging which tasks have lost their agent.
-  if (hellos++) void sync.resync().catch(() => {}).then(() => announceRunning(msg))
+  if (hellos++ || loadedUnheard) void sync.resync().catch(() => {}).then(() => announceRunning(msg))
   else announceRunning(msg)
 }
 
@@ -339,6 +341,7 @@ export const webPlatform: Platform = {
     if (!(await backend)) return localStorage.getItem(STATE_KEY)
     ensureEvents()
     await Promise.race([firstHello, new Promise((res) => setTimeout(res, 5000))])
+    loadedUnheard = !hellos
     return sync.load()
   },
   async saveState(json) {
