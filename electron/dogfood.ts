@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import { buildEnv } from './env'
-import { safeWrite } from './safeRm'
+import { safeAppend, safeWrite } from './safeRm'
 
 /**
  * "Dogfood" mode: Tuska running from its own checkout, able to update and restart itself. `npm run dogfood` starts it
@@ -83,7 +83,7 @@ export function recordCacheAnomaly(file: string, note: unknown) {
   if (!note || typeof note !== 'object' || Array.isArray(note)) throw new Error('Not a cache anomaly.')
   const size = fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0
   const line = `${JSON.stringify(note)}\n`
-  if (size + line.length <= MAX_LOG) fs.appendFileSync(file, line, { mode: 0o600 })
+  if (size + line.length <= MAX_LOG) safeAppend(file, line)
 }
 
 /** The notes recorded so far; lines that are not JSON objects (a half-written one, say) are skipped. */
