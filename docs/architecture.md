@@ -173,7 +173,21 @@ The renderer owns the application state and saves it as one JSON file through `P
 atomically by the host; a corrupt file is moved aside, not deleted). On load, anything that was in flight when the app
 closed is repaired: running tasks are marked interrupted, a clone that was cut short is marked failed, a setup that was
 cut short is marked usable-with-a-warning, and open approval questions are cancelled. Older saved shapes are migrated
-([`src/model/persist.ts`](../src/model/persist.ts)).
+([`src/model/persist.ts`](../src/model/persist.ts)). The repair is skipped when another client is sharing the state, since
+nothing was closed.
+
+### Several clients
+
+Every browser of a dev backend (and, in [remote mode](LAN_RUNNING.md), the Electron window) shares the state. A client does not
+save the whole of it: [`src/platform/sync.ts`](../src/platform/sync.ts) sends the differences from what the server has
+([`electron/stateOps.ts`](../electron/stateOps.ts); lists are merged by each item's `_k` or `id`), and
+[`electron/stateHub.ts`](../electron/stateHub.ts) applies them to its copy and passes them on. A client that had missed something is
+sent the whole state back and keeps its unsent changes on top.
+
+The hub also names one client the **leader**. Only the leader reads agent events and runs background work (finishing tasks, queued
+prompts, pools, repository refreshes); the rest mirror it. Anything new in the store that acts on its own, rather than because the
+user did something, must check `leading()`, or it will happen once per open window. Without remote mode, Electron has one window
+and saves through IPC as before.
 
 ### Two places for state
 

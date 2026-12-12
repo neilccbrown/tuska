@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell, type IpcMainInvokeEvent } from 'electron'
+import http from 'node:http'
 import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
@@ -24,6 +25,10 @@ import { askProgress, validateProgress } from './progress'
 import { summarizeCommand, validateSummarize } from './summarize'
 import { openFile, openFolder, openTerminal } from './tools'
 import { allowDeleteRoot, setAuditLog } from './safeRm'
+import { createHttpBackend } from './httpBackend'
+import { RemoteAuth, remoteSettings } from './remoteAuth'
+import { StateHub, type Participant } from './stateHub'
+import type { Op } from './stateOps'
 
 // Checkouts live under the per-user app data dir (survives reboots, safe to delete wholesale):
 //   macOS: ~/Library/Application Support/tuska/checkouts
@@ -41,8 +46,19 @@ configureGitLabAuth({
   },
 })
 
+/** Set in remote mode, when the window shares the state with browsers (electron/stateHub.ts). */
+let hub: StateHub | undefined
+const joined = new Map<number, Participant>()
+/** Clone and install progress, to every window. */
+const emitProgress = (taskId: string, line: string) => {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line })
+}
+
+/** Set when the app is also being served to browsers on other machines (remote mode): they get the agents' events too. */
+let lanBroadcast: ((msg: object) => void) | undefined
 const emitAgentEvent = (taskId: string, event: unknown) => {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('agent:event', { taskId, event })
+  lanBroadcast?.({ kind: 'agent', taskId, event })
 }
 const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
 // The guard is loaded by plain `node` processes the agent starts, which cannot read inside app.asar, so a packaged build
@@ -179,7 +195,8 @@ handle('agent:usage', (_e, harness?: unknown) => runner.probeUsage(isHarnessId(h
 
 handle('repo:clone', async (_e, taskId: string, gitUrl: string, upstreamUrl?: string) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line })
+    emitProgress(taskId, line)
+    lanBroadcast?.({ kind: 'progress', taskId, line })
   }, typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
   return dest
 })
@@ -227,7 +244,7 @@ handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown
     takenPorts: taken,
     phase: phase === 'install' || phase === 'port' ? phase : 'all',
     fastInstall: fastInstall === true,
-    onProgress: (line) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('repo:progress', { taskId, line }) },
+    onProgress: (line) => { emitProgress(taskId, line); lanBroadcast?.({ kind: 'progress', taskId, line }) },
   })
 })
 
@@ -298,6 +315,20 @@ handle('telemetry:send', (_e, report: unknown) => sendTelemetry(report, app.getV
 handle('state:load', () => loadState(stateFile()))
 handle('state:save', (_e, text: string) => saveState(stateFile(), String(text)))
 
+// Sharing the state with browsers, in remote mode: the window is one more client of the hub, and leads while it is open.
+const windowClient = (e: IpcMainInvokeEvent) => `window-${e.sender.id}`
+handle('sync:join', (e) => {
+  if (!hub) return null
+  const { sender } = e
+  const id = sender.id
+  const member: Participant = { preferred: true, send: (msg) => { if (!sender.isDestroyed()) sender.send('sync:message', msg) } }
+  if (!joined.has(id)) sender.once('destroyed', () => { hub?.leave(`window-${id}`); joined.delete(id) })
+  joined.set(id, member)
+  return hub.join(windowClient(e), member)
+})
+handle('sync:load', (e) => hub!.load(windowClient(e)))
+handle('sync:changes', (e, base: unknown, ops: unknown, selectedId: unknown) => hub!.apply(windowClient(e), Number(base), ops as Op[], typeof selectedId === 'string' ? selectedId : undefined))
+
 const signIn = reopenAtSignIn(app, { packaged: app.isPackaged })
 app.on('browser-window-created', (_e, win) => win.on('session-end', signIn.sessionEnded))
 
@@ -315,6 +346,37 @@ app.on('before-quit', (e) => {
   }
 })
 
+/**
+ * Remote mode (TUSKA_REMOTE=1 or TUSKA_HOST; docs/LAN_RUNNING.md): besides its own window, the app serves its page and the
+ * same API the dev backend has to browsers on other machines, behind a password. They share this process's agents and data.
+ * Port TUSKA_WEB_PORT (5173), on TUSKA_HOST (127.0.0.1, for a reverse proxy on this machine, unless set).
+ */
+async function startRemoteServer() {
+  let remote
+  try { remote = remoteSettings() } catch (e) {
+    console.error(`[tuska] ${(e as Error).message}`)
+    app.exit(1)
+    return
+  }
+  if (!remote) return
+  const userData = app.getPath('userData')
+  const auth = new RemoteAuth(path.join(userData, 'remote-auth.json'), remote.password)
+  await auth.ready
+  const backend = createHttpBackend({
+    checkouts: checkoutsRoot(), hub: (hub = new StateHub(stateFile())), onProgress: emitProgress, details: `${app.getVersion()}, serving the network, data in ${userData}`,
+    appVersion: app.getVersion(), dogfood: false, selfDir: '', telemetryDefault: app.isPackaged,
+    runner, broker, runCommands, devServers, auth, hosts: new Set(), origins: new Set(), staticDir: path.dirname(appIndexPath),
+  })
+  lanBroadcast = backend.broadcast
+  const server = http.createServer(backend.listener)
+  const port = Number(process.env.TUSKA_WEB_PORT ?? 5173)
+  server.on('error', (e) => { console.error(`[tuska] cannot listen on ${remote.host}:${port}: ${e.message}`); app.exit(1) })
+  await new Promise<void>((resolve) => server.listen(port, remote.host, () => {
+    console.log(`[tuska] remote access on http://${remote.host}:${port}`)
+    resolve()
+  }))
+}
+
 /** The only things the interface asks the browser for: putting text on the clipboard (the Copy path button). */
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write'])
 
@@ -325,6 +387,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission))
   signIn.started()
   await broker.start()
+  await startRemoteServer()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

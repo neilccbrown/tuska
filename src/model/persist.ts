@@ -17,8 +17,11 @@ export function serialize(projects: Project[], selectedId: string | undefined, u
   return JSON.stringify(state)
 }
 
-/** Parses saved state and repairs tasks that were mid-flight when the app last closed. */
-export function deserialize(text: string | null): { projects: Project[]; selectedId?: string; orphanedApprovals: string[]; usage: UsageState } {
+/**
+ * Parses saved state and repairs tasks that were mid-flight when the app last closed. `live` means other clients are using it
+ * now, so nothing was closed: tasks are left as they are.
+ */
+export function deserialize(text: string | null, live = false): { projects: Project[]; selectedId?: string; orphanedApprovals: string[]; usage: UsageState } {
   const none = { projects: [], orphanedApprovals: [], usage: emptyUsage() }
   if (!text) return none
   let data: Partial<PersistedState>
@@ -26,6 +29,10 @@ export function deserialize(text: string | null): { projects: Project[]; selecte
   if (data.version !== STATE_VERSION || !Array.isArray(data.projects)) return none
 
   const orphanedApprovals: string[] = []
+  if (live) {
+    const upgrade = (t: Task): Task => ({ ...t, messages: (t.messages ?? []).map(migrateMessage), draft: t.draft ?? '', ...(t.engage ? { engage: upgrade(t.engage) } : {}), ...(t.engagements ? { engagements: t.engagements.map(upgrade) } : {}) })
+    return { projects: data.projects.map((p) => ({ ...p, tasks: (p.tasks ?? []).map(upgrade) })), selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }
+  }
   // A pooled checkout still being made when the app closed is gone with it; finished ones stay for the next new task.
   const projects = data.projects.map((p): Project => ({ ...p, pool: p.pool?.filter((e) => e.state === 'ready' && e.path), tasks: (p.tasks ?? []).map((t) => repairTask(t, orphanedApprovals)) }))
   return { projects, selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }

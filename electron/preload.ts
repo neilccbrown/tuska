@@ -57,6 +57,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   reportBusyAgents: (n: number) => ipcRenderer.invoke('app:busy-agents', n),
   sendTelemetry: (report: unknown) => ipcRenderer.invoke('telemetry:send', report),
   loadState: () => ipcRenderer.invoke('state:load'),
+  syncJoin: () => ipcRenderer.invoke('sync:join'),
+  syncLoad: () => ipcRenderer.invoke('sync:load'),
+  syncChanges: (base: number, ops: unknown[], selectedId?: string) => ipcRenderer.invoke('sync:changes', base, ops, selectedId),
+  onSyncMessage: (cb: (msg: unknown) => void) => {
+    const listener = (_e: unknown, msg: unknown) => cb(msg)
+    ipcRenderer.on('sync:message', listener)
+    return () => ipcRenderer.removeListener('sync:message', listener)
+  },
   saveState: (text: string) => ipcRenderer.invoke('state:save', text),
   onCloneProgress: (cb: (msg: { taskId: string; line: string }) => void) => {
     const handler = (_: unknown, msg: { taskId: string; line: string }) => cb(msg)

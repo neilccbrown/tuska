@@ -577,4 +577,10 @@ export const fr: Messages = {
   'gitlab.retry': 'Recommencer',
   'gitlab.signInShort': 'Se connecter à GitLab',
   'gitlab.anon': 'anonyme (projets publics seulement)',
+  'signin.intro': 'Ce Tuska est partagé sur le réseau. Saisissez son mot de passe pour continuer.',
+  'signin.password': 'Mot de passe',
+  'signin.submit': 'Se connecter',
+  'signin.wrong': 'Ce mot de passe n’est pas correct.',
+  'signin.throttled': 'Trop de mots de passe incorrects. Réessayez dans {minutes} min.',
+  'signin.error': 'Impossible de joindre Tuska. Vérifiez la connexion et réessayez.',
 }

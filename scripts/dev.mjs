@@ -16,7 +16,7 @@ const web = process.env.TUSKA_WEB_PORT ?? task ?? '5173'
 const server = process.env.TUSKA_SERVER_PORT ?? (task ? String((await freePorts(1))[0]) : '8787')
 const restartFile = path.join(os.tmpdir(), `tuska-restart-${process.pid}`)
 const env = { ...process.env, TUSKA_WEB_PORT: web, TUSKA_SERVER_PORT: server, ...(dogfood ? { TUSKA_DOGFOOD: '1', TUSKA_RESTART_FILE: restartFile } : {}) }
-console.log(`[dev] web http://localhost:${web}  backend http://127.0.0.1:${server}${dogfood ? '  (dogfood: the app can update and restart itself)' : ''}`)
+console.log(`[dev] web http://localhost:${web}${process.env.TUSKA_HOST || process.env.TUSKA_REMOTE === '1' ? `  (remote mode, listening on ${process.env.TUSKA_HOST ?? '127.0.0.1'})` : ''}  backend http://127.0.0.1:${server}${dogfood ? '  (dogfood: the app can update and restart itself)' : ''}`)
 const bin = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 
 let child
@@ -29,7 +29,7 @@ function start() {
   // Its own process group on POSIX, so the whole tree (concurrently, tsx, vite, the backend) can be stopped together.
   // Through cmd.exe (Windows) the arguments are only joined with spaces, so a command made of several words needs its own quotes.
   const quote = (s) => (process.platform === 'win32' && /\s/.test(s) ? `"${s}"` : s)
-  child = spawn(bin, ['concurrently', '-k', '-n', 'server,web', quote('tsx watch --clear-screen=false server/dev-server.ts'), 'vite'], {
+  child = spawn(bin, ['concurrently', '-k', '-n', 'server,web', quote('tsx watch --clear-screen=false server/dev-server.ts'), process.env.TUSKA_VITE_BYPASS_LOCK === '1' ? quote('vite --bypass-lock') : 'vite'], {
     stdio: 'inherit', env, detached: dogfood && process.platform !== 'win32', shell: process.platform === 'win32',
   })
   const me = child

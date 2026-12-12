@@ -10,6 +10,7 @@ import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
 import { aiFor, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
 import { deserialize, serialize } from './persist'
+import { applyOps } from '../../electron/stateOps'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
 import { noteInit } from './slashCommands'
@@ -52,6 +53,9 @@ function uuid(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
+
+/** False while another client of the same server is doing the background work and reading agents' events (see src/platform/sync.ts). */
+const leading = () => platform.shared?.isLeader() ?? true
 
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 
@@ -321,6 +325,7 @@ function windowInUse(): boolean {
  * moved. A project whose interval is 0 is left alone.
  */
 export async function refreshPlanets() {
+  if (!leading()) return
   for (const p of projects.value) {
     const minutes = autoFetchMinutesFor(p)
     const tasks = p.tasks.filter((t) => !t.archived && t.checkout?.state === 'ready')
@@ -454,6 +459,7 @@ function prepareForPool(project: Project) {
  * starts making one more if short. Runs every minute, when settings change and when a pooled copy is used.
  */
 export function maintainPools(only?: Project) {
+  if (!leading()) return
   for (const p of only ? [only] : projects.value) {
     const target = poolTarget(p)
     for (const e of p.pool ?? []) if (e.state === 'ready' && Date.now() - e.createdAt >= POOL_MAX_AGE_MS) discardPoolEntry(p, e)
@@ -1179,6 +1185,7 @@ function refreshModelWeeks() {
 }
 
 function handleAgentEvent(taskId: string, ev: AgentEvent) {
+  if (!leading()) return // the leader reads them, and this client gets what it makes of them
   const type = ev?.type
   if (ev?.type === 'quota') {
     // Account-wide, so it is handled even if the task it arrived on is gone.
@@ -1244,6 +1251,7 @@ function estimatePercent(line: string): number | undefined {
 
 /** Appends a git progress line, replacing the previous one if it's the same phase (e.g. "Receiving objects"). */
 function handleCloneProgress(taskId: string, line: string) {
+  if (!leading()) return
   const task = findTask(taskId)
   const installLog = task?.checkout?.state === 'ready' ? task.checkout.installing?.log : task?.checkout?.state === 'setup' ? task.checkout.log : undefined
   if (installLog) {
@@ -1296,6 +1304,7 @@ function applyRuns(running: string[]) {
 let reportedRuns: string[] | undefined
 
 export function syncAgents(running: string[], runningDevServers: string[] = [], runningRuns: string[] = []) {
+  if (!leading()) return
   reportedDevServers = runningDevServers
   reportedRuns = runningRuns
   applyDevServers(runningDevServers)
@@ -1322,27 +1331,63 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 function saveNow() {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  void platform.saveState(serialize(projects.value, selectedId.value, usage.value))
+  void platform.saveState(serialize(projects.value, selectedId.value, usage.value)).catch(() => { /* the next change tries again */ })
+}
+
+/** Gives every message an identity, by which two clients adding to one transcript can be merged. */
+function identifyMessages() {
+  const visit = (t: Task) => {
+    for (const m of t.messages as { _k?: string }[]) m._k ??= newId('m')
+    if (t.engage) visit(t.engage)
+    t.engagements?.forEach(visit)
+  }
+  for (const p of projects.value) p.tasks.forEach(visit)
+}
+
+/** Where others' changes go: the same shape as the saved state, over the live values. */
+const liveState = {
+  get projects() { return projects.value },
+  set projects(v: Project[]) { projects.value = v },
+  get usage() { return usage.value },
+  set usage(v: UsageState) { usage.value = v },
+}
+
+function shareState() {
+  platform.shared?.connect(
+    () => { identifyMessages(); return serialize(projects.value, selectedId.value, usage.value) },
+    (ops) => applyOps(liveState, ops),
+  )
 }
 
 /** Loads saved state, then starts auto-saving. Must finish before the UI mounts. */
 export async function init() {
-  const saved = deserialize(await platform.loadState().catch(() => null))
+  const text = await platform.loadState().catch(() => null)
+  const others = (platform.shared?.peers() ?? 0) > 0
+  const saved = deserialize(text, others)
   projects.value = saved.projects
   // (After a page reload the agent process may still be waiting; tell it the answer is no.)
   for (const id of saved.orphanedApprovals) platform.respondApproval(id, { allow: false, message: 'The app was reloaded before this was answered.' }).catch(() => {})
   selectedId.value = saved.selectedId
   usage.value = saved.usage
+  shareState()
   // A first reading of each harness's usage, before any prompt has run (the CLIs report it without spending tokens). Taken after the saved usage is loaded so that cannot overwrite it.
   Promise.resolve().then(() => platform.probeUsage?.() ?? []).then((events) => { for (const ev of events) handleAgentEvent('', ev) }).catch(() => { /* no reading: the meter waits for a run */ })
-  if (reportedDevServers) applyDevServers(reportedDevServers)
-  if (reportedRuns) applyRuns(reportedRuns)
+  if (reportedDevServers && !others) applyDevServers(reportedDevServers)
+  if (reportedRuns && !others) applyRuns(reportedRuns)
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
-  watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, 400) }, { deep: true })
+  watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, platform.shared ? 200 : 400) }, { deep: true })
+  // Repaired state is sent now, not at the first change, so that the next client to join sees it.
+  if (platform.shared && !others && text !== null) saveNow()
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
+  // The leader re-measures checkouts as agents finish; the others do it when they see a task's status change.
+  watch(() => projects.value.flatMap((p) => p.tasks.map((t) => `${t.id} ${t.status}`)), (now, before) => {
+    if (leading()) return
+    const old = new Set(before)
+    for (const p of projects.value) for (const t of p.tasks) if (!t.archived && !old.has(`${t.id} ${t.status}`) && now.length) void refreshRepoState(t)
+  })
   startStatsPolling()
   startPlanetRefresh()
   startTelemetry({ projectCount: () => projects.value.length, send: (r) => platform.sendTelemetry?.(r) ?? Promise.resolve(false), inUse: windowInUse })
-  setInterval(() => { for (const p of projects.value) { void advanceFinishes(p); void recoverFromCiFailures(p) } }, 1000)
+  setInterval(() => { if (!leading()) return; for (const p of projects.value) { void advanceFinishes(p); void recoverFromCiFailures(p) } }, 1000)
   for (const p of projects.value) for (const t of p.tasks) if (!t.archived) void refreshRepoState(t)
 }

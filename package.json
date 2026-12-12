@@ -42,6 +42,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:lan": "node scripts/test-lan.mjs",
     "test:all": "vitest run && playwright test"
   },
   "engines": {

@@ -13,6 +13,7 @@ Optional environment variables, for power users. Set them in the environment Tus
 | `TUSKA_DATA` | `~/.tuska-dev` (inside a Tuska task, `~/.tuska-dev-tasks/<checkout>-<hash>`) | Data directory for the **browser dev backend** (`npm run dev`). |
 | `TUSKA_SERVER_PORT` | `8787` (a free port inside a Tuska task) | Port of the dev backend. |
 | `TUSKA_WEB_PORT` | `5173` (`TUSKA_PORT` inside a Tuska task) | Port of the Vite dev server. |
+| `TUSKA_REMOTE`, `TUSKA_HOST`, `TUSKA_PASSWORD`, `TUSKA_PASSWORD_FILE` | unset | Let browsers on other machines use this Tuska (the dev server, dogfood, or the Electron app), behind a password that is required to start. `TUSKA_HOST=all` listens on every interface. See [LAN_RUNNING.md](LAN_RUNNING.md). |
 | `TUSKA_GITLAB` | on | `0` switches off the (experimental, not yet tried against a real GitLab) GitLab support: status, issues and CI for gitlab.com and self-hosted GitLabs, with an in-app OAuth sign-in. |
 | `TUSKA_GITLAB_CALLBACK_PORT` | `7745` | The local port GitLab sends your browser back to when you sign in. It is part of the redirect URI registered with the GitLab application (`http://127.0.0.1:<port>/gitlab/callback`), so change it only together with that. |
 | `TUSKA_DEVTOOLS` | unset | `1` opens Chromium DevTools when Electron starts (F12 or Cmd/Ctrl+Shift+I toggles them anyway). |

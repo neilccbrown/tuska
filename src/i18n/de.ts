@@ -577,4 +577,10 @@ export const de: Messages = {
   'gitlab.retry': 'Neu starten',
   'gitlab.signInShort': 'Bei GitLab anmelden',
   'gitlab.anon': 'anonym (nur öffentliche Projekte)',
+  'signin.intro': 'Dieses Tuska ist im Netzwerk freigegeben. Gib das Passwort ein, um fortzufahren.',
+  'signin.password': 'Passwort',
+  'signin.submit': 'Anmelden',
+  'signin.wrong': 'Das Passwort ist falsch.',
+  'signin.throttled': 'Zu viele falsche Passwörter. Versuche es in {minutes} Min. erneut.',
+  'signin.error': 'Tuska ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.',
 }

@@ -1,3 +1,5 @@
+import { SyncClient, orderedSends, type SyncMessage } from './sync'
+import type { Op } from '../../electron/stateOps'
 import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
 import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
@@ -57,6 +59,11 @@ interface ElectronAPI {
   sendPrompt(req: SendPromptRequest): Promise<void>
   sendTelemetry(report: ClientReport): Promise<boolean>
   loadState(): Promise<string | null>
+  /** Null unless the app is in remote mode, where the window shares its state with browsers. */
+  syncJoin(): Promise<{ leader: boolean; peers: number } | null>
+  syncLoad(): Promise<{ text: string | null; rev: number; peers: number }>
+  syncChanges(base: number, ops: Op[], selectedId?: string): Promise<{ rev: number; state?: string }>
+  onSyncMessage(cb: (msg: SyncMessage | { kind: 'role'; leader: boolean }) => void): () => void
   saveState(json: string): Promise<void>
   reportBusyAgents(n: number): Promise<void>
   onCloneProgress(cb: (msg: { taskId: string; line: string }) => void): () => void
@@ -70,7 +77,12 @@ declare global {
 }
 
 export function createElectronPlatform(api: ElectronAPI): Platform {
-  return {
+  const sync = new SyncClient({ load: () => api.syncLoad(), send: (base, ops, selectedId) => api.syncChanges(base, ops, selectedId) })
+  const order = orderedSends()
+  let sharing = false
+  /** Sends the state first, so that browsers have the task as the window does before anything happens to it. */
+  const after = <T>(act: () => Promise<T>): Promise<T> => (sharing ? sync.flush().catch(() => {}).then(act) : act())
+  const platform: Platform = {
     async getAppInfo() {
       const i = await api.getAppInfo()
       return { runtime: 'electron', version: i.version, details: `Electron ${i.electron} on ${i.platform}` }
@@ -79,22 +91,22 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     checkAgent: (harness) => api.checkAgent(harness),
     signInClaude: () => api.signInClaude(),
     probeUsage: (harness) => api.probeUsage(harness),
-    cloneRepo: (taskId, gitUrl, upstreamUrl) => api.cloneRepo(taskId, gitUrl, upstreamUrl),
-    updateCheckout: (cwd, gitUrl, upstreamUrl) => api.updateCheckout(cwd, gitUrl, upstreamUrl),
+    cloneRepo: (taskId, gitUrl, upstreamUrl) => after(() => api.cloneRepo(taskId, gitUrl, upstreamUrl)),
+    updateCheckout: (cwd, gitUrl, upstreamUrl) => after(() => api.updateCheckout(cwd, gitUrl, upstreamUrl)),
     cancelClone: (taskId) => api.cancelClone(taskId),
-    respondApproval: (id, decision) => api.respondApproval(id, decision),
-    setupCheckout: (taskId, cwd, takenPorts, phase, fastInstall) => api.setupCheckout(taskId, cwd, takenPorts, phase, fastInstall),
+    respondApproval: (id, decision) => after(() => api.respondApproval(id, decision)),
+    setupCheckout: (taskId, cwd, takenPorts, phase, fastInstall) => after(() => api.setupCheckout(taskId, cwd, takenPorts, phase, fastInstall)),
     findForkParent: (gitUrl) => api.findForkParent(gitUrl),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),
     changeOrigin: (oldUrl, newUrl) => api.changeOrigin(oldUrl, newUrl),
-    startDevServer: (req) => api.startDevServer(req),
+    startDevServer: (req) => after(() => api.startDevServer(req)),
     stopDevServer: (taskId) => api.stopDevServer(taskId),
-    startRunCommand: (req) => api.startRunCommand(req),
+    startRunCommand: (req) => after(() => api.startRunCommand(req)),
     stopRunCommand: (taskId) => api.stopRunCommand(taskId),
     getRepoState: (cwd, targetBranch, fetchRemotes) => api.getRepoState(cwd, targetBranch, fetchRemotes),
     refreshPlanet: (gitUrl, minutes, upstreamUrl) => api.refreshPlanet(gitUrl, minutes, upstreamUrl),
-    removeCheckout: (cwd, force) => api.removeCheckout(cwd, force),
+    removeCheckout: (cwd, force) => after(() => api.removeCheckout(cwd, force)),
     getRepoStats: (req) => api.getRepoStats(req),
     getCommitCi: (req) => api.getCommitCi(req),
     getCommitsCi: (req) => api.getCommitsCi(req),
@@ -112,7 +124,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     gitlabSignOut: (req) => api.gitlabSignOut(req),
     askProgress: (req) => api.askProgress(req),
     askAiSearch: (req) => api.askAiSearch(req),
-    interruptAgent: (taskId) => api.interruptAgent(taskId),
+    interruptAgent: (taskId) => order.interrupt(taskId, () => after(() => api.interruptAgent(taskId))),
     summarizeCommand: (req) => api.summarizeCommand(req),
     listProjectFiles: (gitUrl) => api.listProjectFiles(gitUrl),
     searchProjectContent: (req) => api.searchProjectContent(req),
@@ -125,12 +137,22 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     readCheckoutFile: (req) => api.readCheckoutFile(req),
     writeCheckoutFile: (req) => api.writeCheckoutFile(req),
     attachFile: (req) => api.attachFile(req),
-    sendPrompt: (req) => api.sendPrompt(req),
+    sendPrompt: (req) => order.send(req.taskId, () => after(() => api.sendPrompt(req))),
     sendTelemetry: (report) => api.sendTelemetry(report),
-    loadState: () => api.loadState(),
-    saveState: (json) => api.saveState(json),
+    async loadState() {
+      const role = await api.syncJoin?.()
+      if (!role) return api.loadState()
+      sharing = true
+      sync.leader = role.leader
+      api.onSyncMessage((msg) => { if (msg.kind === 'role') sync.leader = msg.leader; else void sync.receive(msg).catch(() => {}) })
+      // Only now: the store takes a platform with `shared` to be one that may have others.
+      platform.shared = { connect: (source, apply) => sync.connect(source, apply), isLeader: () => sync.leader, peers: () => sync.peers }
+      return sync.load()
+    },
+    saveState: (json) => (sharing ? sync.save(json) : api.saveState(json)),
     reportBusyAgents: (n) => api.reportBusyAgents(n),
     onCloneProgress: (cb) => api.onCloneProgress((m) => cb(m.taskId, m.line)),
     onAgentEvent: (cb) => api.onAgentEvent((m) => cb(m.taskId, m.event)),
   }
+  return platform
 }

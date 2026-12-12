@@ -56,33 +56,28 @@
  * SECURITY: this can clone repos and run an agent, so it must not be reachable by other web pages.
  * It binds to 127.0.0.1 only, rejects unexpected Host headers (DNS rebinding), rejects foreign
  * Origins, and requires a custom header (which cross-origin pages can't send without a CORS preflight).
+ *
+ * Remote mode (TUSKA_REMOTE=1 or TUSKA_HOST; see docs/remote.md) lets other machines in, behind a reverse proxy that supplies TLS.
+ * The backend still listens on 127.0.0.1 (the proxy and Vite reach it there), but now it
+ * requires a password: POST /api/auth/login { password } sets a session cookie, and everything else answers 401 without one.
+ *   GET  /api/auth/status -> { required, authenticated }
+ *   POST /api/auth/login  { password } -> 204 + cookie (401 wrong password, 429 too many attempts)
+ *   POST /api/auth/logout -> 204
+ * Any Host is accepted then (the password guards it, and a DNS-rebinding page has no cookie), but an Origin must be the page's own.
  */
 import http from 'node:http'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { ApprovalBroker, cleanAnswers, type Decision } from '../electron/approvals'
-import { findForkParent } from '../electron/github'
+import { ApprovalBroker } from '../electron/approvals'
 import { allowFile, setAuditLog } from '../electron/safeRm'
-import { AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from '../electron/agent'
-import { checkoutHistory, commitDetail, projectDir, projectHistory } from '../electron/history'
-import { summarizeCommit } from '../electron/commitSummary'
-import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from '../electron/files'
-import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from '../electron/forge'
-import { planetHeadSha } from '../electron/planet'
-import { listIssues } from '../electron/issues'
-import { createDraftReview, listPullRequests } from '../electron/pulls'
-import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from '../electron/gitlabAuth'
-import { askAiSearch, validateAiSearch } from '../electron/aiSearch'
-import { askProgress, validateProgress } from '../electron/progress'
-import { summarizeCommand, validateSummarize } from '../electron/summarize'
-import { isHarnessId } from '../electron/agentEvents'
-import { DevServerRunner, validateDevStart, validateRunStart } from '../electron/devserver'
-import { requestRestart, selfStatus, updateSelf } from '../electron/dogfood'
-import { killSetups, setupCheckout } from '../electron/setup'
-import { openFile, openFolder, openTerminal } from '../electron/tools'
-import { loadState, saveState } from '../electron/state'
-import { sendTelemetry } from '../electron/telemetry'
+import { AgentRunner } from '../electron/agent'
+import { configureGitLabAuth } from '../electron/gitlabAuth'
+import { DevServerRunner } from '../electron/devserver'
+import { killSetups } from '../electron/setup'
+import { createHttpBackend } from '../electron/httpBackend'
+import { RemoteAuth, remoteSettings } from '../electron/remoteAuth'
+import { StateHub } from '../electron/stateHub'
 import { devDataDir } from './dataDir'
 
 const PORT = Number(process.env.TUSKA_SERVER_PORT ?? 8787)
@@ -90,301 +85,41 @@ const WEB_PORT = Number(process.env.TUSKA_WEB_PORT ?? 5173)
 /** The version in package.json (a 0.0.0 placeholder in the repo; releases stamp the real one from the tag), as Electron reports it. */
 const APP_VERSION: string = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const DATA_DIR = devDataDir(fileURLToPath(new URL('..', import.meta.url)))
-const CHECKOUTS = path.join(DATA_DIR, 'checkouts')
-const STATE_FILE = path.join(DATA_DIR, 'state.json')
 setAuditLog(path.join(DATA_DIR, 'audit.log'))
 // No OS keychain here, so GitLab sign-ins are kept as plain text, readable only by the user (as `gh` and `glab` do without one).
 configureGitLabAuth({ file: path.join(DATA_DIR, 'gitlab-auth.json') })
 if (process.env.TUSKA_RESTART_FILE) allowFile(process.env.TUSKA_RESTART_FILE) // named by the supervisor, so it is ours to write
-/** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
-const DOGFOOD = process.env.TUSKA_DOGFOOD === '1'
-const SELF_DIR = process.env.TUSKA_DOGFOOD_REPO ?? fileURLToPath(new URL('..', import.meta.url))
-const MAX_BODY = 64 * 1024 * 1024
 
-const hosts = new Set(['localhost', '127.0.0.1'].flatMap((h) => [PORT, WEB_PORT].map((p) => `${h}:${p}`)))
-const origins = new Set(['localhost', '127.0.0.1'].map((h) => `http://${h}:${WEB_PORT}`))
+const remote = remoteSettings() // throws, so the backend refuses to start, if remote mode has no usable password
+const auth = remote ? new RemoteAuth(path.join(DATA_DIR, 'remote-auth.json'), remote.password) : undefined
+await auth?.ready
 
-const sseClients = new Set<http.ServerResponse>()
-function broadcast(msg: object) {
-  const line = `data: ${JSON.stringify(msg)}\n\n`
-  for (const c of sseClients) c.write(line)
-}
+// Set once the backend exists; agent events before that (none can happen) would have nowhere to go.
+let broadcast: (msg: object) => void = () => undefined
 const emitAgentEvent = (taskId: string, event: unknown) => broadcast({ kind: 'agent', taskId, event })
+const portGuardPath = fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url))
 const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
-const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
+const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath })
 const runCommands = new DevServerRunner(emitAgentEvent, { kind: 'run' })
-const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath: fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url)) })
+const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath })
 await broker.start()
 
-function readBody(req: http.IncomingMessage): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let size = 0
-    const chunks: Buffer[] = []
-    req.on('data', (c: Buffer) => {
-      size += c.length
-      if (size > MAX_BODY) { reject(new Error('Request too large')); req.destroy() } else chunks.push(c)
-    })
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-    req.on('error', reject)
-  })
-}
-
-const json = (res: http.ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
-}
-
-async function handle(req: http.IncomingMessage, res: http.ServerResponse) {
-  const url = new URL(req.url ?? '/', 'http://localhost')
-
-  if (!req.headers.host || !hosts.has(req.headers.host)) return json(res, 403, { error: 'Bad Host header' })
-  if (req.headers.origin && !origins.has(req.headers.origin)) return json(res, 403, { error: 'Bad Origin' })
-  if (req.headers['x-tuska'] !== '1' && url.pathname !== '/api/events') return json(res, 403, { error: 'Missing client header' })
-
-  if (req.method === 'GET' && url.pathname === '/api/events') {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
-    res.write(': connected\n\n')
-    // Tells the page which agents are really running, so it can tell if it missed events while disconnected.
-    res.write(`data: ${JSON.stringify({ kind: 'hello', running: runner.runningIds(), devServers: devServers.runningIds(), runs: runCommands.runningIds() })}\n\n`)
-    sseClients.add(res)
-    const ping = setInterval(() => res.write(': ping\n\n'), 20000)
-    req.on('close', () => { clearInterval(ping); sseClients.delete(res) })
-    return
-  }
-  if (req.method === 'GET' && url.pathname === '/api/info') {
-    return json(res, 200, { version: APP_VERSION, details: `dev server, data in ${DATA_DIR}`, dogfood: DOGFOOD })
-  }
-  if (req.method === 'GET' && url.pathname === '/api/state') {
-    const text = loadState(STATE_FILE)
-    return text === null ? void res.writeHead(204).end() : void res.writeHead(200, { 'content-type': 'text/plain' }).end(text)
-  }
-  if (req.method === 'PUT' && url.pathname === '/api/state') {
-    saveState(STATE_FILE, await readBody(req))
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/telemetry') {
-    // The dev server (and so dogfood) is for developing Tuska: it never uses the built-in endpoint.
-    return json(res, 200, { sent: await sendTelemetry(JSON.parse(await readBody(req)), APP_VERSION, { useDefault: false }) })
-  }
-  if (req.method === 'GET' && url.pathname === '/api/dogfood/status') {
-    if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
-    return json(res, 200, await selfStatus(SELF_DIR))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/dogfood/update') {
-    if (!DOGFOOD) return json(res, 404, { error: 'Dogfood mode is off. Start the app with `npm run dogfood`.' })
-    const result = await updateSelf(SELF_DIR)
-    requestRestart(process.env.TUSKA_RESTART_FILE, result.needsInstall) // after the pull: a failed pull leaves the running app alone
-    return json(res, 200, result)
-  }
-  if (req.method === 'POST' && url.pathname === '/api/clone') {
-    const { taskId, gitUrl, upstreamUrl } = JSON.parse(await readBody(req))
-    const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => broadcast({ kind: 'progress', taskId, line }), typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
-    return json(res, 200, { path: dest })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/update-checkout') {
-    const { cwd, gitUrl, upstreamUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, await updateCheckout(CHECKOUTS, cwd, String(gitUrl), typeof upstreamUrl === 'string' ? upstreamUrl : undefined))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/clone/cancel') {
-    cancelClone(String(JSON.parse(await readBody(req)).taskId))
-    return json(res, 200, {})
-  }
-  if (req.method === 'POST' && url.pathname === '/api/project-files') {
-    const { gitUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, { files: await listProjectFiles(CHECKOUTS, String(gitUrl)) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/project-search') {
-    const { gitUrl, query, matchCase } = JSON.parse(await readBody(req))
-    return json(res, 200, await searchProjectContent(CHECKOUTS, String(gitUrl), String(query), !!matchCase))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/project-file') {
-    const { gitUrl, path: file } = JSON.parse(await readBody(req))
-    return json(res, 200, await readProjectFile(CHECKOUTS, String(gitUrl), String(file)))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/checkout-files') {
-    const { cwd } = JSON.parse(await readBody(req))
-    return json(res, 200, { files: await listCheckoutFiles(validateCheckout(CHECKOUTS, cwd)) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/history') {
-    const { gitUrl, cwd } = JSON.parse(await readBody(req))
-    if (cwd === undefined) return json(res, 200, await projectHistory(CHECKOUTS, String(gitUrl)))
-    const dir = validateCheckout(CHECKOUTS, cwd)
-    await repairSatellite(CHECKOUTS, dir) // history needs the shared objects
-    return json(res, 200, await checkoutHistory(dir))
-  }
-  if (req.method === 'POST' && (url.pathname === '/api/commit' || url.pathname === '/api/commit-summary')) {
-    const { gitUrl, cwd, sha, harness } = JSON.parse(await readBody(req))
-    const dir = cwd === undefined ? projectDir(CHECKOUTS, String(gitUrl)) : validateCheckout(CHECKOUTS, cwd)
-    if (url.pathname === '/api/commit') return json(res, 200, await commitDetail(dir, String(sha)))
-    return json(res, 200, { summary: await summarizeCommit(dir, String(sha), isHarnessId(harness) ? harness : 'claude') })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/checkout-search') {
-    const { cwd, query, matchCase } = JSON.parse(await readBody(req))
-    return json(res, 200, await searchCheckoutContent(validateCheckout(CHECKOUTS, cwd), String(query), !!matchCase))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/checkout-file') {
-    const { cwd, path: file } = JSON.parse(await readBody(req))
-    return json(res, 200, readCheckoutFile(validateCheckout(CHECKOUTS, cwd), file))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/checkout-file-write') {
-    const { cwd, path: file, text, baseVersion, force } = JSON.parse(await readBody(req))
-    return json(res, 200, writeCheckoutFile(validateCheckout(CHECKOUTS, cwd), file, text, baseVersion, !!force))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/attach') {
-    const { cwd, name, data } = JSON.parse(await readBody(req))
-    return json(res, 200, saveAttachment(validateCheckout(CHECKOUTS, cwd), name, data))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/open-file') {
-    const { cwd, path: file } = JSON.parse(await readBody(req))
-    await openFile(resolveInCheckout(validateCheckout(CHECKOUTS, cwd), file))
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/open-folder') {
-    const { cwd } = JSON.parse(await readBody(req))
-    await openFolder(validateCheckout(CHECKOUTS, cwd))
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/open-terminal') {
-    const { cwd, command } = JSON.parse(await readBody(req))
-    await openTerminal(validateCheckout(CHECKOUTS, cwd), typeof command === 'string' ? command : undefined)
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/send') {
-    const v = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))
-    await repairSatellite(CHECKOUTS, v.req.cwd) // rebuilds the shared history if it was deleted by hand
-    runner.send(v.taskId, v.req)
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/setup') {
-    const { taskId, cwd, takenPorts, phase, fastInstall } = JSON.parse(await readBody(req))
-    const dir = validateCheckout(CHECKOUTS, cwd)
-    const taken = Array.isArray(takenPorts) ? takenPorts.filter((p: unknown): p is number => Number.isInteger(p)) : []
-    return json(res, 200, await setupCheckout(dir, { takenPorts: taken, phase: phase === 'install' || phase === 'port' ? phase : 'all', fastInstall: fastInstall === true, onProgress: (line) => broadcast({ kind: 'progress', taskId, line }) }))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/fork-parent') {
-    const { gitUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, { parent: await findForkParent(String(gitUrl)).catch(() => undefined) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/probe') {
-    const { gitUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, await probeRepo(CHECKOUTS, String(gitUrl)))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/discard-planet') {
-    const { gitUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, { removed: discardPlanet(CHECKOUTS, String(gitUrl)) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/change-origin') {
-    const { oldUrl, newUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, await changeOrigin(CHECKOUTS, String(oldUrl), String(newUrl)))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/devserver/start') {
-    const v = validateDevStart(CHECKOUTS, JSON.parse(await readBody(req)))
-    devServers.start(v.taskId, v)
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/devserver/stop') {
-    const { taskId } = JSON.parse(await readBody(req))
-    devServers.stop(String(taskId))
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/agent-check') {
-    const { harness } = JSON.parse(await readBody(req))
-    return json(res, 200, await runner.backend(isHarnessId(harness) ? harness : 'claude').check())
-  }
-  if (req.method === 'POST' && url.pathname === '/api/agent-sign-in') {
-    await signInClaude()
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/runcommand/start') {
-    const v = validateRunStart(CHECKOUTS, JSON.parse(await readBody(req)))
-    runCommands.start(v.taskId, v)
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/runcommand/stop') {
-    const { taskId } = JSON.parse(await readBody(req))
-    runCommands.stop(String(taskId))
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/approve') {
-    const { id, allow, remember, message, answers } = JSON.parse(await readBody(req))
-    const d: Decision = allow ? { allow: true, remember: !!remember, answers: cleanAnswers(answers) } : { allow: false, message: typeof message === 'string' ? message : undefined }
-    if (!broker.respond(String(id), d)) return json(res, 409, { error: 'This approval request is no longer pending.' })
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/repo-state') {
-    const { cwd, targetBranch, fetchRemotes } = JSON.parse(await readBody(req))
-    return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch, CHECKOUTS, fetchRemotes === true))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/refresh-planet') {
-    const { gitUrl, minutes, upstreamUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, { refreshed: await refreshProjectPlanet(CHECKOUTS, String(gitUrl), minutes, typeof upstreamUrl === 'string' ? upstreamUrl : undefined) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/remove-checkout') {
-    const { cwd, force } = JSON.parse(await readBody(req))
-    await removeCheckout(CHECKOUTS, cwd, force === true)
-    return void res.writeHead(204).end()
-  }
-  if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
-    const { issuesUrl, ciUrl } = JSON.parse(await readBody(req))
-    return json(res, 200, await getRepoStats(issuesUrl, ciUrl, typeof ciUrl === 'string' && ciUrl ? await planetHeadSha(CHECKOUTS, ciUrl) : undefined))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/commit-ci') {
-    const { ciUrl, sha } = JSON.parse(await readBody(req))
-    return json(res, 200, await getCommitCi(ciUrl, sha))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/commits-ci') {
-    const { ciUrl, shas } = JSON.parse(await readBody(req))
-    return json(res, 200, await getCommitsCi(ciUrl, shas))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/commits-prs') {
-    const { prUrl, shas } = JSON.parse(await readBody(req))
-    return json(res, 200, await getCommitsPrs(prUrl, shas))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/default-branch-ci') {
-    const { ciUrl, shas } = JSON.parse(await readBody(req))
-    return json(res, 200, (await getDefaultBranchCi(ciUrl, shas)) ?? null)
-  }
-  if (req.method === 'POST' && url.pathname === '/api/summarize') {
-    return json(res, 200, { summary: await summarizeCommand(validateSummarize(JSON.parse(await readBody(req)))) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/search') {
-    return json(res, 200, { answer: await askAiSearch(validateAiSearch(JSON.parse(await readBody(req)))) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/progress') {
-    return json(res, 200, { answer: await askProgress(validateProgress(JSON.parse(await readBody(req)))) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/interrupt') {
-    const { taskId } = JSON.parse(await readBody(req))
-    if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
-    return json(res, 200, { interrupted: runner.interrupt(String(taskId)) })
-  }
-  if (req.method === 'POST' && url.pathname === '/api/ci-runs') {
-    return json(res, 200, await listCiRuns(JSON.parse(await readBody(req))))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/issues') {
-    return json(res, 200, await listIssues(JSON.parse(await readBody(req))))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/pulls/draft-review') {
-    return json(res, 200, await createDraftReview(JSON.parse(await readBody(req))))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/pulls') {
-    return json(res, 200, await listPullRequests(JSON.parse(await readBody(req))))
-  }
-  if (req.method === 'GET' && url.pathname === '/api/gitlab/accounts') {
-    return json(res, 200, gitlabAccounts())
-  }
-  if (req.method === 'POST' && url.pathname === '/api/gitlab/sign-in') {
-    return json(res, 200, await startGitLabSignIn(JSON.parse(await readBody(req))))
-  }
-  if (req.method === 'POST' && url.pathname === '/api/gitlab/sign-out') {
-    await gitlabSignOut(JSON.parse(await readBody(req)))
-    return void res.writeHead(204).end()
-  }
-  json(res, 404, { error: 'Not found' })
-}
-
-const server = http.createServer((req, res) => {
-  handle(req, res).catch((e) => { if (!res.headersSent) json(res, 400, { error: String(e?.message ?? e) }) })
+const backend = createHttpBackend({
+  checkouts: path.join(DATA_DIR, 'checkouts'),
+  hub: new StateHub(path.join(DATA_DIR, 'state.json')),
+  details: `dev server, data in ${DATA_DIR}`,
+  appVersion: APP_VERSION,
+  /** Dogfood mode (`npm run dogfood`): the app may pull its own repository and restart. TUSKA_DOGFOOD_REPO is for tests. */
+  dogfood: process.env.TUSKA_DOGFOOD === '1',
+  selfDir: process.env.TUSKA_DOGFOOD_REPO ?? fileURLToPath(new URL('..', import.meta.url)),
+  telemetryDefault: false,
+  runner, broker, runCommands, devServers, auth,
+  hosts: new Set(['localhost', '127.0.0.1'].flatMap((h) => [PORT, WEB_PORT].map((p) => `${h}:${p}`))),
+  origins: new Set(['localhost', '127.0.0.1'].map((h) => `http://${h}:${WEB_PORT}`)),
 })
+broadcast = backend.broadcast
+
+const server = http.createServer(backend.listener)
 server.listen(PORT, '127.0.0.1', () => console.log(`[dev-server] http://127.0.0.1:${PORT}  data: ${DATA_DIR}`))
 process.on('SIGINT', () => { runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop(); process.exit(0) })
 process.on('SIGTERM', () => { runner.killAll(); devServers.killAll(); runCommands.killAll(); killSetups(); broker.stop(); process.exit(0) })

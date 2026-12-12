@@ -578,6 +578,12 @@ export const en = {
   'gitlab.retry': 'Start again',
   'gitlab.signInShort': 'Sign in to GitLab',
   'gitlab.anon': 'anonymous (public projects only)',
+  'signin.intro': 'This Tuska is shared over the network. Enter its password to continue.',
+  'signin.password': 'Password',
+  'signin.submit': 'Sign in',
+  'signin.wrong': 'That password is not right.',
+  'signin.throttled': 'Too many wrong passwords. Try again in {minutes} min.',
+  'signin.error': 'Could not reach Tuska. Check the connection and try again.',
 } as const
 
 export type MessageKey = keyof typeof en

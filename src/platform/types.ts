@@ -476,6 +476,16 @@ export interface Platform {
   /** App state as JSON text, or null on first run. */
   loadState(): Promise<string | null>
   saveState(json: string): Promise<void>
+  /**
+   * Set where several clients may share the state (the browser, and Electron in remote mode): see src/platform/sync.ts.
+   * `connect` gives it the app's state and a way to apply others' changes; only the leader runs background work.
+   */
+  shared?: {
+    connect(source: () => string, apply: (ops: import('../../electron/stateOps').Op[]) => void): void
+    isLeader(): boolean
+    /** How many others were sharing the state when it was loaded. */
+    peers(): number
+  }
   /** Streams raw agent events (Claude stream-json plus `process_exit`). Returns an unsubscribe. */
   onAgentEvent(cb: (taskId: string, event: AgentEvent) => void): () => void
 }

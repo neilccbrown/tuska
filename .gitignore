@@ -6,6 +6,7 @@
 
 # Test output (the e2e run builds its fixtures and data under tests/.tmp)
 /tests/.tmp
+/tests/.tmp-lan
 /test-results
 /playwright-report
 /blob-report
