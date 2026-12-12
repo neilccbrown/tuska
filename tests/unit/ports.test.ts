@@ -14,8 +14,10 @@ afterEach(async () => {
 const alloc = async (taken: number[] = [], range?: [number, number]) => { const p = await allocatePort(taken, range); allocated.push(p); return p }
 
 describe('allocatePort', () => {
-  // A small private range keeps these tests away from ports other software on the machine might be using.
-  const R: [number, number] = [47300, 47320]
+  // A small private range keeps these tests away from ports other software on the machine might be using. It is below
+  // the ports systems give to outgoing connections (32768 up on Linux, 49152 up elsewhere), or one of the other tests'
+  // connections can be holding a port here just when we want to listen on it.
+  const R: [number, number] = [27300, 27320]
 
   it('gives the lowest free port in the range', async () => {
     expect(await alloc([], R)).toBe(R[0])
@@ -59,14 +61,14 @@ describe('allocatePort', () => {
 
 describe('isPortFree', () => {
   it('says yes for an unused port and no for a used one', async () => {
-    expect(await isPortFree(47330)).toBe(true)
-    await occupy(47330)
-    expect(await isPortFree(47330)).toBe(false)
+    expect(await isPortFree(27330)).toBe(true)
+    await occupy(27330)
+    expect(await isPortFree(27330)).toBe(false)
   })
   it('only ever listens on loopback, so Windows never asks to let the app through its firewall', async () => {
     const listen = vi.spyOn(net.Server.prototype, 'listen')
     try {
-      await isPortFree(47331)
+      await isPortFree(27331)
       const hosts = listen.mock.calls.map((args) => args[1])
       expect(hosts.length).toBeGreaterThan(0)
       for (const host of hosts) expect(['127.0.0.1', '::1']).toContain(host)
