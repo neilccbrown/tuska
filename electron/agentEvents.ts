@@ -60,7 +60,12 @@ export interface QuotaEvent {
   sevenDay?: QuotaWindow
   /** Weekly limits that apply to one model only. Present (perhaps empty) when the source lists them all; absent when it says nothing about them. */
   modelWeeks?: (QuotaWindow & { model: string })[]
+  /** Usage credits bought on top of the plan. Null when they are turned off; absent when the source says nothing about them. */
+  extraUsage?: ExtraUsage | null
 }
+
+/** This month's usage credits, in whole units of `currency`. No `limit` when none is set. */
+export interface ExtraUsage { used: number; limit?: number; currency: string }
 
 /**
  * What a non-Claude harness (or a Claude credit plan) reports about the account's allowance: any number of windows

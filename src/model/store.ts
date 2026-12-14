@@ -1182,16 +1182,16 @@ function beginRun(taskId: string) {
 
 let refreshingModelWeeks = false
 /**
- * A run's own events say nothing about one-model weekly limits, so ask again after one, if the account has any. Only
- * those are taken from the answer: the run has already reported the other windows, more finely.
+ * A run's own events say nothing about one-model weekly limits or usage credits, so ask again after one, if the account
+ * has either. Only those are taken from the answer: the run has already reported the other windows, more finely.
  */
 function refreshModelWeeks() {
-  if (!usage.value.modelWeeks || !platform.probeUsage || refreshingModelWeeks) return
+  if (!(usage.value.modelWeeks || usage.value.extraUsage) || !platform.probeUsage || refreshingModelWeeks) return
   refreshingModelWeeks = true
   platform.probeUsage('claude').then((events) => {
     for (const ev of events) {
       const reading = ev.type === 'quota' ? readingFromEvent(ev, Date.now()) : undefined
-      if (reading?.modelWeeks) recordReading(usage.value, { modelWeeks: reading.modelWeeks })
+      if (reading) recordReading(usage.value, { modelWeeks: reading.modelWeeks, extraUsage: reading.extraUsage })
     }
   }).catch(() => { /* keep the last reading */ }).finally(() => { refreshingModelWeeks = false })
 }

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { locale, t } from '../i18n'
 import { usage } from '../model/store'
-import { burnRate, dayRate, formatDuration, formatUsd, paceLevel, SEVEN_DAYS_S, windowExpired, windowLabel, windowProgress, type Allowance, type HarnessKey, type UsageWindow } from '../model/usage'
+import { burnRate, dayRate, formatDuration, formatMoney, formatUsd, paceLevel, SEVEN_DAYS_S, windowExpired, windowLabel, windowProgress, type Allowance, type HarnessKey, type UsageWindow } from '../model/usage'
 
 /** False when Claude Code is not installed: its block would only ever say "no reading yet". */
 withDefaults(defineProps<{ showClaude?: boolean }>(), { showClaude: true })
@@ -77,6 +77,18 @@ const creditsTitle = computed(() =>
 
 // Claude's one-model weekly limits, drawn like the other harnesses' rows.
 const modelRows = computed(() => rowsFor({ at: 0, windows: (usage.value.modelWeeks ?? []).map((m) => ({ label: m.model, utilization: m.utilization, resetsAt: m.resetsAt, minutes: SEVEN_DAYS_S / 60 })) }, 'model'))
+
+// Claude's usage credits: what this month's spend is of the limit, if one is set.
+const extra = computed(() => usage.value.extraUsage)
+const extraRow = computed(() => {
+  const e = extra.value
+  if (!e) return undefined
+  const used = formatMoney(e.used, e.currency)
+  if (e.limit === undefined) return { text: `${used} ${t('usage.spent')}`, title: t('usage.extraTitle', { used }), pct: undefined, level: 'ok' }
+  const limit = formatMoney(e.limit, e.currency)
+  const share = e.limit > 0 ? Math.min(100, Math.round((e.used / e.limit) * 100)) : 100
+  return { text: `${used}/${limit}`, title: t('usage.extraLimitTitle', { used, limit }), pct: share, level: share >= 90 ? 'high' : share >= 75 ? 'mid' : 'ok' }
+})
 
 interface Row { key: string; label: string; pct: number; elapsed?: number; level: string; title: string; reset?: string }
 interface Block { id: HarnessKey; name: string; rows: Row[]; credits?: string; plan?: string }
@@ -163,6 +175,13 @@ const weekPaceTitle = computed(() => paceTitle(seven.value, weekRate.value, 'day
         <span v-if="r.elapsed !== undefined" class="track time"><span class="fill" :style="{ width: r.elapsed + '%' }" /></span>
       </span>
       <span class="pct" :title="r.title">{{ r.pct }}{{ r.elapsed !== undefined ? '/' + r.elapsed : '' }}%</span>
+    </div>
+    <div v-if="extraRow" class="line extra">
+      <span class="label" :title="extraRow.title">{{ extra?.currency === 'USD' ? '$' : '¤' }}</span>
+      <span v-if="extraRow.pct !== undefined" class="bars" :class="extraRow.level" :title="extraRow.title" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="extraRow.pct" :aria-label="t('usage.extraCredits')">
+        <span class="track use"><span class="fill" :style="{ width: extraRow.pct + '%' }" /></span>
+      </span>
+      <span class="pct" :title="extraRow.title">{{ extraRow.text }}</span>
     </div>
     </div>
   </div>

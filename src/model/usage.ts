@@ -22,11 +22,16 @@ export interface UsageWindow {
 
 export type ModelWindow = UsageWindow & { model: string }
 
+/** This month's usage credits, in whole units of `currency`. No `limit` when none is set. */
+export interface ExtraUsage { used: number; limit?: number; currency: string }
+
 export interface UsageState {
   fiveHour?: UsageWindow
   sevenDay?: UsageWindow
   /** Weekly limits for one model only (e.g. Fable), for accounts that have them. */
   modelWeeks?: ModelWindow[]
+  /** Claude's usage credits, when they are turned on. */
+  extraUsage?: ExtraUsage
   /** The 5-hour reading at the end of the previous run: the baseline for measuring the next run. */
   lastRunEnd?: UsageWindow
   /** Recent 5-hour readings (oldest first, at most an hour and a bit old), used to measure the recent pace. */
@@ -78,6 +83,10 @@ export function windowLabel(minutes: number): string {
 /** "$12.40", "$0.07", "$130". */
 export const formatUsd = (usd: number) => `$${usd < 100 ? usd.toFixed(2) : Math.round(usd)}`
 
+/** An amount of usage credits in its own currency: "$10.11", "€40.00". */
+export const formatMoney = (amount: number, currency: string) =>
+  new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(amount)
+
 export const emptyUsage = (): UsageState => ({ calibration: { costUsd: 0, points: 0 } })
 
 /** Calibration needs this much observed movement before its estimates are shown. */
@@ -86,12 +95,15 @@ export const MIN_COST_USD = 0.25
 /** Only compare two runs this close together; across a long gap other usage is likely to have moved the meter too. */
 export const MAX_PAIR_GAP_MS = 15 * 60_000
 
-type Reading = { fiveHour?: UsageWindow; sevenDay?: UsageWindow; modelWeeks?: ModelWindow[] }
+type Reading = { fiveHour?: UsageWindow; sevenDay?: UsageWindow; modelWeeks?: ModelWindow[]; extraUsage?: ExtraUsage | null }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
+export const isExtraUsage = (x: any): x is ExtraUsage =>
+  num(x?.used) && (x.limit === undefined || num(x.limit)) && /^[A-Z]{3}$/.test(x.currency)
+
 /** Extracts readings from a `quota` event; undefined if it carries none. */
-export function readingFromEvent(ev: { fiveHour?: { utilization: number; resetsAt: number }; sevenDay?: { utilization: number; resetsAt: number }; modelWeeks?: { model: string; utilization: number; resetsAt: number }[] } | null | undefined, now: number): Reading | undefined {
+export function readingFromEvent(ev: { fiveHour?: { utilization: number; resetsAt: number }; sevenDay?: { utilization: number; resetsAt: number }; modelWeeks?: { model: string; utilization: number; resetsAt: number }[]; extraUsage?: ExtraUsage | null } | null | undefined, now: number): Reading | undefined {
   const read = (x: { utilization: number; resetsAt: number } | undefined): UsageWindow | undefined =>
     num(x?.utilization) && num(x?.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt, at: now } : undefined
   const fiveHour = read(ev?.fiveHour)
@@ -99,7 +111,8 @@ export function readingFromEvent(ev: { fiveHour?: { utilization: number; resetsA
   const modelWeeks = Array.isArray(ev?.modelWeeks)
     ? ev.modelWeeks.flatMap((m) => { const w = read(m); return w && typeof m.model === 'string' ? [{ model: m.model, ...w }] : [] })
     : undefined
-  return fiveHour || sevenDay || modelWeeks ? { fiveHour, sevenDay, modelWeeks } : undefined
+  const extra = ev?.extraUsage === null || isExtraUsage(ev?.extraUsage) ? ev.extraUsage : undefined
+  return fiveHour || sevenDay || modelWeeks || extra !== undefined ? { fiveHour, sevenDay, modelWeeks, extraUsage: extra } : undefined
 }
 
 /** How far back the recent pace looks. */
@@ -113,6 +126,7 @@ const HISTORY_MS = RATE_WINDOW_MS + 15 * 60_000
 
 export function recordReading(state: UsageState, r: Reading) {
   if (r.modelWeeks) state.modelWeeks = r.modelWeeks.length ? r.modelWeeks : undefined
+  if (r.extraUsage !== undefined) state.extraUsage = r.extraUsage ?? undefined
   if (r.fiveHour) {
     state.fiveHour = r.fiveHour
     const at = r.fiveHour.at

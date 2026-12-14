@@ -24,6 +24,13 @@ describe('Claude /usage output', () => {
     expect(ev).toMatchObject({ modelWeeks: [{ model: 'Fable', utilization: 0.78, resetsAt: Date.parse(at) / 1000 }] })
     expect((ev as { modelWeeks: unknown[] }).modelWeeks).toHaveLength(1)
   })
+  it('reads usage credits, given in cents, and says when they are off', () => {
+    const read = (extra_usage: unknown) => quotaFromUsageOutput(JSON.stringify({ usage_report: { rate_limits: { ...report.usage_report.rate_limits, extra_usage } } }))[0]
+    expect(read({ is_enabled: true, monthly_limit: 4000, used_credits: 1011, utilization: 25.275, currency: 'USD' })).toMatchObject({ extraUsage: { used: 10.11, limit: 40, currency: 'USD' } })
+    expect(read({ is_enabled: true, monthly_limit: null, used_credits: 500, currency: 'JPY' })).toMatchObject({ extraUsage: { used: 500, limit: undefined, currency: 'JPY' } })
+    expect(read({ is_enabled: false })).toMatchObject({ extraUsage: null })
+    expect(read(undefined)).not.toHaveProperty('extraUsage')
+  })
   it('gives nothing for output without a report (signed out, API key, errors)', () => {
     expect(quotaFromUsageOutput('')).toEqual([])
     expect(quotaFromUsageOutput('not json\n{"type":"result"}')).toEqual([])

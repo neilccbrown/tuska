@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '../agentEvents'
+import { HARNESSES, summarizeInput, type AgentEvent, type ExtraUsage, type AgentTokens } from '../agentEvents'
 import { command, desktopClaude, resolveBinary } from '../bin'
 import { readCommandDescriptions, readDefaultEffort } from '../commands'
 import { buildEnv } from '../env'
@@ -172,16 +172,31 @@ function quotaWindow(x: any): { utilization: number; resetsAt: number } | undefi
   return finite(x?.utilization) && finite(x?.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt } : undefined
 }
 
+/** The report's `extra_usage`, whose amounts are in the currency's minor units (cents). Undefined if unreadable. */
+function extraUsage(x: any): ExtraUsage | null | undefined {
+  if (x?.is_enabled === false) return null
+  if (x?.is_enabled !== true || !finite(x.used_credits)) return undefined
+  let currency = 'USD'
+  let digits = 2
+  try {
+    digits = new Intl.NumberFormat('en', { style: 'currency', currency: x.currency }).resolvedOptions().maximumFractionDigits ?? 2
+    currency = x.currency
+  } catch { /* no usable currency code: take it as dollars */ }
+  const units = (v: number) => v / 10 ** digits
+  return { used: units(x.used_credits), limit: finite(x.monthly_limit) ? units(x.monthly_limit) : undefined, currency }
+}
+
 /**
  * Reads the output of `claude -p /usage --output-format stream-json`: the account's 5-hour ("session") and 7-day
- * ("weekly_all") utilisation in whole percent, with when each resets, plus any one-model weekly limits ("weekly_scoped"),
- * as a quota event. Pure.
+ * ("weekly_all") utilisation in whole percent, with when each resets, plus any one-model weekly limits ("weekly_scoped")
+ * and the usage credits, as a quota event. Pure.
  */
 export function quotaFromUsageOutput(stdout: string): AgentEvent[] {
   for (const line of stdout.split('\n')) {
     if (!line.includes('"usage_report"')) continue
-    let limits: any
-    try { limits = JSON.parse(line)?.usage_report?.rate_limits?.limits } catch { continue }
+    let rateLimits: any
+    try { rateLimits = JSON.parse(line)?.usage_report?.rate_limits } catch { continue }
+    const limits = rateLimits?.limits
     if (!Array.isArray(limits)) continue
     const read = (l: any) => {
       const resetsAt = Date.parse(String(l?.resets_at ?? '')) / 1000
@@ -195,7 +210,8 @@ export function quotaFromUsageOutput(stdout: string): AgentEvent[] {
       const w = l?.kind === 'weekly_scoped' && typeof model === 'string' && model ? read(l) : undefined
       return w ? [{ model: model as string, ...w }] : []
     })
-    return fiveHour || sevenDay || modelWeeks.length ? [{ type: 'quota', fiveHour, sevenDay, modelWeeks }] : []
+    const extra = extraUsage(rateLimits.extra_usage)
+    return fiveHour || sevenDay || modelWeeks.length || extra ? [{ type: 'quota', fiveHour, sevenDay, modelWeeks, ...(extra !== undefined && { extraUsage: extra }) }] : []
   }
   return []
 }
