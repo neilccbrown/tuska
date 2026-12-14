@@ -86,9 +86,11 @@ test('the agent can be changed until the first message is sent, and is then fixe
   const agent = page.getByTestId('agent-select')
   await expect(agent).toBeEnabled()
   await agent.selectOption('codex')
-  await expect(page.getByTestId('model-select')).toBeHidden() // Claude's model and effort do not apply to Codex
+  const model = page.getByTestId('model-select')
+  await expect(model.locator('option')).toHaveText(['Model: Default', 'Model: fake-big', 'Model: fake-small']) // Codex's own
+  await model.selectOption('fake-small')
   await agent.selectOption('claude')
-  await expect(page.getByTestId('model-select')).toBeVisible()
+  await expect(model).toHaveValue('sonnet') // Codex's choice does not carry over
   await ask(page, 'hello', false)
   await expect(agent).toBeDisabled()
 })

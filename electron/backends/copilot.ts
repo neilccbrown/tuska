@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
+import { HARNESSES, type AgentEvent, type AgentModel, type AgentTokens } from '../agentEvents'
 import { resolveBinary, shimTarget } from '../bin'
 import type { DirectRun } from '../approvals'
 import { buildEnv } from '../env'
@@ -22,6 +22,7 @@ export interface CopilotClientLike {
   stop(): Promise<unknown>
   getAuthStatus(): Promise<{ isAuthenticated: boolean; statusMessage?: string }>
   rpc?: { account: { getQuota(params: Record<string, never>): Promise<{ quotaSnapshots?: unknown }> } }
+  listModels?(): Promise<{ id: string; supportedReasoningEfforts?: string[]; policy?: { state?: string } }[]>
   createSession(options: Record<string, unknown>): Promise<CopilotSessionLike>
   resumeSession(sessionId: string, options: Record<string, unknown>): Promise<CopilotSessionLike>
 }
@@ -228,7 +229,19 @@ export class CopilotBackend implements AgentBackend {
   }
 
   /** The account's quotas as the runtime reports them (`account.getQuota`), without a session or a prompt. Nothing if there is no Copilot CLI. */
-  async probeUsage(): Promise<AgentEvent[]> {
+  probeUsage(): Promise<AgentEvent[]> {
+    return this.ask(async (client) => allowanceFromQuota((await client.rpc?.account.getQuota({}))?.quotaSnapshots))
+  }
+
+  /** The models the account may pick. None where Copilot only offers to choose for itself, as some plans do. */
+  listModels(): Promise<AgentModel[]> {
+    return this.ask(async (client) => ((await client.listModels?.()) ?? [])
+      .filter((m) => m.id && m.id !== 'auto' && m.policy?.state !== 'disabled')
+      .map((m) => ({ id: m.id, efforts: m.supportedReasoningEfforts ?? [] })))
+  }
+
+  /** Starts a runtime, asks it one thing and stops it again. Empty if there is no CLI, nobody is signed in, or it fails. */
+  private async ask<T>(question: (client: CopilotClientLike) => Promise<T[]>): Promise<T[]> {
     if (!resolveCopilot(process.env, this.find)) return []
     let client: CopilotClientLike | undefined
     try {
@@ -236,8 +249,7 @@ export class CopilotBackend implements AgentBackend {
       client = new sdk.CopilotClient({ mode: 'coding-agent', runtime: sdk.RuntimeConnection.forSpawnedStdio({ path: resolveCopilot(process.env, this.find), env: copilotEnv(undefined, undefined) }) })
       await client.start()
       if (!(await client.getAuthStatus()).isAuthenticated) return []
-      const q = await client.rpc?.account.getQuota({})
-      return allowanceFromQuota(q?.quotaSnapshots)
+      return await question(client)
     } catch {
       return []
     } finally {

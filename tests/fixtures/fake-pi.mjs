@@ -60,14 +60,16 @@ const ctx = {
 
 // Load the extension as pi would.
 const handlers = {}
-const extension = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(value('--extension'), 'utf8'))}`)
-extension.default({ on: (name, fn) => { handlers[name] = fn } })
+if (value('--extension')) {
+  const extension = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(value('--extension'), 'utf8'))}`)
+  extension.default({ on: (name, fn) => { handlers[name] = fn } })
+}
 
 const sessionId = value('--session-id')
 const marker = `${process.cwd()}/.git/fake-pi-${sessionId}`
 const resumed = fs.existsSync(marker)
 if (!resumed) console.error(`Warning: No project session found with id '${sessionId}'; creating a new session with that id.`)
-if (mode !== 'no-gate') handlers.session_start({}, ctx)
+if (mode !== 'no-gate') handlers.session_start?.({}, ctx)
 
 const usage = { input: 1000, output: 20, cacheRead: 5, cacheWrite: 0, cost: { total: 0.01 } }
 const reply = (content, stopReason = 'stop', extra = {}) => out({ type: 'message_end', message: { role: 'assistant', content, usage, stopReason, ...extra } })
@@ -122,6 +124,7 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
     const record = JSON.parse(buf.slice(0, nl))
     buf = buf.slice(nl + 1)
     if (record.type === 'get_state') out({ id: record.id, type: 'response', command: 'get_state', success: true, data: { model: mode === 'no-models' ? { id: 'unknown', provider: 'unknown' } : { id: 'fake-model', provider: 'fake' } } })
+    else if (record.type === 'get_available_models') out({ id: record.id, type: 'response', command: 'get_available_models', success: true, data: { models: mode === 'no-models' ? [] : [{ provider: 'fake', id: 'fake-model', reasoning: true, thinkingLevelMap: { minimal: null, max: 'max' } }, { provider: 'fake', id: 'plain', reasoning: false }] } })
     else if (record.type === 'prompt') void prompt(record.id, record.message, record.images)
     else if (record.type === 'extension_ui_response') pending.get(record.id)?.(record.cancelled ? { cancelled: true } : { value: record.value })
     else if (record.type === 'abort') aborted()

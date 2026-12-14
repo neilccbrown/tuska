@@ -300,6 +300,10 @@ export function createHttpBackend(ctx: HttpBackendContext) {
       const { harness } = JSON.parse(await readBody(req))
       return json(res, 200, await runner.backend(isHarnessId(harness) ? harness : 'claude').check())
     }
+    if (req.method === 'POST' && url.pathname === '/api/agent-models') {
+      const { harness } = JSON.parse(await readBody(req))
+      return json(res, 200, await runner.listModels(isHarnessId(harness) ? harness : 'claude'))
+    }
     if (req.method === 'POST' && url.pathname === '/api/agent-sign-in') {
       await signInClaude()
       return void res.writeHead(204).end()

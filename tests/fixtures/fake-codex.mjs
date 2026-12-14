@@ -24,6 +24,28 @@ if (args[0] === 'login' && args[1] === 'status') {
   console.error('Logged in using ChatGPT'); process.exit(0)
 }
 
+// The app server: only the model list, which is all the app asks of the fake.
+if (args[0] === 'app-server') {
+  const efforts = (...all) => all.map((reasoningEffort) => ({ reasoningEffort }))
+  const models = [
+    { model: 'fake-big', isDefault: true, supportedReasoningEfforts: efforts('low', 'high', 'ultra') },
+    { model: 'fake-small', supportedReasoningEfforts: efforts('minimal', 'low') },
+    { model: 'fake-hidden', hidden: true, supportedReasoningEfforts: [] },
+  ]
+  let pending = ''
+  process.stdin.setEncoding('utf8').on('data', (chunk) => {
+    pending += chunk
+    let nl
+    while ((nl = pending.indexOf('\n')) >= 0) {
+      const { id, method } = JSON.parse(pending.slice(0, nl))
+      pending = pending.slice(nl + 1)
+      if (id !== undefined) console.log(JSON.stringify({ id, result: method === 'model/list' ? { data: models, nextCursor: null } : {} }))
+    }
+  })
+  await new Promise((resolve) => process.stdin.on('end', resolve))
+  process.exit(0)
+}
+
 const resumed = args[1] === 'resume'
 const prompt = fs.readFileSync(0, 'utf8')
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
@@ -58,7 +80,7 @@ if (/<search_query>/.test(prompt)) {
 let reply = `Session was ${resumed ? 'resumed' : 'new'}. The request was: ${prompt.trim().split('\n')[0]}`
 if (/which args/.test(prompt)) {
   reply += `\nCommand: ${args.slice(0, 3).join(' ')}\nCwd: ${process.cwd()}\nC flag: ${args.includes('-C') ? args[args.indexOf('-C') + 1] : 'none'}`
-  for (const k of ['sandbox_mode', 'approval_policy', 'sandbox_workspace_write.writable_roots', 'sandbox_workspace_write.network_access', 'model'])
+  for (const k of ['sandbox_mode', 'approval_policy', 'sandbox_workspace_write.writable_roots', 'sandbox_workspace_write.network_access', 'model', 'model_reasoning_effort'])
     reply += `\n${k}: ${setting(k) ?? 'unset'}`
   reply += `\nInstructions mention task-meta: ${/task-meta/.test(setting('developer_instructions') ?? '')}`
   reply += `\nInstructions mention port: ${/own dev-server port/.test(setting('developer_instructions') ?? '')}`

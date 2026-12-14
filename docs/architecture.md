@@ -29,7 +29,7 @@ exposes the same calls over HTTP (commands) and Server-Sent Events (progress and
 ## Agent runs
 
 A coding harness is a *backend* (`electron/backends/types.ts`): it starts one prompt's run, reports what the agent says as
-harness-neutral events, and says what it can do (`capabilities`: usage meter, cost, effort, slash commands, approvals, inline images).
+harness-neutral events, and says what it can do (`capabilities`: usage meter, cost, slash commands, approvals, inline images).
 `AgentRunner` in `electron/agent.ts` does what is common to all of them (one run per task at a time, interrupts, noticing a
 push). Claude Code is the only backend so far (`electron/backends/claude.ts`).
 
@@ -48,7 +48,8 @@ and so on). [`src/model/display.ts`](../src/model/display.ts) decides whether ea
 
 A project chooses its coding agent (Settings, AI tab); each new task takes that choice and keeps it, because a session
 belongs to one agent. `HARNESSES` in `electron/agentEvents.ts` lists them with their `capabilities`, and the interface
-hides what an agent lacks (the model and effort choices are Claude's, so they are hidden for Copilot).
+hides what an agent lacks (there are no slash commands for Copilot). Model and effort are kept per agent: Claude's are fixed lists, and the others
+are asked for theirs (`listModels`), so an agent that offers no choice shows no dropdown.
 
 - **Claude Code** (`electron/backends/claude.ts`): one `claude -p` process per prompt, as above.
 - **GitHub Copilot** (`electron/backends/copilot.ts`): one Copilot CLI process per prompt, through

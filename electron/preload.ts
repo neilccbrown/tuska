@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkForUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
   checkAgent: (harness?: string) => ipcRenderer.invoke('agent:check', harness),
   signInClaude: () => ipcRenderer.invoke('agent:sign-in'),
+  listModels: (harness: string) => ipcRenderer.invoke('agent:models', harness),
   probeUsage: (harness?: string) => ipcRenderer.invoke('agent:usage', harness),
   cloneRepo: (taskId: string, gitUrl: string, upstreamUrl?: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl, upstreamUrl),
   updateCheckout: (cwd: string, gitUrl: string, upstreamUrl?: string) => ipcRenderer.invoke('repo:update', cwd, gitUrl, upstreamUrl),

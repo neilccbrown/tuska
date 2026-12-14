@@ -284,8 +284,8 @@ export interface Project {
   prompts?: { upload?: string; instructions?: string }
   /** The coding agent new tasks in this project use. Claude Code when absent. */
   harness?: HarnessId
-  /** Model and effort that override the central defaults in Settings, for this project's tasks. '' means Claude's own default. */
-  ai?: { model?: string; effort?: string }
+  /** Model and effort that override the central defaults in Settings, for this project's tasks, per coding agent. '' means the agent's own default. */
+  ai?: import('./settings').AiOverrideSettings
   /** Tool settings that override the central ones in Settings, for this project only. */
   tools?: { terminalCommand?: string }
   /** Branch the +N/-X change counts are measured against (per project; blank means upstream/main). */

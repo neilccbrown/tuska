@@ -1,6 +1,6 @@
 import { SyncClient, orderedSends, type SyncMessage } from './sync'
 import type { Op } from '../../electron/stateOps'
-import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
+import type { AgentEvent, AgentModel, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
 import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
 
@@ -8,6 +8,7 @@ interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
   signInClaude(): Promise<void>
   probeUsage(harness?: HarnessId): Promise<AgentEvent[]>
+  listModels(harness: HarnessId): Promise<AgentModel[]>
   checkForUpdate(): Promise<{ version: string; url: string } | null>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
   cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string): Promise<string>
@@ -91,6 +92,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     checkAgent: (harness) => api.checkAgent(harness),
     signInClaude: () => api.signInClaude(),
     probeUsage: (harness) => api.probeUsage(harness),
+    listModels: (harness) => api.listModels(harness),
     cloneRepo: (taskId, gitUrl, upstreamUrl) => after(() => api.cloneRepo(taskId, gitUrl, upstreamUrl)),
     updateCheckout: (cwd, gitUrl, upstreamUrl) => after(() => api.updateCheckout(cwd, gitUrl, upstreamUrl)),
     cancelClone: (taskId) => api.cancelClone(taskId),

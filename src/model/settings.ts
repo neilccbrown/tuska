@@ -1,5 +1,7 @@
 import { ref, watch } from 'vue'
 import { isHarnessId, type HarnessId } from '../../electron/agentEvents'
+import { HARNESS_IDS } from './harness'
+import { MODEL_VALUE } from '../../electron/modelValue'
 import { ENGAGE_INSTRUCTIONS, type EngageStarter } from './engage'
 import { DEFAULT_REVIEW_PROMPT } from './taskTypes'
 import { readBoolPref, readJsonPref, readPref, writeBoolPref, writeJsonPref, writePref } from './uiPrefs'
@@ -231,10 +233,20 @@ const AI_KEY = 'tuska.ai'
 const CLAUDE_DEFAULT_KEY = 'tuska.claudeDefaultModel'
 
 export interface AiChoice { model: string; effort: string }
-type AiOverrides = { ai?: Partial<AiChoice>; }
+type OtherAgent = Exclude<HarnessId, 'claude'>
+/** Claude's choice, with the other agents' alongside it (the shape that was saved when there was only Claude). */
+export type AiSettings = AiChoice & Partial<Record<OtherAgent, AiChoice>>
+export type AiOverrideSettings = Partial<AiChoice> & Partial<Record<OtherAgent, Partial<AiChoice>>>
+type AiOverrides = { ai?: AiOverrideSettings }
 
-const validModel = (v: unknown): string => (typeof v === 'string' && (MODEL_CHOICES as readonly string[]).includes(v) ? v : '')
-const validEffort = (v: unknown): string => (typeof v === 'string' && (EFFORT_CHOICES as readonly string[]).includes(v) ? v : '')
+const isOneOf = (list: readonly string[], v: unknown): v is string => typeof v === 'string' && list.includes(v)
+
+// Other agents offer whatever their CLI says, so only the form of a value is checked. A Claude alias means nothing to them.
+const validModel = (v: unknown, agent: HarnessId = 'claude'): string =>
+  agent === 'claude' ? (isOneOf(MODEL_CHOICES, v) ? v : '')
+  : typeof v === 'string' && MODEL_VALUE.test(v) && !isOneOf(MODEL_CHOICES, v) ? v : ''
+const validEffort = (v: unknown, agent: HarnessId = 'claude'): string =>
+  agent === 'claude' ? (isOneOf(EFFORT_CHOICES, v) ? v : '') : typeof v === 'string' && /^[a-z]{1,16}$/.test(v) ? v : ''
 
 /** What a fresh install starts with: Sonnet, or if that is not on offer the third most powerful model (the list is ordered most powerful first), at medium effort. */
 export const INITIAL_AI: AiChoice = {
@@ -242,23 +254,67 @@ export const INITIAL_AI: AiChoice = {
   effort: 'medium',
 }
 
-function loadAi(): AiChoice {
+function loadAi(): AiSettings {
   const raw = readJsonPref(AI_KEY)
   if (!raw || typeof raw !== 'object') return { ...INITIAL_AI } // never saved, or damaged
-  const saved = raw as Record<string, unknown>
-  return { model: validModel(saved.model), effort: validEffort(saved.effort) }
+  const saved = raw as Record<string, any>
+  const out: AiSettings = { model: validModel(saved.model), effort: validEffort(saved.effort) }
+  for (const h of HARNESS_IDS) {
+    if (h !== 'claude' && saved[h] && typeof saved[h] === 'object') out[h] = { model: validModel(saved[h].model, h), effort: validEffort(saved[h].effort, h) }
+  }
+  return out
 }
 
-/** The model and effort new tasks start with, for every project that does not override them ('' = Claude's own default). */
-export const aiDefaults = ref<AiChoice>(loadAi())
+/** The model and effort new tasks start with, per coding agent, for every project that does not override them ('' = the agent's own default). */
+export const aiDefaults = ref<AiSettings>(loadAi())
 
 watch(aiDefaults, (c) => writeJsonPref(AI_KEY, c), { deep: true })
 
-/** The model and effort a task uses unless it was given its own: the project's override if set, else the central default. */
-export function aiFor(project?: AiOverrides): AiChoice {
+export function defaultAiFor(agent: HarnessId): AiChoice {
+  const c = agent === 'claude' ? aiDefaults.value : aiDefaults.value[agent as OtherAgent]
+  return { model: c?.model ?? '', effort: c?.effort ?? '' }
+}
+
+export function setDefaultAi(agent: HarnessId, key: keyof AiChoice, v: string): void {
+  if (agent === 'claude') aiDefaults.value[key] = v
+  else aiDefaults.value[agent as OtherAgent] = { ...defaultAiFor(agent), [key]: v }
+}
+
+/** What a project overrides for an agent; a field that is absent follows the central default. */
+export function aiOverrideFor(project: AiOverrides | undefined, agent: HarnessId): Partial<AiChoice> {
+  return (agent === 'claude' ? project?.ai : project?.ai?.[agent as OtherAgent]) ?? {}
+}
+
+/** Sets a project's override of one field, or with `undefined` removes it. */
+export function setAiOverride(project: AiOverrides, agent: HarnessId, key: keyof AiChoice, v: string | undefined): void {
+  const ai: AiOverrideSettings = { ...project.ai }
+  const choice: Partial<AiChoice> = agent === 'claude' ? ai : { ...ai[agent as OtherAgent] }
+  if (v === undefined) delete choice[key]
+  else choice[key] = v
+  if (agent !== 'claude') {
+    if (Object.keys(choice).length) ai[agent as OtherAgent] = choice
+    else delete ai[agent as OtherAgent]
+  }
+  project.ai = Object.keys(ai).length ? ai : undefined
+}
+
+/** The model and effort an agent's tasks use unless given their own: the project's override if set, else the central default. */
+export function aiFor(project?: AiOverrides, agent: HarnessId = 'claude'): AiChoice {
+  const own = aiOverrideFor(project, agent)
+  const central = defaultAiFor(agent)
   return {
-    model: project?.ai?.model !== undefined ? validModel(project.ai.model) : aiDefaults.value.model,
-    effort: project?.ai?.effort !== undefined ? validEffort(project.ai.effort) : aiDefaults.value.effort,
+    model: own.model !== undefined ? validModel(own.model, agent) : central.model,
+    effort: own.effort !== undefined ? validEffort(own.effort, agent) : central.effort,
+  }
+}
+
+/** What a task runs with: its own choice from the header dropdowns, else `aiFor`. */
+export function aiForTask(task: { harness?: HarnessId; model?: string; effort?: string }, project?: AiOverrides): AiChoice {
+  const agent = task.harness ?? 'claude'
+  const base = aiFor(project, agent)
+  return {
+    model: task.model === undefined ? base.model : agent === 'claude' ? task.model : validModel(task.model, agent),
+    effort: task.effort === undefined ? base.effort : agent === 'claude' ? task.effort : validEffort(task.effort, agent),
   }
 }
 
@@ -274,14 +330,14 @@ export const claudeDefaultEffort = ref(validEffort(readPref(CLAUDE_DEFAULT_EFFOR
 
 watch(claudeDefaultEffort, (e) => writePref(CLAUDE_DEFAULT_EFFORT_KEY, e))
 
-/** The label for a "Default" choice in an effort list, saying which level that is when it is known. */
-export function defaultEffortLabel(): string {
-  return claudeDefaultEffort.value ? `Default (${claudeDefaultEffort.value})` : 'Default'
+/** The label for a "Default" choice in an effort list, saying which level that is when it is known (only Claude tells us). */
+export function defaultEffortLabel(agent: HarnessId = 'claude'): string {
+  return agent === 'claude' && claudeDefaultEffort.value ? `Default (${claudeDefaultEffort.value})` : 'Default'
 }
 
 /** The label for a "Default" choice in a model list, saying which model that is when it is known. */
-export function defaultModelLabel(): string {
-  return claudeDefaultModel.value ? `Default (${claudeDefaultModel.value})` : 'Default'
+export function defaultModelLabel(agent: HarnessId = 'claude'): string {
+  return agent === 'claude' && claudeDefaultModel.value ? `Default (${claudeDefaultModel.value})` : 'Default'
 }
 
 // ---- Tools ----

@@ -3,8 +3,9 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { DEFAULT_VERIFICATION } from '../../electron/prompts'
 import { DEFAULT_REVIEW_PROMPT } from '../model/taskTypes'
 import ResettablePrompt from './ResettablePrompt.vue'
-import { aiDefaults, defaultHarness, fastInstall, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES, prompts, reviewPrompt, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
+import { aiOverrideFor, defaultAiFor, setAiOverride, setDefaultAi, defaultHarness, fastInstall, harnessFor, autoFetchMinutes, DEFAULT_AUTO_FETCH_MINUTES, DEFAULT_GIT_TARGET, DEFAULT_UPLOAD_PROMPT, defaultEffortLabel, defaultModelLabel, prompts, reviewPrompt, engagePrompts, ENGAGE_INSTRUCTIONS_KEY, soundOnFinish, theme, tools, validMinutes, verification, type AiChoice, type PromptKey } from '../model/settings'
 import { platform } from '../platform'
+import { agentModels, effortChoices, loadAgentModels, modelChoices } from '../model/agentModels'
 import { LOCALES, locale, t, type MessageKey } from '../i18n'
 import { HARNESS_IDS, harnessLabel } from '../model/harness'
 import { ENGAGE_INSTRUCTIONS, ENGAGE_STARTERS } from '../model/engage'
@@ -38,20 +39,24 @@ function onTabKey(e: KeyboardEvent) {
 }
 const title = computed(() => props.project ? t('settings.project.title', { project: props.project.name }) : t('settings.title'))
 
-const aiFields = computed<{ key: keyof AiChoice; label: string; aria: string; choices: readonly string[] }[]>(() => [
-  { key: 'model', label: t('settings.ai.model'), aria: t('settings.ai.modelAria'), choices: MODEL_CHOICES },
-  { key: 'effort', label: t('settings.ai.effort'), aria: t('settings.ai.effortAria'), choices: EFFORT_CHOICES },
-])
-const optionLabel = (key: keyof AiChoice, v: string) => v === '' ? (key === 'model' ? defaultModelLabel() : defaultEffortLabel()) : v
-const aiOverridden = (key: keyof AiChoice) => props.project?.ai?.[key] !== undefined
-function setAiOverride(key: keyof AiChoice, on: boolean) {
-  const p = props.project
-  if (!p) return
-  if (on) p.ai = { ...p.ai, [key]: aiDefaults.value[key] }
-  else if (p.ai) { delete p.ai[key]; if (!Object.keys(p.ai).length) p.ai = undefined }
+// Each agent has its own model and effort; the tab shows one agent's, starting with the one new tasks would use.
+const aiAgent = ref<HarnessId>('claude')
+watch(() => [props.open, props.project?.id, harnessFor(props.project)] as const, () => { aiAgent.value = harnessFor(props.project) }, { immediate: true })
+
+/** What the dropdown for a field shows: the project's override if it has one, else the central default. */
+const aiValue = (key: keyof AiChoice) => aiOverrideFor(props.project, aiAgent.value)[key] ?? defaultAiFor(aiAgent.value)[key]
+const aiFields = computed(() => ([
+  { key: 'model', label: t('settings.ai.model'), aria: t('settings.ai.modelAria'), choices: modelChoices(aiAgent.value, aiValue('model')) },
+  { key: 'effort', label: t('settings.ai.effort'), aria: t('settings.ai.effortAria'), choices: effortChoices(aiAgent.value, aiValue('model'), aiValue('effort')) },
+] as const).filter((f) => f.choices.length))
+const optionLabel = (key: keyof AiChoice, v: string) => v === '' ? (key === 'model' ? defaultModelLabel(aiAgent.value) : defaultEffortLabel(aiAgent.value)) : v
+const aiOverridden = (key: keyof AiChoice) => aiOverrideFor(props.project, aiAgent.value)[key] !== undefined
+function setAiOverridden(key: keyof AiChoice, on: boolean) {
+  if (props.project) setAiOverride(props.project, aiAgent.value, key, on ? defaultAiFor(aiAgent.value)[key] : undefined)
 }
 function setAiValue(key: keyof AiChoice, v: string) {
-  if (props.project) props.project.ai = { ...props.project.ai, [key]: v }
+  if (props.project) setAiOverride(props.project, aiAgent.value, key, v)
+  else setDefaultAi(aiAgent.value, key, v)
 }
 
 // The built-in upload prompt is sent to the agent, so they stay in English and are not translated.
@@ -209,6 +214,9 @@ const section = ref('interface')
 // Each dialog starts on its first tab.
 watch(() => [props.open, props.project?.id], () => { section.value = sections.value.some((s) => s.id === props.section) ? props.section! : sections.value[0].id })
 
+// Asked afresh each time the tab is opened, since signing in or updating an agent changes what it offers.
+watch(() => (props.open && section.value === 'ai' ? aiAgent.value : undefined), (h) => { if (h) void loadAgentModels(h, true) })
+
 // 0.0.0 is the package.json placeholder, so it means an unpackaged build.
 const appVersion = ref('')
 watch(() => props.open, (open) => {
@@ -360,17 +368,25 @@ watch(() => props.open, (open) => {
               <p class="hint">{{ t('settings.ai.agentHint') }}</p>
             </fieldset>
             <p class="hint">{{ t('settings.ai.hint') }}</p>
+            <fieldset>
+              <legend>{{ t('settings.ai.for') }}</legend>
+              <select v-model="aiAgent" :aria-label="t('settings.ai.for')" data-testid="ai-agent">
+                <option v-for="h in HARNESS_IDS" :key="h" :value="h">{{ harnessLabel(h) }}</option>
+              </select>
+            </fieldset>
+            <p v-if="aiAgent !== 'claude' && !agentModels[aiAgent]" class="hint" role="status">{{ t('settings.ai.loading', { agent: harnessLabel(aiAgent) }) }}</p>
+            <p v-else-if="aiAgent !== 'claude' && !agentModels[aiAgent]?.length" class="hint" data-testid="ai-no-models">{{ t('settings.ai.none', { agent: harnessLabel(aiAgent) }) }}</p>
             <fieldset v-for="f in aiFields" :key="f.key">
               <legend>{{ f.label }}</legend>
-              <select v-if="!project" v-model="aiDefaults[f.key]" :aria-label="f.aria">
+              <select v-if="!project" :value="aiValue(f.key)" :aria-label="f.aria" @change="setAiValue(f.key, ($event.target as HTMLSelectElement).value)">
                 <option v-for="c in ['', ...f.choices]" :key="c" :value="c">{{ optionLabel(f.key, c) }}</option>
               </select>
               <template v-else>
                 <label>
-                  <input type="checkbox" :aria-label="t('settings.ai.override', { label: f.label })" :checked="aiOverridden(f.key)" @change="setAiOverride(f.key, ($event.target as HTMLInputElement).checked)">
+                  <input type="checkbox" :aria-label="t('settings.ai.override', { label: f.label })" :checked="aiOverridden(f.key)" @change="setAiOverridden(f.key, ($event.target as HTMLInputElement).checked)">
                   {{ t('settings.override', { project: project.name }) }}
                 </label>
-                <select :aria-label="`${f.label} for this project`" :disabled="!aiOverridden(f.key)" :value="aiOverridden(f.key) ? project.ai?.[f.key] : aiDefaults[f.key]" @change="setAiValue(f.key, ($event.target as HTMLSelectElement).value)">
+                <select :aria-label="`${f.label} for this project`" :disabled="!aiOverridden(f.key)" :value="aiValue(f.key)" @change="setAiValue(f.key, ($event.target as HTMLSelectElement).value)">
                   <option v-for="c in ['', ...f.choices]" :key="c" :value="c">{{ optionLabel(f.key, c) }}</option>
                 </select>
               </template>

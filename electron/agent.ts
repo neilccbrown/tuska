@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import { safeRm, safeRmAsync } from './safeRm'
 import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
-import { HARNESSES, isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
+import { MODEL_VALUE } from './modelValue'
+import { HARNESSES, type AgentModel, isHarnessId, type AgentEvent, type HarnessId } from './agentEvents'
 import type { ApprovalBroker } from './approvals'
 import { ClaudeBackend } from './backends/claude'
 import { CodexBackend } from './backends/codex'
@@ -182,7 +183,7 @@ export { agentEnv, checkClaude, parseAuthStatus, permissionMode, projectConfigAr
 export type { SendRequest } from './backends/types'
 
 
-export const MODEL_VALUE = /^[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,63}$/
+export { MODEL_VALUE }
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** Resolves `cwd` and checks it is an existing directory inside our checkouts folder. */
@@ -427,13 +428,15 @@ export function validateSend(checkoutsRoot: string, req: Record<string, unknown>
     if (typeof req.model !== 'string' || !MODEL_VALUE.test(req.model)) throw new Error('Invalid model')
     model = req.model
   }
-  let effort: string | undefined
-  if (req.effort !== undefined && req.effort !== null && req.effort !== '') {
-    if (typeof req.effort !== 'string' || !EFFORT_LEVELS.includes(req.effort)) throw new Error('Invalid effort level')
-    effort = req.effort
-  }
   if (req.harness !== undefined && req.harness !== null && !isHarnessId(req.harness)) throw new Error('Invalid coding agent')
   const harness = isHarnessId(req.harness) ? req.harness : undefined
+  let effort: string | undefined
+  if (req.effort !== undefined && req.effort !== null && req.effort !== '') {
+    // Claude's levels are fixed; other agents name their own, which only need to be a plain word.
+    const known = (e: string) => (!harness || harness === 'claude' ? EFFORT_LEVELS.includes(e) : /^[a-z]{1,16}$/.test(e))
+    if (typeof req.effort !== 'string' || !known(req.effort)) throw new Error('Invalid effort level')
+    effort = req.effort
+  }
   const images = harnessImages(cwd, req.images, harness)
   return { taskId, req: { harness, cwd, sessionId: String(req.sessionId), resume: !!req.resume, prompt: String(req.prompt), allowRules: rules as string[], devPort, ...(req.named === true ? { named: true } : {}), extraInstructions, ...(verification !== undefined ? { verification } : {}), model, effort, ...(req.readOnly === true ? { readOnly: true } : {}), ...(images.length ? { images } : {}) } }
 }
@@ -479,6 +482,11 @@ export class AgentRunner {
   async probeUsage(only?: HarnessId): Promise<AgentEvent[]> {
     const all = await Promise.all((only ? [only] : (['claude', 'codex', 'copilot'] as const)).map((h) => this.backend(h).probeUsage?.().catch(() => []) ?? []))
     return all.flat()
+  }
+
+  /** The models a harness offers; none where it cannot say. Never throws. */
+  async listModels(harness: HarnessId): Promise<AgentModel[]> {
+    return (await this.backend(harness).listModels?.().catch(() => [])) ?? []
   }
 
   send(taskId: string, req: SendRequest): void {

@@ -158,14 +158,20 @@ export type AgentEvent =
   | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | AllowanceEvent | CacheEvent | CompactedEvent | ResultEvent
   | SuggestionEvent | BackgroundEvent | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
 
+/** A model a coding agent offers, and the effort levels it accepts (none if it has no such setting). */
+export interface AgentModel {
+  id: string
+  efforts: string[]
+  /** The one the agent uses when none is named, where it says. */
+  isDefault?: boolean
+}
+
 /** What a backend can do, so the interface can hide what a harness lacks instead of assuming Claude. */
 export interface BackendCapabilities {
   /** Reports the account's usage-allowance windows (`quota` events). */
   quota: boolean
   /** Reports a dollar cost per prompt. */
   cost: boolean
-  /** Honours a per-run effort level. */
-  effort: boolean
   /** Lists slash commands in its `session` event. */
   slashCommands: boolean
   /** Asks the host before running some actions (the approval card). */
@@ -178,10 +184,10 @@ export type HarnessId = 'claude' | 'copilot' | 'codex' | 'pi'
 
 /** The coding harnesses the app can drive, with what each can do, where to install its command-line program, and the environment variable that points at it. The backends and the interface both read this. */
 export const HARNESSES: Record<HarnessId, { label: string; capabilities: BackendCapabilities; installUrl: string; binEnv: string }> = {
-  claude: { label: 'Claude Code', installUrl: 'https://code.claude.com/docs/en/overview', binEnv: 'CLAUDE_BIN', capabilities: { quota: true, cost: true, effort: true, slashCommands: true, approvals: true, images: true } },
-  codex: { label: 'OpenAI Codex', installUrl: 'https://developers.openai.com/codex/cli', binEnv: 'CODEX_BIN', capabilities: { quota: true, cost: false, effort: false, slashCommands: false, approvals: false, images: true } },
-  copilot: { label: 'GitHub Copilot', installUrl: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli', binEnv: 'COPILOT_CLI_PATH', capabilities: { quota: true, cost: false, effort: false, slashCommands: false, approvals: true, images: true } },
-  pi: { label: 'Pi', installUrl: 'https://pi.dev', binEnv: 'PI_BIN', capabilities: { quota: false, cost: true, effort: false, slashCommands: false, approvals: true, images: true } },
+  claude: { label: 'Claude Code', installUrl: 'https://code.claude.com/docs/en/overview', binEnv: 'CLAUDE_BIN', capabilities: { quota: true, cost: true, slashCommands: true, approvals: true, images: true } },
+  codex: { label: 'OpenAI Codex', installUrl: 'https://developers.openai.com/codex/cli', binEnv: 'CODEX_BIN', capabilities: { quota: true, cost: false, slashCommands: false, approvals: false, images: true } },
+  copilot: { label: 'GitHub Copilot', installUrl: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli', binEnv: 'COPILOT_CLI_PATH', capabilities: { quota: true, cost: false, slashCommands: false, approvals: true, images: true } },
+  pi: { label: 'Pi', installUrl: 'https://pi.dev', binEnv: 'PI_BIN', capabilities: { quota: false, cost: true, slashCommands: false, approvals: true, images: true } },
 }
 
 export const isHarnessId = (v: unknown): v is HarnessId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(HARNESSES, v)

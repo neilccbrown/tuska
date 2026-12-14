@@ -20,8 +20,9 @@ import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 import ReviewDraft from './ReviewDraft.vue'
 import type { HarnessId } from '../../electron/agentEvents'
+import { effortChoices, loadAgentModels, modelChoices } from '../model/agentModels'
 import { capabilitiesOf, harnessLabel, harnessOf, HARNESS_IDS } from '../model/harness'
-import { aiFor, defaultEffortLabel, defaultModelLabel, EFFORT_CHOICES, MODEL_CHOICES } from '../model/settings'
+import { aiForTask, defaultEffortLabel, defaultModelLabel } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
 const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; releaseQueue: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
@@ -235,13 +236,19 @@ async function copyPath(path: string) {
 }
 
 /** What the dropdowns show: the task's own choice, else its project's (or the central) default. */
-const modelValue = computed({ get: () => props.task.model ?? aiFor(props.project).model, set: (v: string) => { props.task.model = v } })
+const modelValue = computed({ get: () => aiForTask(props.task, props.project).model, set: (v: string) => { props.task.model = v } })
 /** The coding agent: chosen per task until the first message is sent, then fixed (a session cannot move between agents). New tasks start with the project's (or central) setting. */
-const agentValue = computed({ get: () => harnessOf(props.task), set: (v: HarnessId) => { props.task.harness = v === 'claude' ? undefined : v } })
+const agentValue = computed({ get: () => harnessOf(props.task), set: (v: HarnessId) => {
+  props.task.harness = v === 'claude' ? undefined : v
+  props.task.model = props.task.effort = undefined // the last agent's choices mean nothing to this one
+} })
+watch(agentValue, (h) => { void loadAgentModels(h) }, { immediate: true })
+const models = computed(() => modelChoices(agentValue.value, modelValue.value))
+const efforts = computed(() => effortChoices(agentValue.value, modelValue.value, effortValue.value))
 const agentLocked = computed(() => props.task.sessionStarted || props.task.messages.some((m) => m.kind === 'user'))
 // Only a model/effort choice that differs from what the running request was started with waits for the next one
 const choicePending = computed(() => isBusy(props.task) && props.task.runModel !== undefined && (modelValue.value !== props.task.runModel || effortValue.value !== props.task.runEffort))
-const effortValue = computed({ get: () => props.task.effort ?? aiFor(props.project).effort, set: (v: string) => { props.task.effort = v } })
+const effortValue = computed({ get: () => aiForTask(props.task, props.project).effort, set: (v: string) => { props.task.effort = v } })
 
 const toolError = ref('')
 async function runTool(action: () => Promise<void>) {
@@ -345,17 +352,15 @@ function onTranscriptMenu(e: MouseEvent) {
         <select v-model="agentValue" data-testid="agent-select" :disabled="agentLocked" :aria-label="t('chat.agent.aria')" :title="agentLocked ? t('chat.agent.locked') : t('chat.agent.title')">
           <option v-for="h in HARNESS_IDS" :key="h" :value="h">{{ t('chat.agent.option', { value: harnessLabel(h) }) }}</option>
         </select>
-        <template v-if="capabilitiesOf(task).effort">
-          <select v-model="modelValue" data-testid="model-select" :aria-label="t('chat.model.aria')" :title="t('chat.model.title')">
-            <option value="">{{ t('chat.model.option', { value: defaultModelLabel() }) }}</option>
-            <option v-for="m in MODEL_CHOICES" :key="m" :value="m">{{ t('chat.model.option', { value: m }) }}</option>
-          </select>
-          <select v-model="effortValue" data-testid="effort-select" :aria-label="t('chat.effort.aria')" :title="t('chat.effort.title')">
-            <option value="">{{ t('chat.effort.option', { value: defaultEffortLabel() }) }}</option>
-            <option v-for="e in EFFORT_CHOICES" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
-          </select>
-        </template>
-        <small v-if="choicePending && capabilitiesOf(task).effort" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
+        <select v-if="models.length" v-model="modelValue" data-testid="model-select" :aria-label="t('chat.model.aria')" :title="t('chat.model.title')">
+          <option value="">{{ t('chat.model.option', { value: defaultModelLabel(agentValue) }) }}</option>
+          <option v-for="m in models" :key="m" :value="m">{{ t('chat.model.option', { value: m }) }}</option>
+        </select>
+        <select v-if="efforts.length" v-model="effortValue" data-testid="effort-select" :aria-label="t('chat.effort.aria')" :title="t('chat.effort.title')">
+          <option value="">{{ t('chat.effort.option', { value: defaultEffortLabel(agentValue) }) }}</option>
+          <option v-for="e in efforts" :key="e" :value="e">{{ t('chat.effort.option', { value: e }) }}</option>
+        </select>
+        <small v-if="choicePending && (models.length || efforts.length)" class="pending-note" data-testid="choice-pending">{{ t('chat.choice.pending') }}</small>
       </div>
     </header>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { effortChoices, loadAgentModels, modelChoices } from './model/agentModels'
 import CogIcon from './components/CogIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ArchiveDialog from './components/ArchiveDialog.vue'
@@ -28,7 +29,7 @@ import { platform } from './platform'
 import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, availableUpdate, cacheWarningReason, dismissCacheWarning, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { HARNESS_IDS, harnessLabel } from './model/harness'
-import { aiDefaults, defaultEffortLabel, defaultHarness, defaultModelLabel, EFFORT_CHOICES, harnessFor, MODEL_CHOICES, theme } from './model/settings'
+import { defaultAiFor, defaultEffortLabel, defaultHarness, defaultModelLabel, harnessFor, setDefaultAi, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
@@ -315,6 +316,12 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
   addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget, runCommand)
   projectDialog.value = null
 }
+
+// The first-run screen's model and effort are those of the default agent.
+const firstAi = computed(() => defaultAiFor(defaultHarness.value))
+const firstModels = computed(() => modelChoices(defaultHarness.value, firstAi.value.model))
+const firstEfforts = computed(() => effortChoices(defaultHarness.value, firstAi.value.model, firstAi.value.effort))
+watch(defaultHarness, (h) => { void loadAgentModels(h) }, { immediate: true })
 </script>
 
 <template>
@@ -456,14 +463,14 @@ function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devComma
           <button class="cog" data-testid="agent-settings" :aria-label="t('app.agent.settings')" :title="t('app.agent.settings')" @click="openSettings('ai')"><CogIcon /></button>
         </p>
         <div class="first-run-ai">
-          <label>{{ t('settings.ai.model') }}
-            <select v-model="aiDefaults.model" :aria-label="t('settings.ai.modelAria')" data-testid="first-run-model">
-              <option v-for="c in ['', ...MODEL_CHOICES]" :key="c" :value="c">{{ c === '' ? defaultModelLabel() : c }}</option>
+          <label v-if="firstModels.length">{{ t('settings.ai.model') }}
+            <select :value="firstAi.model" :aria-label="t('settings.ai.modelAria')" data-testid="first-run-model" @change="setDefaultAi(defaultHarness, 'model', ($event.target as HTMLSelectElement).value)">
+              <option v-for="c in ['', ...firstModels]" :key="c" :value="c">{{ c === '' ? defaultModelLabel(defaultHarness) : c }}</option>
             </select>
           </label>
-          <label>{{ t('settings.ai.effort') }}
-            <select v-model="aiDefaults.effort" :aria-label="t('settings.ai.effortAria')" data-testid="first-run-effort">
-              <option v-for="c in ['', ...EFFORT_CHOICES]" :key="c" :value="c">{{ c === '' ? defaultEffortLabel() : c }}</option>
+          <label v-if="firstEfforts.length">{{ t('settings.ai.effort') }}
+            <select :value="firstAi.effort" :aria-label="t('settings.ai.effortAria')" data-testid="first-run-effort" @change="setDefaultAi(defaultHarness, 'effort', ($event.target as HTMLSelectElement).value)">
+              <option v-for="c in ['', ...firstEfforts]" :key="c" :value="c">{{ c === '' ? defaultEffortLabel(defaultHarness) : c }}</option>
             </select>
           </label>
         </div>

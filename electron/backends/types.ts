@@ -1,5 +1,5 @@
 import type { ApprovalBroker } from '../approvals'
-import type { AgentEvent, BackendCapabilities, HarnessId } from '../agentEvents'
+import type { AgentEvent, AgentModel, BackendCapabilities, HarnessId } from '../agentEvents'
 
 export interface SendRequest {
   /** Which coding harness runs this prompt; Claude Code when absent. */
@@ -63,6 +63,8 @@ export interface AgentBackend {
   check(): Promise<BackendCheck>
   /** The account's current usage, read without sending a prompt (no tokens spent): quota/allowance events, or none if it cannot be read. Never throws. */
   probeUsage?(): Promise<AgentEvent[]>
+  /** The models on offer to this account, read without sending a prompt. Absent for Claude, whose aliases are fixed. Never throws. */
+  listModels?(): Promise<AgentModel[]>
   /** Starts one prompt. Events and the final exit come back through `ctx`. */
   start(req: SendRequest, ctx: BackendContext): BackendRun
 }

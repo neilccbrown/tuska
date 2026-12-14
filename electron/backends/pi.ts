@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { HARNESSES, summarizeInput, type AgentEvent, type AgentTokens } from '../agentEvents'
+import { HARNESSES, summarizeInput, type AgentEvent, type AgentModel, type AgentTokens } from '../agentEvents'
 import type { DirectRun } from '../approvals'
 import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
@@ -175,6 +175,53 @@ const run = (bin: string, args: string[]): Promise<{ err: ExecFileException | nu
     execFile(...command(bin, args), { timeout: 20000, env: { ...piEnv(undefined, undefined), PI_OFFLINE: '1' } }, (err, stdout, stderr) => resolve({ err, out: `${stdout}\n${stderr}` }))
   })
 
+const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
+/**
+ * The models of pi's `get_available_models` answer, as `provider/id`. Its `thinkingLevelMap` hides a level with null,
+ * and `xhigh` and `max` are only offered when the map names them. Pure.
+ */
+export function modelsFromPi(data: any): AgentModel[] {
+  if (!Array.isArray(data?.models)) return []
+  return data.models.flatMap((m: any): AgentModel[] => {
+    if (!text(m?.id) || !text(m?.provider)) return []
+    const map = m.thinkingLevelMap ?? {}
+    const efforts = m.reasoning ? THINKING.filter((l) => map[l] !== null && (l === 'xhigh' || l === 'max' ? typeof map[l] === 'string' : true)) : []
+    return [{ id: `${m.provider}/${m.id}`, efforts }]
+  })
+}
+
+/** Asks a throwaway `pi --mode rpc` for its models; no prompt is sent. */
+function listPiModels(timeoutMs = 20000): Promise<AgentModel[]> {
+  return new Promise((resolve) => {
+    let buf = ''
+    const decoder = new StringDecoder('utf8')
+    const child = spawn(...command(resolvePi() ?? 'pi', ['--mode', 'rpc', '--no-session', '--no-approve']), { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'ignore'], env: piEnv(undefined, undefined) })
+    const finish = (models: AgentModel[]) => {
+      clearTimeout(timer)
+      child.kill()
+      resolve(models)
+    }
+    const timer = setTimeout(() => finish([]), timeoutMs)
+    child.on('error', () => finish([]))
+    child.on('close', () => finish([]))
+    child.stdin.on('error', () => { /* exited early */ })
+    child.stdout.on('data', (chunk: Buffer) => {
+      buf += decoder.write(chunk)
+      let nl: number
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl)
+        buf = buf.slice(nl + 1)
+        try {
+          const ev = JSON.parse(line)
+          if (ev?.type === 'response' && ev.command === 'get_available_models') finish(modelsFromPi(ev.data))
+        } catch { /* not JSON */ }
+      }
+    })
+    child.stdin.write(JSON.stringify({ id: 'models', type: 'get_available_models' }) + '\n')
+  })
+}
+
 /** How long pi has to finish up after being told to stop, before it is killed. */
 const KILL_AFTER_MS = 3000
 
@@ -183,6 +230,8 @@ export class PiBackend implements AgentBackend {
   readonly id = 'pi'
   readonly label = HARNESSES.pi.label
   readonly capabilities = HARNESSES.pi.capabilities
+
+  listModels(): Promise<AgentModel[]> { return listPiModels() }
 
   async check(): Promise<BackendCheck> {
     const bin = resolvePi() ?? 'pi'

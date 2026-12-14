@@ -23,6 +23,7 @@
  *                  loaded, whether its system prompt mentions the port)
  *   "which env" - also reports which of a few canary environment variables it can see (secrets the app must not pass on,
  *                  a variable the user passed through, the approval token, and whether the inherited CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which breaks auto mode, was removed)
+ *   "which choice" - also reports the model and effort it was asked for
  *   "which settings" - also reports which settings sources it was told to read (the app limits it to the user's own)
  *   "which sandbox" - also reports whether it was started with sandbox settings (--settings) and what they enable
  *   "which instructions" - also reports the user's extra instructions found in its system prompt
@@ -263,6 +264,7 @@ process.stdin.on('end', async () => {
   const envReport = /which env/i.test(prompt)
     ? `\n\nEnv: secret=${seen('TUSKA_CANARY_NPM_TOKEN')} cloud=${seen('TUSKA_CANARY_AWS_SECRET')} passed=${seen('TUSKA_CANARY_PASSED')} approvalToken=${seen('TUSKA_APPROVAL_TOKEN')} path=${seen('PATH')} home=${seen('HOME')} scrub=${process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB ?? 'unset'}`
     : ''
+  const choiceReport = /which choice/i.test(prompt) ? `\n\nChoice: model ${flag('--model') ?? 'default'}, effort ${flag('--effort') ?? 'default'}` : ''
   const settingsReport = /which settings/i.test(prompt) ? `\n\nSettings sources: ${flag('--setting-sources') ?? 'default (user, project, local)'}` : ''
   const sandboxReport = /which sandbox/i.test(prompt) ? `\n\nSandbox: ${(() => { try { return JSON.parse(flag('--settings') ?? '{}').sandbox?.enabled ? 'on' : 'off' } catch { return 'off' } })()}` : ''
   const instrReport = /which instructions/i.test(prompt)
@@ -284,7 +286,7 @@ process.stdin.on('end', async () => {
   const usage = { input_tokens: 2, cache_read_input_tokens: /\[cold-cache\]/.test(prompt) ? 1 : 100, cache_creation_input_tokens: 5, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5 } }
   out({
     type: 'assistant',
-    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${choiceReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

@@ -1,4 +1,4 @@
-import type { AgentEvent, HarnessId } from '../../electron/agentEvents'
+import type { AgentEvent, AgentModel, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
 
 export interface SendPromptRequest {
@@ -362,6 +362,8 @@ export interface Platform {
   getAppInfo(): Promise<AppInfo>
   /** Is the `claude` CLI installed and signed in? Absent where the app cannot tell. */
   checkAgent?(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
+  /** The models a coding agent other than Claude offers this account, and each one's effort levels. Absent where the app cannot ask. */
+  listModels?(harness: HarnessId): Promise<AgentModel[]>
   /** Opens a terminal that takes the user through signing in to Claude Code. Absent where the app cannot. */
   signInClaude?(): Promise<void>
   /** Electron only: the account's usage as each installed harness (or just `harness`) reports it, read without sending a prompt. */

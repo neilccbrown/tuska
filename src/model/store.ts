@@ -8,7 +8,7 @@ import { capabilitiesOf, harnessOf } from './harness'
 import { inlineImageType } from '../../electron/attachments'
 import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
-import { aiFor, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
+import { aiForTask, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
 import { deserialize, serialize } from './persist'
 import { applyOps } from '../../electron/stateOps'
 import { DEFAULT_POLL, nextDelay } from './polling'
@@ -886,7 +886,8 @@ export function sendEngage(project: Project, task: Task, text?: string) {
   e.reportedState = undefined
   clearBackground(e)
   e.runStartedAt = e.lastAt = Date.now()
-  const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
+  // Engage always runs on Claude, so a choice made for a task of another agent does not apply.
+  const ai = aiForTask(harnessOf(task) === 'claude' ? task : {}, project)
   e.runModel = ai.model
   e.runEffort = ai.effort
   sending.add(e.id)
@@ -1140,8 +1141,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false, images?: str
   task.effortEstimate = undefined
   task.suggestion = undefined
   clearBackground(task) // the new run replaces any process still around, whose exit is then not reported
-  const ai = { model: task.model ?? aiFor(project).model, effort: task.effort ?? aiFor(project).effort }
-  const claude = harnessOf(task) === 'claude' // the model and effort lists are Claude's; other agents use their own defaults
+  const ai = aiForTask(task, project)
   task.runModel = ai.model
   task.runEffort = ai.effort
   task.status = 'running'
@@ -1149,7 +1149,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false, images?: str
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: installing ? `${text}\n\n${INSTALLING_NOTE}` : text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: claude ? ai.model || undefined : undefined, effort: claude ? ai.effort || undefined : undefined })
+    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: installing ? `${text}\n\n${INSTALLING_NOTE}` : text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: ai.model || undefined, effort: ai.effort || undefined })
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }

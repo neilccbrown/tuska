@@ -44,6 +44,7 @@
  *   POST /api/devserver/start { taskId, cwd, port, command } -> 204 (runs the project's dev server in the checkout on the task's port; status arrives as `dev_server` agent events)
  *   POST /api/devserver/stop { taskId } -> 204
  *   POST /api/agent-check { harness? } -> { ok: true } | { ok: false, problem: 'missing' | 'signed-out' } (is that coding agent's CLI installed and signed in?)
+ *   POST /api/agent-models { harness } -> AgentModel[] (the models that coding agent offers, and each one's effort levels)
  *   POST /api/agent-sign-in -> 204 (opens a terminal running `claude auth login`)
  *   POST /api/runcommand/start { taskId, cwd, command } -> 204 (runs the project's run command in the checkout; output and the end arrive as `run_command` agent events)
  *   POST /api/runcommand/stop { taskId } -> 204

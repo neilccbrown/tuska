@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { HARNESSES, type AgentEvent, type AgentTokens } from '../agentEvents'
+import { HARNESSES, type AgentEvent, type AgentModel, type AgentTokens } from '../agentEvents'
 import { command, resolveBinary } from '../bin'
 import { buildEnv } from '../env'
 import { devServerEnv, guardAgainstOrphans, stopAgent } from '../setup'
@@ -56,6 +56,7 @@ export function codexArgs(req: SendRequest, env: NodeJS.ProcessEnv = process.env
     ...(sandbox === 'workspace-write' ? [`sandbox_workspace_write.writable_roots=${toml([path.join(req.cwd, '.git')])}`, 'sandbox_workspace_write.network_access=true'] : []),
     `developer_instructions=${toml(systemPromptFor(req))}`,
     ...(req.model ? [`model=${toml(req.model)}`] : []),
+    ...(req.effort ? [`model_reasoning_effort=${toml(req.effort)}`] : []),
   ].flatMap((c) => ['-c', c])
   // A new conversation is made in the checkout (-C); a continued one runs where it is started, as `resume` has no -C.
   // `--image` goes before the config flags, never right before the `-`, which it could otherwise take for another file.
@@ -192,24 +193,24 @@ export function allowanceFromAppServer(result: any): AgentEvent | undefined {
   })
 }
 
-/** Asks `codex app-server` for the account's limits, without starting a conversation (no tokens). Nothing if Codex is missing or signed out. */
-export function probeCodexUsage(timeoutMs = 20000): Promise<AgentEvent[]> {
+/** Sends one request to `codex app-server`, which starts no conversation (no tokens). undefined if Codex is missing, signed out or too slow. */
+function askCodex(method: string, params: object | undefined, timeoutMs: number): Promise<any> {
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn> | undefined
     let buf = ''
     let done = false
-    const finish = (out: AgentEvent[]) => {
+    const finish = (out: unknown) => {
       if (done) return
       done = true
       clearTimeout(timer)
       try { child?.kill() } catch { /* already gone */ }
       resolve(out)
     }
-    const timer = setTimeout(() => finish([]), timeoutMs)
+    const timer = setTimeout(() => finish(undefined), timeoutMs)
     try {
       child = spawn(...command(resolveCodex() ?? 'codex', ['app-server', '--listen', 'stdio://']), { stdio: ['pipe', 'pipe', 'ignore'], env: codexEnv(undefined, undefined) })
-      child.on('error', () => finish([]))
-      child.on('close', () => finish([]))
+      child.on('error', () => finish(undefined))
+      child.on('close', () => finish(undefined))
       child.stdin?.on('error', () => { /* exited early */ })
       child.stdout?.on('data', (chunk: Buffer) => {
         buf += chunk.toString('utf8')
@@ -219,13 +220,30 @@ export function probeCodexUsage(timeoutMs = 20000): Promise<AgentEvent[]> {
           buf = buf.slice(nl + 1)
           try {
             const msg = JSON.parse(line)
-            if (msg.id === 1) child!.stdin?.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n' + JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read' }) + '\n')
-            else if (msg.id === 2) { const a = allowanceFromAppServer(msg.result); finish(a ? [a] : []) }
+            if (msg.id === 1) child!.stdin?.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n' + JSON.stringify({ jsonrpc: '2.0', id: 2, method, params }) + '\n')
+            else if (msg.id === 2) finish(msg.result)
           } catch { /* not JSON */ }
         }
       })
       child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'tuska', version: '0' } } }) + '\n')
-    } catch { finish([]) }
+    } catch { finish(undefined) }
+  })
+}
+
+/** The account's limits. Nothing if they cannot be read. */
+export async function probeCodexUsage(timeoutMs = 20000): Promise<AgentEvent[]> {
+  const a = allowanceFromAppServer(await askCodex('account/rateLimits/read', undefined, timeoutMs))
+  return a ? [a] : []
+}
+
+/** The models of app-server's `model/list` answer that Codex's own picker would show. Pure. */
+export function modelsFromAppServer(result: any): AgentModel[] {
+  if (!Array.isArray(result?.data)) return []
+  return result.data.flatMap((m: any): AgentModel[] => {
+    const id = text(m?.model) || text(m?.id)
+    if (!id || m.hidden === true) return []
+    const efforts = Array.isArray(m.supportedReasoningEfforts) ? m.supportedReasoningEfforts.map((e: any) => text(e?.reasoningEffort)).filter(Boolean) : []
+    return [{ id, efforts, ...(m.isDefault === true ? { isDefault: true } : {}) }]
   })
 }
 
@@ -276,6 +294,8 @@ export class CodexBackend implements AgentBackend {
   readonly capabilities = HARNESSES.codex.capabilities
 
   probeUsage(): Promise<AgentEvent[]> { return probeCodexUsage() }
+
+  async listModels(): Promise<AgentModel[]> { return modelsFromAppServer(await askCodex('model/list', { limit: 100 }, 20000)) }
 
   async check(): Promise<BackendCheck> {
     const bin = resolveCodex() ?? 'codex'

@@ -526,7 +526,7 @@ test('each settings dialog permanently points to the other one', async ({ page }
   }
 })
 
-test('a project can use GitHub Copilot instead of Claude Code: new tasks follow it, hide the Claude-only model and effort choices, and existing tasks keep their agent', async ({ page }) => {
+test('a project can use GitHub Copilot instead of Claude Code: new tasks follow it, offer its own model and effort choices, and existing tasks keep their agent', async ({ page }) => {
   await addProject(page)
   await newTask(page)
   await expect(page.getByTestId('model-select')).toBeVisible()
@@ -542,8 +542,8 @@ test('a project can use GitHub Copilot instead of Claude Code: new tasks follow 
   await expect(page.getByTestId('model-select')).toBeVisible() // the first task keeps Claude Code
 
   await newTask(page)
-  await expect(page.getByTestId('model-select')).toBeHidden()
-  await expect(page.getByTestId('effort-select')).toBeHidden()
+  await expect(page.getByTestId('model-select').locator('option')).toHaveText(['Model: Default', 'Model: fake-gpt'])
+  await expect(page.getByTestId('effort-select').locator('option')).toHaveText(['Effort: Default', 'Effort: low', 'Effort: high'])
 
   await taskRow(page, 'Task 1').click()
   await expect(page.getByTestId('model-select')).toBeVisible()
@@ -564,7 +564,7 @@ test('a project using OpenAI Codex runs its tasks with it, and a later prompt co
   await project.getByRole('button', { name: 'Close' }).click()
 
   await newTask(page)
-  await expect(page.getByTestId('model-select')).toBeHidden() // Claude's model and effort choices do not apply
+  await expect(page.getByTestId('model-select')).toHaveValue('') // Claude's choice of model does not carry over
   await ask(page, 'hello codex', false)
   await expect(page.getByText('Session was new. The request was: hello codex')).toBeVisible()
   const bash = page.locator('.item.tool').filter({ hasText: 'Bash' })
@@ -586,7 +586,10 @@ test('a project using Pi asks before running a command, shows what it cost in do
   await project.getByRole('button', { name: 'Close' }).click()
 
   await newTask(page)
-  await expect(page.getByTestId('model-select')).toBeHidden()
+  await expect(page.getByTestId('model-select').locator('option')).toHaveText(['Model: Default', 'Model: fake/fake-model', 'Model: fake/plain'])
+  await page.getByTestId('model-select').selectOption('fake/plain') // a model that does not reason
+  await expect(page.getByTestId('effort-select')).toBeHidden()
+  await page.getByTestId('model-select').selectOption('')
   await ask(page, 'run ls', false)
   await page.getByRole('button', { name: 'Allow once' }).click()
   await expect(page.getByText('Session was new. The command was allowed. The request was: run ls')).toBeVisible()
@@ -814,4 +817,107 @@ test('the contribute presets fill the project\'s Upload prompt, which can then b
   await expect(upload).toBeEnabled()
   await dialog.getByRole('button', { name: 'Use: push to origin main' }).click()
   await expect(upload).toHaveValue('Commit and push to origin main, rebasing if necessary')
+})
+
+test('each coding agent has its own model and effort, centrally and per project, and they reach the agent', async ({ page }) => {
+  await addProject(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  await global.getByRole('tab', { name: 'AI' }).click()
+  const shown = global.getByTestId('ai-agent')
+  const model = global.getByRole('combobox', { name: 'Default model' })
+  const effort = global.getByRole('combobox', { name: 'Default effort level' })
+  await expect(shown).toHaveValue('claude')
+  await expect(model).toHaveValue('sonnet')
+  await shown.selectOption('codex')
+  await expect(model.locator('option')).toHaveText(['Default', 'fake-big', 'fake-small']) // not the hidden one
+  await expect(model).toHaveValue('')
+  await expect(effort.locator('option')).toHaveText(['Default', 'low', 'high', 'ultra'])
+  await model.selectOption('fake-small')
+  await expect(effort.locator('option')).toHaveText(['Default', 'minimal', 'low'])
+  await effort.selectOption('minimal')
+  await shown.selectOption('claude')
+  await expect(model).toHaveValue('sonnet') // unaffected
+  await expect(effort).toHaveValue('medium')
+  await global.getByRole('button', { name: 'Close' }).click()
+
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  await project.getByRole('checkbox', { name: 'Override Coding agent in this project' }).check()
+  await project.getByRole('combobox', { name: 'Coding agent for new tasks in this project' }).selectOption('codex')
+  await expect(project.getByTestId('ai-agent')).toHaveValue('codex') // follows the agent chosen above
+  await expect(project.getByRole('combobox', { name: 'Model for this project' })).toHaveValue('fake-small')
+  await project.getByRole('checkbox', { name: 'Override Effort in this project' }).check()
+  await project.getByRole('combobox', { name: 'Effort for this project' }).selectOption('low')
+  await project.getByRole('button', { name: 'Close' }).click()
+
+  await page.reload() // both were saved
+  await newTask(page)
+  await expect(page.getByTestId('model-select')).toHaveValue('fake-small')
+  await expect(page.getByTestId('effort-select')).toHaveValue('low')
+  await ask(page, 'which args', false)
+  await expect(page.getByText('model: "fake-small"')).toBeVisible()
+  await expect(page.getByText('model_reasoning_effort: "low"')).toBeVisible()
+})
+
+test('every coding agent can be given a model and effort at once, centrally and per project, and each is sent only its own', async ({ page }) => {
+  await addProject(page)
+  const agents = [
+    { id: 'claude', model: 'opus', effort: 'high', projectEffort: 'low' },
+    { id: 'codex', model: 'fake-big', effort: 'ultra', projectEffort: 'high' },
+    { id: 'copilot', model: 'fake-gpt', effort: 'high', projectEffort: 'low' },
+    { id: 'pi', model: 'fake/fake-model', effort: 'max', projectEffort: 'off' },
+  ]
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const global = page.getByRole('dialog', { name: 'Settings' })
+  await global.getByRole('tab', { name: 'AI' }).click()
+  const model = global.getByRole('combobox', { name: 'Default model' })
+  const effort = global.getByRole('combobox', { name: 'Default effort level' })
+  for (const a of agents) {
+    await global.getByTestId('ai-agent').selectOption(a.id)
+    await model.selectOption(a.model)
+    await effort.selectOption(a.effort)
+  }
+  // Setting the later ones left the earlier ones alone.
+  for (const a of agents) {
+    await global.getByTestId('ai-agent').selectOption(a.id)
+    await expect(model).toHaveValue(a.model)
+    await expect(effort).toHaveValue(a.effort)
+  }
+  await global.getByRole('button', { name: 'Close' }).click()
+  await page.reload()
+
+  // A new task on each agent starts with that agent's choice, and it is what the agent receives.
+  const reply = {
+    claude: (m: string, e: string) => [`Choice: model ${m}, effort ${e}`],
+    codex: (m: string, e: string) => [`model: "${m}"`, `model_reasoning_effort: "${e}"`],
+    copilot: (m: string, e: string) => [`Copilot was asked for model ${m} at effort ${e}.`],
+    pi: (m: string, e: string) => [`--model ${m} --thinking ${e}`],
+  }
+  const runEach = async (effortOf: (a: (typeof agents)[number]) => string) => {
+    for (const a of agents) {
+      await newTask(page)
+      await page.getByTestId('agent-select').selectOption(a.id)
+      await expect(page.getByTestId('model-select')).toHaveValue(a.model)
+      await expect(page.getByTestId('effort-select')).toHaveValue(effortOf(a))
+      await ask(page, 'which choice, which args', false)
+      for (const text of reply[a.id as keyof typeof reply](a.model, effortOf(a))) await expect(page.locator('.chat').getByText(text)).toBeVisible()
+    }
+  }
+  await runEach((a) => a.effort)
+
+  // A project overrides each agent separately too.
+  const project = await openProjectSettings(page)
+  await project.getByRole('tab', { name: 'AI' }).click()
+  for (const a of agents) {
+    await project.getByTestId('ai-agent').selectOption(a.id)
+    await project.getByRole('checkbox', { name: 'Override Effort in this project' }).check()
+    await project.getByRole('combobox', { name: 'Effort for this project' }).selectOption(a.projectEffort)
+  }
+  for (const a of agents) {
+    await project.getByTestId('ai-agent').selectOption(a.id)
+    await expect(project.getByRole('combobox', { name: 'Effort for this project' })).toHaveValue(a.projectEffort)
+  }
+  await project.getByRole('button', { name: 'Close' }).click()
+  await runEach((a) => a.projectEffort)
 })

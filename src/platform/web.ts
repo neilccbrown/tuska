@@ -169,6 +169,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/agent-check', JSON.stringify({ harness }))
   },
+  async listModels(harness) {
+    await needBackend()
+    return api('POST', '/api/agent-models', JSON.stringify({ harness }))
+  },
   async signInClaude() {
     await needBackend()
     await api('POST', '/api/agent-sign-in')
