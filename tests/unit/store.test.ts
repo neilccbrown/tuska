@@ -1379,10 +1379,29 @@ describe('choosing a ticket to fix', () => {
   it('names a picked run that has no title, branch or commit by workflow and link alone', () => {
     const t = S.projects.value[0].tasks[0]
     S.chooseType(t, 'fix-ci')
-    S.pickCiRun(t, { id: '1', name: 'Tests', url: 'https://x/1', state: 'failed', createdAt: '' })
+    S.pickCiRuns(t, [{ id: '1', name: 'Tests', url: 'https://x/1', state: 'failed', createdAt: '' }])
     expect(t.pickingCiRun).toBeFalsy()
     expect(t.draft).toMatch(/Failing run or log: "Tests"\nhttps:\/\/x\/1\n$/)
     expect(sent).toEqual([])
+  })
+  it('lists several picked runs, each with its link, in the order given', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-ci')
+    S.pickCiRuns(t, [
+      { id: '1', name: 'Tests', title: 'Break it', branch: 'main', sha: 'abcdef1234', url: 'https://x/1', state: 'failed', createdAt: '' },
+      { id: '2', name: 'Lint', url: 'https://x/2', state: 'cancelled', createdAt: '' },
+    ])
+    expect(t.pickingCiRun).toBeFalsy()
+    expect(t.draft).toMatch(/Failing run or log: there are 2, so please fix all of them\.\n\n- "Tests" on branch main at commit abcdef1: Break it\n  https:\/\/x\/1\n- "Lint"\n  https:\/\/x\/2\n$/)
+    expect(sent).toEqual([])
+  })
+  it('stays in the CI browser when no run is picked', () => {
+    const t = S.projects.value[0].tasks[0]
+    S.chooseType(t, 'fix-ci')
+    const draft = t.draft
+    S.pickCiRuns(t, [])
+    expect(t.pickingCiRun).toBe(true)
+    expect(t.draft).toBe(draft)
   })
   it('starts a free text task from text typed into the picker', () => {
     const t = S.projects.value[0].tasks[0]

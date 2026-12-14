@@ -561,11 +561,19 @@ export function pickIssue(task: Task, issue: Issue) {
   task.pickingIssue = undefined
 }
 
-/** The user picked a run in the CI browser: name it in the prompt box (to review and send) and open the chat. */
-export function pickCiRun(task: Task, run: CiRun) {
+/** How a CI run is named to the agent: the workflow, where it ran, its title if different, and the link. */
+function describeCiRun(run: CiRun) {
   const where = [run.branch ? `on branch ${run.branch}` : '', run.sha ? `at commit ${run.sha.slice(0, 7)}` : ''].filter(Boolean).join(' ')
   const title = run.title && run.title !== run.name ? `: ${run.title}` : ''
-  task.draft = `${taskTypeById('fix-ci').promptPrefix}"${run.name}"${where ? ` ${where}` : ''}${title}\n${run.url}\n`
+  return `"${run.name}"${where ? ` ${where}` : ''}${title}\n${run.url}\n`
+}
+
+/** The user ticked runs in the CI browser and asked to fix them: name them in the prompt box (to review and send) and open the chat. */
+export function pickCiRuns(task: Task, runs: CiRun[]) {
+  if (!runs.length) return
+  const named = runs.length === 1 ? describeCiRun(runs[0])
+    : `there are ${runs.length}, so please fix all of them.\n\n${runs.map((r) => `- ${describeCiRun(r).replace('\n', '\n  ')}`).join('')}`
+  task.draft = `${taskTypeById('fix-ci').promptPrefix}${named}`
   task.pickingCiRun = undefined
 }
 

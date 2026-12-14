@@ -261,8 +261,8 @@ browser build couldn't script it anyway), hence our own list.
 ## CI run browser
 
 Choosing "Address CI failure" opens the recent CI runs, newest first, in the right pane: origin's, with upstream's below
-when the project has one. Each run shows whether it passed, and failed ones have "Fix this one", which puts the run's
-name, branch, commit and URL in the prompt box for the user to review and send. Runs come from `listCiRuns` in
+when the project has one. Each run shows whether it passed, and failed ones have a tickbox; the "Fix" button below the
+lists puts each ticked run's name, branch, commit and URL in the prompt box for the user to review and send. Runs come from `listCiRuns` in
 [`electron/forge.ts`](../electron/forge.ts) (`POST /api/ci-runs` in the dev backend).
 
 ## Security model

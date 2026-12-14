@@ -9,9 +9,19 @@ import ExternalLinkIcon from './ExternalLinkIcon.vue'
 
 /** The recent CI runs of one repository. `label` heads the section when there is more than one. */
 const props = defineProps<{ url: string; label?: string }>()
-const emit = defineEmits<{ pick: [run: CiRun] }>()
+const emit = defineEmits<{ ticked: [runs: CiRun[]] }>()
 
 const runs = ref<CiRun[]>([])
+/** Any finished run that did not pass (failed, cancelled, skipped) can be ticked. */
+const fixable = (r: CiRun) => r.state !== 'passed' && r.state !== 'pending'
+const ticks = ref(new Set<string>())
+// In the order shown; a run no longer listed (the list is being fetched again) does not count.
+const ticked = computed(() => runs.value.filter((r) => fixable(r) && ticks.value.has(r.id)))
+watch(ticked, (list) => emit('ticked', list))
+function setTick(id: string, on: boolean) {
+  if (on) ticks.value.add(id)
+  else ticks.value.delete(id)
+}
 const meta = ref<Pick<CiRunList, 'forge' | 'project' | 'authenticated' | 'signIn' | 'signInHost'>>()
 const hasMore = ref(false)
 const page = ref(0)
@@ -62,10 +72,10 @@ onUnmounted(() => { gone = true })
     </h3>
     <div v-if="runs.length" role="list">
       <div v-for="r in runs" :key="r.id" class="run" role="listitem">
-        <!-- Any finished run that did not pass (failed, cancelled, skipped) can be picked; passed and still-running runs keep the space so the rows line up. -->
-        <div class="action">
-          <button v-if="r.state !== 'passed' && r.state !== 'pending'" class="fix" @click="emit('pick', r)">{{ t('issues.fix') }}</button>
-          <span v-else class="fix placeholder" aria-hidden="true">{{ t('issues.fix') }}</span>
+        <!-- Passed and still-running runs have no tickbox but keep its space, so the rows line up. -->
+        <div class="tick">
+          <input v-if="fixable(r)" type="checkbox" :checked="ticks.has(r.id)" :aria-label="t('ciRuns.tick', { run: r.title ?? r.name })"
+                 @change="setTick(r.id, ($event.target as HTMLInputElement).checked)">
         </div>
         <CiStateIcon :state="r.state" />
         <div class="main">
@@ -85,14 +95,12 @@ onUnmounted(() => { gone = true })
 section { min-height: 0; overflow: auto; padding: 6px 20px 16px; }
 h3 { margin: 4px 0; font-size: 1rem; }
 .repo { color: var(--fg-dim); font-weight: 400; font-size: 0.923rem; }
-button, .fix { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
+button { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
 button { cursor: pointer; background: var(--bg-hover); color: var(--fg); }
 button:hover { border-color: var(--c-running); }
 .run { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.action { flex: none; display: flex; }
-.fix { white-space: nowrap; }
-button.fix { border-color: var(--c-running); color: var(--c-running); }
-.placeholder { visibility: hidden; }
+.tick { flex: none; display: flex; width: 18px; }
+.tick input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--c-running); }
 .main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .title { color: var(--fg); font-weight: 600; text-decoration: none; }
 .title:hover { color: var(--c-running); text-decoration: underline; }

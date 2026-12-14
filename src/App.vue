@@ -33,7 +33,7 @@ import { defaultAiFor, defaultEffortLabel, defaultHarness, defaultModelLabel, ha
 import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
-  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRun, pickPullRequest, cancelPicker,
+  addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRuns, pickPullRequest, cancelPicker,
   projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, releaseQueue, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, runSignIn, removalFailures, dismissRemovalFailure,
 } from './model/store'
 
@@ -397,7 +397,7 @@ watch(defaultHarness, (h) => { void loadAgentModels(h) }, { immediate: true })
           :key="`ci-${selected.task.id}`"
           :sources="ciSources(selected.project)"
           :project-name="selected.project.name"
-          @pick="pickCiRun(selected.task, $event)"
+          @pick="pickCiRuns(selected.task, $event)"
           @cancel="cancelPicker(selected.task)"
         />
         <PullRequestBrowser

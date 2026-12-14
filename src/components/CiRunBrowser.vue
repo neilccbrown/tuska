@@ -7,7 +7,11 @@ import CiRunSection from './CiRunSection.vue'
 
 /** Repositories whose CI runs to show (one or two), one section each, top to bottom. */
 const props = defineProps<{ sources: { label: string; url: string }[]; projectName: string }>()
-const emit = defineEmits<{ pick: [run: CiRun]; cancel: [] }>()
+const emit = defineEmits<{ pick: [runs: CiRun[]]; cancel: [] }>()
+
+/** The runs ticked in each section, by repository. */
+const ticked = ref<Record<string, CiRun[]>>({})
+const chosen = computed(() => props.sources.flatMap((s) => ticked.value[s.url] ?? []))
 
 // With two sources, the divider between them sets the top one's share of the height, which is remembered.
 const KEY = 'tuska.ciRunsSplit'
@@ -55,8 +59,11 @@ function onKey(e: KeyboardEvent) {
       <template v-for="(s, i) in sources" :key="s.url">
         <div v-if="i" class="divider" role="separator" aria-orientation="horizontal" tabindex="0" :aria-label="t('a11y.resize')" :aria-valuemin="0" :aria-valuemax="100" :aria-valuenow="Math.round(share * 100)"
              @pointerdown="onDown" @pointermove="onMove" @lostpointercapture="dragging = false" @keydown="onKey" />
-        <CiRunSection :url="s.url" :label="sources.length > 1 ? s.label : undefined" @pick="emit('pick', $event)" />
+        <CiRunSection :url="s.url" :label="sources.length > 1 ? s.label : undefined" @ticked="ticked[s.url] = $event" />
       </template>
+    </div>
+    <div class="foot">
+      <button class="primary" type="button" :disabled="!chosen.length" @click="emit('pick', chosen)">{{ t('issues.fix') }}</button>
     </div>
   </div>
 </template>
@@ -73,5 +80,9 @@ function onKey(e: KeyboardEvent) {
 .divider:hover, .divider:focus-visible, .dragging .divider { background: var(--c-running); }
 .divider:focus { outline: none; }
 h2 { margin: 0 0 4px; font-size: 1.154rem; }
+.foot { flex: none; padding: 12px 20px; border-top: 1px solid var(--border); }
+.foot button { width: 100%; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--c-running); border-radius: 6px; background: var(--c-running); color: var(--on-accent); }
+.foot button:hover:enabled { filter: brightness(1.12); }
+.foot button:disabled { cursor: default; border-color: var(--border); background: var(--bg-hover); color: var(--fg-dim); }
 .sub { margin: 0; color: var(--fg-dim); font-size: 0.923rem; }
 </style>
