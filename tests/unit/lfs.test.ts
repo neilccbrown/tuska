@@ -14,6 +14,9 @@ const hasLfs = (() => {
   } catch { return false }
 })()
 
+// git-lfs, unlike git, cannot read `file://C:\\...`: a Windows path needs forward slashes and a third slash.
+const fileUrl = (p: string) => `file://${p.startsWith('/') ? '' : '/'}${p.replaceAll(path.sep, '/')}`
+
 const CONTENT = 'the real contents of a large file\n'
 const made: string[] = []
 afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })))
@@ -21,7 +24,7 @@ afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true }
 describe.skipIf(!hasLfs)('checkouts of a repository using Git LFS', () => {
   let origin: string, root: string, url: string
   beforeEach(() => {
-    origin = tmpDir('tuska-lfs-'); root = tmpDir('tuska-lfs-root-'); url = `file://${origin}`
+    origin = tmpDir('tuska-lfs-'); root = tmpDir('tuska-lfs-root-'); url = fileUrl(origin)
     made.push(origin, root)
     git(origin, 'init -q')
     git(origin, 'lfs install --local')
@@ -91,6 +94,6 @@ describe.skipIf(!hasLfs)('checkouts of a repository using Git LFS', () => {
   it('clones an empty repository', async () => {
     const empty = tmpDir('tuska-empty-'); made.push(empty)
     git(empty, 'init -q')
-    await expect(cloneRepo(root, 'e1', `file://${empty}`)).resolves.toBeTruthy()
+    await expect(cloneRepo(root, 'e1', fileUrl(empty))).resolves.toBeTruthy()
   })
 })
