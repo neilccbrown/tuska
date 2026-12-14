@@ -3,8 +3,14 @@
  * stdout, enough of it to say whether anyone is signed in, list a model and run a session whose every reply says which
  * model and effort it was asked for. Named .js, not .mjs, because the SDK runs only a .js file with Node.
  * COPILOT_FAKE_SIGNED_OUT=1 makes it report that nobody is.
+ * A prompt containing "run-command" starts a command that never ends (its id goes in COPILOT_FAKE_COMMAND_PID_FILE) and
+ * stays busy; any other prompt is answered at once.
+ * COPILOT_FAKE_DEAF=1 makes it ignore every request to stop: it answers no abort, detach or shutdown. (It still goes when
+ * its stdin closes, so that a test cannot leave it behind.)
  */
 const signedOut = !!process.env.COPILOT_FAKE_SIGNED_OUT
+const deaf = !!process.env.COPILOT_FAKE_DEAF
+let stopCommand = () => {}
 
 const send = (message) => {
   const body = JSON.stringify({ jsonrpc: '2.0', ...message })
@@ -21,21 +27,36 @@ const results = {
 
 // What each session was created or resumed with.
 const sessions = {}
-const event = (sessionId, type, data) => send({ method: 'session.event', params: { sessionId, event: { id: `${type}-${Date.now()}`, parentId: null, timestamp: new Date().toISOString(), type, data } } })
+let events = 0
+const emit = (sessionId, type, data) => send({ method: 'session.event', params: { sessionId, event: { id: `event-${++events}`, parentId: null, timestamp: new Date().toISOString(), type, data } } })
 
+async function run(sessionId, prompt) {
+  if (prompt.includes('run-command')) {
+    const { startCommand } = await import('./run-command.mjs')
+    emit(sessionId, 'tool.execution_start', { toolCallId: 'c', toolName: 'bash', arguments: { command: 'sleep forever' } })
+    stopCommand = startCommand(process.env.COPILOT_FAKE_COMMAND_PID_FILE)
+    return
+  }
+  // The SDK sends the effort grouped with the other inference settings.
+  const { model = 'default', inference: { reasoningEffort = 'default' } = {} } = sessions[sessionId]
+  emit(sessionId, 'assistant.message', { messageId: 'm1', content: `Copilot was asked for model ${model} at effort ${reasoningEffort}.` })
+  emit(sessionId, 'session.idle', {})
+}
+
+/** The answer to a request about a session, or undefined to leave it unanswered. */
 function session(method, params) {
   if (method === 'session.create' || method === 'session.resume') {
     sessions[params.sessionId] = params
     return { sessionId: params.sessionId, capabilities: {} }
   }
   if (method === 'session.send') {
-    // The SDK sends the effort grouped with the other inference settings.
-    const { model = 'default', inference: { reasoningEffort = 'default' } = {} } = sessions[params.sessionId]
-    setImmediate(() => {
-      event(params.sessionId, 'assistant.message', { messageId: 'm1', content: `Copilot was asked for model ${model} at effort ${reasoningEffort}.` })
-      event(params.sessionId, 'session.idle', {})
-    })
+    setImmediate(() => run(params.sessionId, params.prompt))
     return { messageId: 'm1' }
+  }
+  if (deaf && (method === 'session.abort' || method === 'session.detach')) return
+  if (method === 'session.abort') {
+    stopCommand()
+    setImmediate(() => emit(params.sessionId, 'session.idle', { aborted: true }))
   }
   return { success: true } // anything else about a session (leaving it, registering interest in events)
 }
@@ -52,9 +73,13 @@ process.stdin.on('data', (chunk) => {
     const { id, method, params } = JSON.parse(buffer.subarray(headerEnd + 4, end).toString())
     buffer = buffer.subarray(end)
     if (id === undefined) continue
+    if (deaf && method === 'runtime.shutdown') continue
     if (method in results) send({ id, result: results[method] })
-    else if (method.startsWith('session.')) send({ id, result: session(method, params) })
+    else if (method.startsWith('session.')) {
+      const result = session(method, params)
+      if (result) send({ id, result })
+    }
     else send({ id, error: { code: -32601, message: `Unhandled method ${method}` } })
   }
 })
-process.stdin.on('end', () => process.exit(0))
+process.stdin.on('end', () => { stopCommand(); process.exit(0) })

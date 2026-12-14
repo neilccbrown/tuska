@@ -124,3 +124,42 @@ for (const agent of ['claude', 'codex']) {
     await expectGone(second)
   })
 }
+
+// The Copilot SDK runs the CLI's script itself, so there is nothing to install. A runtime that answers no request to stop
+// is the case where Interrupt used to do nothing at all: no note, and the command still running.
+for (const deaf of [false, true]) {
+  test(`interrupting copilot${deaf ? '' : ', and quitting,'} stops the command it is running${deaf ? ', even if its runtime does not answer' : ''}`, async ({ world }) => {
+    test.setTimeout(240_000)
+    // Asked to stop, a real runtime stops its own commands. Windows cannot rely on that, so there the command must go
+    // although the runtime never tries: the app has to find it.
+    const pidFile = path.join(world.scratch, 'command.pid')
+    const { app, page } = await world.launch({ COPILOT_CLI_PATH: path.resolve('tests/fixtures/fake-copilot.js'), COPILOT_FAKE_COMMAND_PID_FILE: pidFile, ...(deaf ? { COPILOT_FAKE_DEAF: '1' } : {}) })
+    await addProject(page, repoWith({ 'README.md': 'hello\n' }))
+    await useAgentForProject(page, 'copilot')
+    await newTask(page)
+
+    const commandStarted = async () => {
+      await expect.poll(() => (fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8')) : 0), { timeout: 30_000 }).toBeGreaterThan(0)
+      const pid = Number(fs.readFileSync(pidFile, 'utf8'))
+      fs.rmSync(pidFile)
+      return pid
+    }
+    await ask(page, 'run-command', false)
+    const command = await commandStarted()
+    await page.getByTestId('interrupt').click()
+    await expect(page.getByText('You interrupted the agent.')).toBeVisible({ timeout: 30_000 })
+    await expectGone(command)
+    await expect(page.getByTestId('interrupt')).toHaveCount(0)
+
+    // The task is free for the next prompt.
+    await ask(page, 'carry on', false)
+    await expect(page.getByText('Copilot was asked for model default at effort default.')).toBeVisible({ timeout: 30_000 })
+    if (deaf) return // quitting does not wait for a runtime that will not answer, so only Windows could stop this one's command
+
+    await ask(page, 'run-command again', false)
+    const second = await commandStarted()
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 }) // "Quit anyway"
+    await app.close()
+    await expectGone(second)
+  })
+}

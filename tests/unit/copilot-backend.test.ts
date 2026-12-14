@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -289,6 +290,44 @@ describe('CopilotBackend', () => {
     expect(r.log.aborted).toBe(1)
     expect(r.events.some((e) => e.type === 'result')).toBe(false)
     expect([r.log.disconnected, r.log.stopped]).toEqual([1, 1])
+  })
+
+  /** A run that never goes idle, on a runtime whose process is `runtime`, with the calls made to stop it noted in order. */
+  async function stuckRun(stopping: { windows: boolean }, hang: ('abort' | 'disconnect' | 'stop')[] = []) {
+    const { sdk, log } = fakeSdk({ events: [] })
+    const calls: string[] = []
+    const runtime = { pid: 1 } as ChildProcess
+    const client = new sdk.CopilotClient({})
+    const session = await client.createSession({})
+    client.cliProcess = runtime
+    const step = (name: 'abort' | 'disconnect' | 'stop') => () => { calls.push(name); return hang.includes(name) ? new Promise<never>(() => {}) : Promise.resolve() }
+    session.abort = step('abort'); session.disconnect = step('disconnect'); client.stop = step('stop')
+    const backend = new CopilotBackend(async () => sdk, () => undefined, { ...stopping, graceMs: 20, kill: (c) => { expect(c).toBe(runtime); calls.push('kill') } })
+    let run!: BackendRun
+    const exit = new Promise<number | null>((resolve) => { run = backend.start(req() as any, { taskId: 't', emit: () => {}, exit: (code) => resolve(code) }) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(log.sent).toEqual(['do it'])
+    run.interrupt()
+    expect(await exit).toBeNull()
+    return calls
+  }
+
+  it('kills the whole runtime tree on Windows, before anything else can orphan what it is running', async () => {
+    expect(await stuckRun({ windows: true })).toEqual(['kill', 'stop'])
+  })
+
+  it('leaves a runtime that shuts down when asked to do so', async () => {
+    expect(await stuckRun({ windows: false })).toEqual(['abort', 'disconnect', 'stop'])
+  })
+
+  it.each([['abort', ['abort', 'kill']], ['disconnect', ['abort', 'disconnect', 'kill']], ['stop', ['abort', 'disconnect', 'stop', 'kill']]] as const)(
+    'kills the runtime, and still exits, if %s is never answered', async (hung, expected) => {
+      expect(await stuckRun({ windows: false }, [hung])).toEqual(expected)
+    })
+
+  it('can reach the runtime process of the real SDK', async () => {
+    const { CopilotClient } = await import('@microsoft/copilot-sdk')
+    expect(new CopilotClient({ mode: 'coding-agent' })).toHaveProperty('cliProcess')
   })
 
   it('does not even create a session if it was interrupted while starting', async () => {

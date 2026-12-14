@@ -1,9 +1,10 @@
+import type { ChildProcess } from 'node:child_process'
 import path from 'node:path'
 import { HARNESSES, type AgentEvent, type AgentModel, type AgentTokens } from '../agentEvents'
 import { resolveBinary, shimTarget } from '../bin'
 import type { DirectRun } from '../approvals'
 import { buildEnv } from '../env'
-import { devServerEnv } from '../setup'
+import { devServerEnv, stopAgent } from '../setup'
 import { systemPromptFor } from './prompt'
 import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendRequest } from './types'
 
@@ -20,6 +21,8 @@ export interface CopilotSessionLike {
 export interface CopilotClientLike {
   start(): Promise<void>
   stop(): Promise<unknown>
+  /** The runtime the client started. Private in the SDK's types, but the only way to reach its process tree. */
+  cliProcess?: ChildProcess | null
   getAuthStatus(): Promise<{ isAuthenticated: boolean; statusMessage?: string }>
   rpc?: { account: { getQuota(params: Record<string, never>): Promise<{ quotaSnapshots?: unknown }> } }
   listModels?(): Promise<{ id: string; supportedReasoningEfforts?: string[]; policy?: { state?: string } }[]>
@@ -199,6 +202,17 @@ export function permissionHandler(cwd: string, approval: DirectRun | undefined, 
   }
 }
 
+// ---- Shutting down ----
+
+/** How long the runtime has to answer each request to shut down before it is killed instead. */
+export const CLOSE_GRACE_MS = 5000
+
+/** Whether `step` succeeded in time. A runtime that is stuck never answers, so nothing may wait on it without a limit. */
+const succeeds = (step: Promise<unknown>, ms: number) => new Promise<boolean>((resolve) => {
+  const timer = setTimeout(() => resolve(false), ms)
+  step.then(() => { clearTimeout(timer); resolve(true) }, () => { clearTimeout(timer); resolve(false) })
+})
+
 // ---- The backend ----
 
 /**
@@ -212,7 +226,11 @@ export class CopilotBackend implements AgentBackend {
   readonly capabilities = HARNESSES.copilot.capabilities
 
   /** `find` looks a program up by name; tests replace it so the result does not depend on what is installed. */
-  constructor(private loadSdk: () => Promise<CopilotSdk> = loadCopilotSdk, private find: (name: string) => string | undefined = resolveBinary) {}
+  constructor(
+    private loadSdk: () => Promise<CopilotSdk> = loadCopilotSdk,
+    private find: (name: string) => string | undefined = resolveBinary,
+    private stopping: { windows?: boolean; kill?: (child: ChildProcess) => void; graceMs?: number } = {},
+  ) {}
 
   async check(): Promise<BackendCheck> {
     let client: CopilotClientLike | undefined
@@ -267,26 +285,42 @@ export class CopilotBackend implements AgentBackend {
     let finished = false
     let sdkLoaded = false // a package that cannot even be loaded is reported as it is
 
+    const { windows = process.platform === 'win32', kill = stopAgent, graceMs = CLOSE_GRACE_MS } = this.stopping
+
     const finish = async (code: number | null, stderr: string) => {
       if (finished) return
       finished = true
+      const runtime = client?.cliProcess // noted now: the client forgets it as it stops
+      // Windows has no way to ask a runtime to stop what it is running: its whole tree is killed, and first, since once a
+      // parent has gone (by being asked to abort, or to stop) the programs under it can no longer be found.
+      const killFirst = aborted && windows && !!runtime
+      if (killFirst) kill(runtime)
+      const aborting = !killFirst && aborted && session ? await succeeds(session.abort(), graceMs) : true
       approval?.end()
-      await session?.disconnect().catch(() => {})
-      await client?.stop().catch(() => {})
+      if (killFirst) void client?.stop().catch(() => {}) // only to release what the SDK holds
+      else {
+        const closed = aborting
+          && (!session || await succeeds(session.disconnect(), graceMs))
+          && (!client || await succeeds(client.stop(), graceMs))
+        if (!closed && runtime) kill(runtime)
+      }
       ctx.exit(code, stderr)
     }
 
     const go = async () => {
       const sdk = await this.loadSdk()
       sdkLoaded = true
+      if (aborted) return
       client = new sdk.CopilotClient({
         mode: 'coding-agent',
         runtime: sdk.RuntimeConnection.forSpawnedStdio({ path: cli, env: copilotEnv(req.devPort, ctx.portGuardPath), workingDirectory: req.cwd }),
       })
       await client.start()
+      // Interrupted while starting: the run is over, but this runtime may have come up after it was told to stop.
+      if (aborted) return void client.stop().catch(() => {})
       const auth = await client.getAuthStatus()
       if (!auth.isAuthenticated) return finish(1, `GitHub Copilot is not signed in. ${auth.statusMessage ?? 'Run `copilot login` (or `gh auth login`) in a terminal, or set COPILOT_GITHUB_TOKEN, then send your prompt again.'}`)
-      if (aborted) return finish(null, '')
+      if (aborted) return
 
       approval = ctx.broker?.ready ? ctx.broker.beginDirectRun(ctx.taskId, req.allowRules) : undefined
       const options: Record<string, unknown> = {
@@ -300,18 +334,18 @@ export class CopilotBackend implements AgentBackend {
       session = req.resume
         ? await client.resumeSession(req.sessionId, options).catch(() => client!.createSession({ ...options, sessionId: req.sessionId }))
         : await client.createSession({ ...options, sessionId: req.sessionId })
+      if (aborted) return
 
       ctx.emit({ type: 'session', model: req.model ?? '', cwd: req.cwd, toolCount: 0 })
       session.on((ev) => {
-        if (finished) return
+        if (finished || aborted) return
         if (ev.type === 'session.idle') {
-          if (!aborted) ctx.emit(resultEvent(state))
+          ctx.emit(resultEvent(state))
           void finish(null, '')
           return
         }
         for (const e of translateCopilotEvent(ev, state)) ctx.emit(e)
       })
-      if (aborted) return finish(null, '')
       await session.send({ prompt: req.prompt, ...(req.images?.length ? { attachments: req.images.map((i) => ({ type: 'blob' as const, data: i.data, mimeType: i.mediaType, displayName: i.name })) } : {}) })
     }
 
@@ -328,7 +362,7 @@ export class CopilotBackend implements AgentBackend {
     return {
       interrupt: () => {
         aborted = true
-        if (session) void session.abort().catch(() => {}).finally(() => { void finish(null, '') })
+        void finish(null, '')
       },
     }
   }
