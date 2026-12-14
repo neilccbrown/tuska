@@ -39,6 +39,7 @@ function same(a: unknown, b: unknown): boolean {
 
 /** What turns `from` into `to`. Both are plain JSON values. */
 export function diff(from: unknown, to: unknown, p: Segment[] = [], out: Op[] = []): Op[] {
+  if (from === to) return out
   if (isObj(from) && isObj(to)) {
     for (const k of Object.keys(from)) if (from[k] !== undefined && to[k] === undefined) out.push({ p: [...p, k], del: true })
     for (const k of Object.keys(to)) {
@@ -104,4 +105,27 @@ export function applyOps(root: object, ops: Op[]): void {
     if ('del' in op) delete parent[last]
     else parent[last] = typeof op.set === 'object' && op.set !== null ? structuredClone(op.set) : op.set
   }
+}
+
+/** As `applyOps`, but gives a new root and leaves `root` and everything in it as they were: what changes is copied. */
+export function withOps<T extends object>(root: T, ops: Op[]): T {
+  const out = { ...root }
+  const copies = new WeakSet<object>()
+  for (const op of ops) {
+    let node: unknown = out
+    for (const s of 'ins' in op || 'rm' in op || 'order' in op ? op.p : op.p.slice(0, -1)) {
+      let child = step(node, s)
+      if (typeof child !== 'object' || child === null) break // nothing there, so `applyOps` will drop the change
+      if (!copies.has(child)) {
+        const copy = Array.isArray(child) ? [...child] : { ...child }
+        copies.add(copy)
+        if (typeof s === 'string') (node as Obj)[s] = copy
+        else (node as unknown[])[(node as unknown[]).indexOf(child)] = copy
+        child = copy
+      }
+      node = child
+    }
+    applyOps(out, [op])
+  }
+  return out
 }

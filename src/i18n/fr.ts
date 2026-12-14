@@ -344,6 +344,7 @@ export const fr: Messages = {
   'head.q.answered': 'Réponse donnée — {what}',
   'head.q.skipped': 'Ignorée — {what}',
   'head.q.cancelled': 'Annulée — {what}',
+  'tool.trimmed': 'La sortie des tâches archivées n’est pas conservée, et les longues entrées sont tronquées.',
   'head.q.fallback': 'une question',
   'project.err.url': 'Saisissez une URL Git, par ex. https://github.com/owner/repo.git',
   'project.err.dup': 'Ce projet a déjà été ajouté',

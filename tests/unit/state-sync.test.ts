@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applyOps, diff } from '../../electron/stateOps'
+import { applyOps, diff, withOps, type Op } from '../../electron/stateOps'
 import { StateHub, type Participant } from '../../electron/stateHub'
 import { SyncClient, type SyncMessage } from '../../src/platform/sync'
 import { tmpDir } from './helpers'
@@ -37,6 +37,28 @@ describe('diff and applyOps', () => {
     const state = { version: 1, projects: [] as unknown[] }
     applyOps(state, [{ p: ['projects', { k: 'gone' }, 'name'], set: 'x' }, { p: ['__proto__', 'polluted'], set: true }, { p: ['constructor', 'prototype', 'polluted'], set: true }])
     expect(state).toEqual({ version: 1, projects: [] })
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+})
+
+describe('withOps', () => {
+  it('gives what applyOps gives, leaving the original and its parts as they were', () => {
+    const before = doc([msg('a'), msg('b')])
+    before.projects.push({ id: 'other', tasks: [] })
+    const after = structuredClone(before)
+    after.projects[0].tasks[0].messages = [msg('b'), msg('a', 'edited'), msg('c')]
+    after.projects[0].tasks[0].status = 'done'
+    const original = structuredClone(before)
+    const result = withOps(before, diff(before, after))
+    expect(result).toEqual(after)
+    expect(before).toEqual(original)
+    expect(result.projects[1]).toBe(before.projects[1]) // what did not change is not copied
+  })
+  it('copies along the path of a removed field, and drops changes to what is not there', () => {
+    const before = { a: { b: { c: 1, d: 2 } } }
+    const ops: Op[] = [{ p: ['a', 'b', 'c'], del: true }, { p: ['gone', 'x'], set: 1 }, { p: ['__proto__', 'polluted'], set: true }]
+    expect(withOps(before, ops)).toEqual({ a: { b: { d: 2 } } })
+    expect(before).toEqual({ a: { b: { c: 1, d: 2 } } })
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 })
@@ -79,7 +101,7 @@ function pair(start = doc()) {
   const make = (id: string) => {
     const live = { state: structuredClone(start) }
     const client = new SyncClient({ load: async () => hub.load(id), send: async (base, ops, sel) => hub.apply(id, base, structuredClone(ops), sel) })
-    client.connect(() => JSON.stringify(live.state), (ops) => applyOps(live.state, ops))
+    client.connect(() => structuredClone(live.state), (ops) => applyOps(live.state, ops))
     let online = true
     hub.join(id, { send: (m) => { if (online && (m as SyncMessage).kind !== ('role' as string)) pending.push(client.receive(structuredClone(m) as SyncMessage)) } })
     return { client, live, task: () => live.state.projects[0].tasks[0], offline: (v: boolean) => { online = !v } }

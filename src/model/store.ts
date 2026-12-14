@@ -9,7 +9,9 @@ import { inlineImageType } from '../../electron/attachments'
 import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
 import { aiForTask, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
-import { deserialize, serialize } from './persist'
+import { trimArchived } from './archiveTrim'
+import { deserialize } from './persist'
+import { identifyMessages, stateChanges, stateJson, stateObject } from './snapshot'
 import { applyOps } from '../../electron/stateOps'
 import { DEFAULT_POLL, nextDelay } from './polling'
 import { ENGAGE_STARTERS } from './engage'
@@ -730,6 +732,7 @@ async function archive(task: Task, deleteCopy: boolean, force = false, via: Arch
     for (const p of projects.value) p.tasks = p.tasks.filter((t) => t.id !== task.id)
   } else {
     task.archived = true
+    trimArchived(task)
     // Only counts, no names: how it ended, how many prompts the user sent, and how long the task lived.
     noteArchived(via, task.messages.filter((m) => m.kind === 'user').length, task.createdAt === undefined ? undefined : (Date.now() - task.createdAt) / 60_000)
   }
@@ -1347,17 +1350,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 function saveNow() {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  void platform.saveState(serialize(projects.value, selectedId.value, usage.value)).catch(() => { /* the next change tries again */ })
-}
-
-/** Gives every message an identity, by which two clients adding to one transcript can be merged. */
-function identifyMessages() {
-  const visit = (t: Task) => {
-    for (const m of t.messages as { _k?: string }[]) m._k ??= newId('m')
-    if (t.engage) visit(t.engage)
-    t.engagements?.forEach(visit)
-  }
-  for (const p of projects.value) p.tasks.forEach(visit)
+  void platform.saveState(stateJson(projects.value, selectedId.value, usage.value)).catch(() => { /* the next change tries again */ })
 }
 
 /** Where others' changes go: the same shape as the saved state, over the live values. */
@@ -1370,7 +1363,7 @@ const liveState = {
 
 function shareState() {
   platform.shared?.connect(
-    () => { identifyMessages(); return serialize(projects.value, selectedId.value, usage.value) },
+    () => { identifyMessages(projects.value, () => newId('m')); return stateObject(projects.value, selectedId.value, usage.value) },
     (ops) => applyOps(liveState, ops),
   )
 }
@@ -1391,7 +1384,8 @@ export async function init() {
   if (reportedDevServers && !others) applyDevServers(reportedDevServers)
   if (reportedRuns && !others) applyRuns(reportedRuns)
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
-  watch([projects, selectedId, usage], () => { saveTimer ??= setTimeout(saveNow, platform.shared ? 200 : 400) }, { deep: true })
+  // Not a deep watch, which would walk every transcript at every keystroke: only what has changed is read again.
+  watch(() => stateChanges(projects.value, selectedId.value, usage.value), () => { saveTimer ??= setTimeout(saveNow, platform.shared ? 200 : 400) })
   // Repaired state is sent now, not at the first change, so that the next client to join sees it.
   if (platform.shared && !others && text !== null) saveNow()
   window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })

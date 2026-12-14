@@ -344,6 +344,7 @@ export const de: Messages = {
   'head.q.answered': 'Beantwortet — {what}',
   'head.q.skipped': 'Übersprungen — {what}',
   'head.q.cancelled': 'Abgebrochen — {what}',
+  'tool.trimmed': 'Bei archivierten Aufgaben wird die Ausgabe nicht aufbewahrt, und lange Eingaben werden gekürzt.',
   'head.q.fallback': 'eine Frage',
   'project.err.url': 'Geben Sie eine Git-URL ein, z. B. https://github.com/owner/repo.git',
   'project.err.dup': 'Dieses Projekt wurde bereits hinzugefügt',

@@ -345,6 +345,7 @@ export const en = {
   'head.q.answered': 'Answered — {what}',
   'head.q.skipped': 'Skipped — {what}',
   'head.q.cancelled': 'Cancelled — {what}',
+  'tool.trimmed': 'Output is not kept for archived tasks, and long input is cut short.',
   'head.q.fallback': 'a question',
   'project.err.url': 'Enter a Git URL, e.g. https://github.com/owner/repo.git',
   'project.err.dup': 'This project has already been added',

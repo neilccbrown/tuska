@@ -138,3 +138,15 @@ test('a working copy that cannot be deleted is reported, with where it is, until
   await notice.getByRole('button', { name: 'Close' }).click()
   await expect(notice).toHaveCount(0)
 })
+
+test('an archived task keeps what a tool ran, but not its output', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'nothing to see')
+  await contextMenu(page, 'Task 1')
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await archivedHeader(page).click()
+  await taskRow(page, 'Task 1').click()
+  await page.getByRole('button', { name: /Bash/ }).first().click()
+  await expect(page.getByText('Output is not kept for archived tasks')).toBeVisible()
+  await expect(page.locator('.transcript pre.in').first()).toHaveText('ls')
+})

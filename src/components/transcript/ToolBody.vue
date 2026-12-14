@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { summarizeInput } from '../../../electron/agentEvents'
+import { t } from '../../i18n'
 import { platform } from '../../platform'
 import { harnessFor } from '../../model/settings'
 import { selected } from '../../model/store'
@@ -26,7 +28,7 @@ const summaryFailed = ref(false)
 async function summarize() {
   const t = props.tool
   const command = str('command') || str('detail')
-  if (t.name !== 'Bash' || t.summary || summarizing.value || t.status === 'running' || !command) return
+  if (t.name !== 'Bash' || t.trimmed || t.summary || summarizing.value || t.status === 'running' || !command) return
   summarizing.value = true
   summaryFailed.value = false
   try {
@@ -49,7 +51,12 @@ const todos = computed(() => {
 
 <template>
   <div class="body">
-    <DiffView v-if="diff" :lines="diff" />
+    <template v-if="tool.trimmed">
+      <div v-if="tool.summary" class="summary">{{ tool.summary }}</div>
+      <pre class="out in">{{ summarizeInput(tool.input) || JSON.stringify(tool.input, null, 2) }}</pre>
+      <div class="note">{{ t('tool.trimmed') }}</div>
+    </template>
+    <DiffView v-else-if="diff" :lines="diff" />
     <template v-else-if="tool.name === 'Write'">
       <pre class="out">{{ str('content') }}</pre>
     </template>

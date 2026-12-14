@@ -21,6 +21,8 @@ export type ChatMessage =
   | { kind: 'verification'; text: string }
   | {
       kind: 'tool'
+      /** The task was archived: the output is gone and the input cut short (see archiveTrim.ts). */
+      trimmed?: boolean
       /** tool_use id, used to attach the result when it arrives */
       id: string
       name: string
@@ -38,6 +40,7 @@ export type ChatMessage =
   /** The agent paused to ask whether it may run something it isn't automatically allowed to. */
   | {
       kind: 'approval'
+      trimmed?: boolean
       id: string
       toolName: string
       input: Record<string, unknown>

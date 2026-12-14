@@ -501,7 +501,7 @@ export interface Platform {
    * `connect` gives it the app's state and a way to apply others' changes; only the leader runs background work.
    */
   shared?: {
-    connect(source: () => string, apply: (ops: import('../../electron/stateOps').Op[]) => void): void
+    connect(source: () => object, apply: (ops: import('../../electron/stateOps').Op[]) => void): void
     isLeader(): boolean
     /** How many others were sharing the state when it was loaded. */
     peers(): number

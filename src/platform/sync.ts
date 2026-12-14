@@ -1,4 +1,4 @@
-import { applyOps, diff, type Op } from '../../electron/stateOps'
+import { applyOps, diff, withOps, type Op } from '../../electron/stateOps'
 
 /**
  * A client's half of sharing the saved state with other clients of the same server (the server's half is
@@ -15,9 +15,9 @@ export type SyncMessage = { kind: 'state'; rev: number; ops: Op[] } | { kind: 's
 type Doc = Record<string, unknown>
 
 /** The shared part of a saved state, and this client's own selection, which is not shared. */
-function split(text: string | null): { doc: Doc; selectedId?: string } {
+function split(state: string | object | null): { doc: Doc; selectedId?: string } {
   let parsed: Doc = {}
-  try { parsed = (text ? JSON.parse(text) : {}) as Doc } catch { /* treated as empty, as deserialize does */ }
+  try { parsed = (typeof state === 'string' ? (state ? JSON.parse(state) : {}) : (state ?? {})) as Doc } catch { /* treated as empty, as deserialize does */ }
   const { selectedId, ...doc } = parsed
   return { doc: { version: 1, projects: [], ...doc }, selectedId: typeof selectedId === 'string' ? selectedId : undefined }
 }
@@ -31,13 +31,16 @@ export class SyncClient {
   private rev = 0
   private selectedId: string | undefined
   private queue: Promise<unknown> = Promise.resolve()
-  private source?: () => string
+  private source?: () => object
   private apply?: (ops: Op[]) => void
 
   constructor(private readonly transport: SyncTransport) {}
 
-  /** `source` gives the app's state as it would be saved; `apply` makes others' changes to the running app. */
-  connect(source: () => string, apply: (ops: Op[]) => void) {
+  /**
+   * `source` gives the app's state as it would be saved; `apply` makes others' changes to the running app. Parts of the state
+   * that have not changed may be the same objects as last time, which makes comparing them free; they are never changed here.
+   */
+  connect(source: () => object, apply: (ops: Op[]) => void) {
     this.source = source
     this.apply = apply
   }
@@ -69,13 +72,13 @@ export class SyncClient {
   /** Sends anything not yet sent, so that the server and the other clients have it before what comes next. */
   async flush(): Promise<void> {
     await Promise.resolve() // lets the caller finish changing the state it is about to act on
-    if (this.source) await this.save('')
+    if (this.source) await this.save('') // the text is only used without a source
   }
 
-  private async push(json: string) {
-    const { doc, selectedId } = split(json)
+  private async push(state: string | object) {
+    const { doc, selectedId } = split(state)
     const ops = diff(this.base, doc)
-    if (!ops.length && selectedId === this.selectedId) return
+    if (!ops.length && selectedId === this.selectedId) { this.base = doc; return }
     const reply = await this.transport.send(this.rev, ops, selectedId)
     this.selectedId = selectedId
     if (reply.state !== undefined) this.reconcile(split(reply.state).doc, doc, reply.rev)
@@ -98,7 +101,7 @@ export class SyncClient {
       if (msg.kind === 'state') {
         if (msg.rev <= this.rev) return
         if (msg.rev === this.rev + 1) {
-          applyOps(this.base, msg.ops)
+          this.base = withOps(this.base, msg.ops) // copied: parts of it may be the source's own
           this.apply?.(msg.ops)
           this.rev = msg.rev
           return
