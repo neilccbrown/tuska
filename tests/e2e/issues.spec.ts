@@ -122,6 +122,7 @@ test('emptying an unsent prompt brings the task choices back', async ({ page }) 
   // After picking a choice.
   await page.route('**/api/ci-runs', (route) => route.fulfill({ json: { project: 'o/r', hasMore: false, runs: [{ id: '1', name: 'Tests', url: 'https://github.com/o/r/actions/runs/1', state: 'failed', createdAt: '' }] } }))
   await choice.click()
+  await page.getByRole('checkbox', { name: 'Select Tests' }).check()
   await page.getByRole('button', { name: 'Fix', exact: true }).click()
   await expect(prompt(page)).toHaveValue(/^The CI build is failing/)
   await prompt(page).fill('')
