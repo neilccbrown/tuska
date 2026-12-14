@@ -186,8 +186,8 @@ export function createHttpBackend(ctx: HttpBackendContext) {
       return json(res, 200, result)
     }
     if (req.method === 'POST' && url.pathname === '/api/clone') {
-      const { taskId, gitUrl, upstreamUrl } = JSON.parse(await readBody(req))
-      const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => progress(taskId, line), typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
+      const { taskId, gitUrl, upstreamUrl, skipLargeFiles } = JSON.parse(await readBody(req))
+      const dest = await cloneRepo(CHECKOUTS, String(taskId), String(gitUrl), (line) => progress(taskId, line), typeof upstreamUrl === 'string' ? upstreamUrl : undefined, skipLargeFiles === true)
       return json(res, 200, { path: dest })
     }
     if (req.method === 'POST' && url.pathname === '/api/update-checkout') {

@@ -12,6 +12,11 @@ function searchDirs(): string[] {
   ].filter(Boolean)
 }
 
+/** `current` with the usual install folders added at the end, so what it already finds still wins. */
+export function withToolDirs(current = ''): string {
+  return [...new Set([...current.split(path.delimiter), ...searchDirs()].filter(Boolean))].join(path.delimiter)
+}
+
 /** The desktop app's `Claude.exe` alias in WindowsApps answers to `claude` too, but opens the app, not the CLI. */
 const isDesktopAlias = (name: string, dir: string) =>
   process.platform === 'win32' && name === 'claude' && /[\\/]Microsoft[\\/]WindowsApps[\\/]*$/i.test(dir)

@@ -478,9 +478,9 @@ export function maintainPools(only?: Project) {
 /** Tasks whose clone the user cancelled by archiving; their clone's outcome is ignored. */
 const cancelledClones = new Set<string>()
 
-function runClone(task: Task, gitUrl: string) {
+function runClone(task: Task, gitUrl: string, skipLargeFiles = false) {
   cancelledClones.delete(task.id)
-  platform.cloneRepo(task.id, gitUrl, projectOf(task)?.upstreamUrl ?? '').then(
+  platform.cloneRepo(task.id, gitUrl, projectOf(task)?.upstreamUrl ?? '', skipLargeFiles).then(
     (path) => {
       if (!cancelledClones.delete(task.id)) return beginSetup(task, path)
       // Cancelled too late to stop it: the copy is not wanted.
@@ -488,7 +488,7 @@ function runClone(task: Task, gitUrl: string) {
     },
     (e) => {
       if (cancelledClones.delete(task.id)) return
-      task.checkout = { state: 'error', error: String(e?.message ?? e) }
+      task.checkout = { state: 'error', error: String(e?.message ?? e), retryable: true }
       task.status = 'error'
     },
   )
@@ -705,10 +705,17 @@ export function unarchive(task: Task) {
   if (task.checkout?.state === 'removed' && project) recloneRemoved(task, project.gitUrl)
 }
 
-function recloneRemoved(task: Task, gitUrl: string) {
+/** Runs a failed clone again, optionally leaving Git LFS files undownloaded. */
+export function retryClone(task: Task, skipLargeFiles = false) {
+  const project = projectOf(task)
+  if (!project || task.archived || task.checkout?.state !== 'error' || !task.checkout.retryable) return
+  recloneRemoved(task, project.gitUrl, skipLargeFiles)
+}
+
+function recloneRemoved(task: Task, gitUrl: string, skipLargeFiles = false) {
   task.checkout = { state: 'cloning', log: [`Updating from ${gitUrl}`], percent: 0 }
   task.status = 'running'
-  runClone(task, gitUrl)
+  runClone(task, gitUrl, skipLargeFiles)
 }
 
 /** Deletes the working copy without holding up the UI. A failure is shown to the user. */
@@ -1258,8 +1265,10 @@ const PHASE_RANGES: Record<string, [number, number]> = {
   'Receiving objects': [10, 70],
   'Resolving deltas': [70, 85],
   'Updating files': [85, 100],
+  'Filtering content': [85, 100], // Git LFS downloading, while the files are written out
+  'Downloading LFS objects': [10, 95], // into the planet: most of the time, for a repository with large files
 }
-const PHASE_LINE = /^(?:remote: )?(Counting objects|Compressing objects|Receiving objects|Resolving deltas|Updating files):\s+(\d+)%/
+const PHASE_LINE = /^(?:remote: )?(Counting objects|Compressing objects|Receiving objects|Resolving deltas|Updating files|Filtering content|Downloading LFS objects):\s+(\d+)%/
 
 function estimatePercent(line: string): number | undefined {
   const m = PHASE_LINE.exec(line)

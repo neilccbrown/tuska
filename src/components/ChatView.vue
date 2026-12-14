@@ -7,7 +7,7 @@ import type { DoneWhen } from '../model/types'
 import type { TaskTypeId } from '../model/taskTypes'
 import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy, queueHeld } from '../model/taskState'
-import { attachFile, hasUnsavedWork, jumpTo, removeAttachment, repoStates } from '../model/store'
+import { attachFile, hasUnsavedWork, jumpTo, removeAttachment, repoStates, retryClone } from '../model/store'
 import { platform } from '../platform'
 import { terminalCommandFor } from '../model/settings'
 import { displayFor } from '../model/display'
@@ -26,6 +26,7 @@ import { aiForTask, defaultEffortLabel, defaultModelLabel } from '../model/setti
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
 const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; releaseQueue: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
+const lfsFailed = computed(() => props.task.checkout?.state === 'error' && /git[- ]lfs|smudge filter lfs/i.test(props.task.checkout.error))
 const agentLabel = computed(() => harnessLabel(harnessOf(props.task)))
 const draft = defineModel<string>('draft', { required: true })
 const untilText = (mode: DoneWhen = 'ci') => t(`done.until.${mode}`)
@@ -366,7 +367,16 @@ function onTranscriptMenu(e: MouseEvent) {
 
     <div ref="transcript" class="transcript" role="log" @contextmenu="onTranscriptMenu" aria-live="polite" aria-relevant="additions" tabindex="0" :aria-label="t('chat.transcript')" :aria-busy="isBusy(task) && task.status === 'running' ? true : undefined">
       <TaskTypePicker v-if="!task.type" @pick="emit('pick', $event)" @edit-file="emit('editFile')" />
-      <p v-else-if="task.checkout?.state === 'error'" class="msg error">{{ task.checkout.error }}</p>
+      <div v-else-if="task.checkout?.state === 'error'" class="clone-failed">
+        <p class="msg error">{{ task.checkout.error }}</p>
+        <template v-if="task.checkout.retryable && !task.archived">
+          <p v-if="lfsFailed" class="hint" data-testid="lfs-hint">{{ t('chat.co.lfsHint') }}</p>
+          <div class="clone-failed-buttons">
+            <button type="button" class="dev-btn" data-testid="retry-clone" @click="retryClone(task)">{{ t('chat.co.retry') }}</button>
+            <button v-if="lfsFailed" type="button" class="dev-btn" data-testid="retry-clone-no-lfs" @click="retryClone(task, true)">{{ t('chat.co.skipLfs') }}</button>
+          </div>
+        </template>
+      </div>
       <div v-else-if="task.checkout?.state === 'cloning'" class="clone">
         <div class="hint">{{ t('chat.hint.cloning') }}</div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="task.checkout.percent"
@@ -488,6 +498,9 @@ code { font-size: 0.846rem; }
 .dev-ask button.secondary { background: var(--bg-hover); color: var(--fg); border: 1px solid var(--border); }
 .dev-log-pre { margin: 6px 0 0; padding: 6px 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.846rem ui-monospace, monospace; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); }
 .msg.error { color: var(--c-error); }
+.clone-failed { display: flex; flex-direction: column; gap: 8px; }
+.clone-failed .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.clone-failed-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
 .clone { display: flex; flex-direction: column; gap: 8px; }
 .bar { position: relative; height: 18px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-hover); overflow: hidden; }
 .fill { height: 100%; background: var(--c-running); opacity: .35; transition: width .25s ease-out; }

@@ -5,6 +5,7 @@ import { safeRm, safeRename, safeWrite } from './safeRm'
 import { assertGitSafe } from './gitGuard'
 import path from 'node:path'
 import { buildEnv } from './env'
+import { withToolDirs } from './bin'
 
 /**
  * Shared project history: one "planet" per project, one "satellite" per task.
@@ -51,7 +52,10 @@ export function isInsidePlanets(root: string, p: string): boolean {
   return resolved === planets || resolved.startsWith(planets + path.sep)
 }
 
-const ENV = { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' }
+// git-lfs only reports progress to a terminal unless told otherwise.
+const ENV: Record<string, string> = { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0', GIT_LFS_FORCE_PROGRESS: '1' }
+// git runs helpers such as git-lfs from the PATH, which an app opened from the Finder or a launcher hardly has.
+if (process.platform !== 'win32') ENV.PATH = withToolDirs(ENV.PATH)
 
 /** Runs git (feeding it `input`, if given) and returns stdout; rejects with git's message. */
 export function git(cwd: string, args: string[], timeout = 30000, input?: string): Promise<string> {
@@ -114,7 +118,9 @@ function gitStreaming(args: string[], cwd: string | undefined, onProgress: (line
       pending = final ? '' : (parts.pop() ?? '')
       for (const part of parts) {
         const line = part.trim()
-        if (line) { tail.push(line); if (tail.length > 6) tail.shift(); onProgress(line) }
+        if (!line) continue
+        if (!/\d+%/.test(line)) { tail.push(line); if (tail.length > 12) tail.shift() }
+        onProgress(line)
       }
     }
     child.stderr.on('data', (c: Buffer) => { pending += c.toString('utf8'); flush(false) })
@@ -123,7 +129,9 @@ function gitStreaming(args: string[], cwd: string | undefined, onProgress: (line
       flush(true)
       if (code === 0) return resolve()
       const fatal = tail.findIndex((l) => l.startsWith('fatal:') || l.startsWith('error:'))
-      reject(new Error(fatal >= 0 ? tail.slice(fatal).join('\n') : `git ${args[0]} failed (exit ${code})`))
+      // git-lfs says why it failed before git's own error lines, so those are kept too.
+      const from = tail.some((l) => /git[- ]lfs|smudge filter lfs/i.test(l)) ? 0 : fatal
+      reject(new Error(from >= 0 ? tail.slice(from).join('\n') : `git ${args[0]} failed (exit ${code})`))
     })
   })
 }
@@ -413,10 +421,40 @@ export async function fetchFromPlanet(cwd: string): Promise<boolean> {
   return git(cwd, ['fetch', '--quiet', '--no-tags', PLANET_REMOTE], 60000).then(() => true, () => false)
 }
 
-/** Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet. */
-export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal, upstreamUrl?: string) {
+/**
+ * Downloads the Git LFS files of the planet's HEAD into the planet, if the repository uses LFS. git-lfs looks in the
+ * repositories a satellite borrows from, and links what it finds there instead of downloading it again, so each file is
+ * fetched once per project. Never fatal: the checkout then downloads for itself, and reports why if it cannot.
+ */
+export async function cacheLargeFiles(planetDir: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal) {
+  const usesLfs = await git(planetDir, ['grep', '-q', 'filter=lfs', 'HEAD', '--', ':(glob)**/.gitattributes']).then(() => true, () => false)
+  if (!usesLfs) return
+  try {
+    await withLock(planetDir, () => gitStreaming(['lfs', 'fetch', 'origin', 'HEAD'], planetDir, onProgress, signal))
+  } catch (e) {
+    if (signal?.aborted) throw e
+    onProgress(`Could not cache large files (${(e as Error).message.split('\n')[0]})`)
+  }
+}
+
+/**
+ * Makes a checkout leave Git LFS files as their small pointers instead of downloading them. Works without git-lfs
+ * installed. `git lfs pull` in the checkout still fetches the real files later.
+ */
+async function skipLargeFileDownloads(cwd: string) {
+  await git(cwd, ['config', 'filter.lfs.smudge', 'cat'])
+  await git(cwd, ['config', 'filter.lfs.process', ''])
+  await git(cwd, ['config', 'filter.lfs.required', 'false'])
+}
+
+/**
+ * Creates a satellite at `dest` from the planet. Fetches and pushes from it go to `gitUrl`, never to the planet.
+ * Files are only written out once the remotes are set: git-lfs downloads from `origin`, and the planet holds no LFS
+ * files, so checking out as part of the clone would fail for any repository using it.
+ */
+export async function createSatellite(planetDir: string, dest: string, gitUrl: string, onProgress: (line: string) => void = () => {}, signal?: AbortSignal, upstreamUrl?: string, skipLargeFiles = false) {
   onProgress('Cloning satellite from local planet copy')
-  await gitStreaming(['clone', '--shared', '--progress', '--', planetDir, dest], undefined, onProgress, signal)
+  await gitStreaming(['clone', '--shared', '--no-checkout', '--progress', '--', planetDir, dest], undefined, onProgress, signal)
   await configureSatelliteRemotes(dest, planetDir, gitUrl, upstreamUrl)
   await fetchFromPlanet(dest) // upstream's branches, as the planet last saw them
   try {
@@ -425,6 +463,12 @@ export async function createSatellite(planetDir: string, dest: string, gitUrl: s
   } catch (e) {
     if (signal?.aborted) throw e
     onProgress(`Could not reach the remote (${(e as Error).message.split('\n')[0]}); the checkout is as of the last update`)
+  }
+  if (skipLargeFiles) await skipLargeFileDownloads(dest)
+  else await cacheLargeFiles(planetDir, onProgress, signal)
+  // An empty repository has nothing to write out.
+  if (await git(dest, ['rev-parse', '--verify', '-q', 'HEAD']).then(() => true, () => false)) {
+    await gitStreaming(['read-tree', '-m', '-u', '-v', 'HEAD'], dest, onProgress, signal)
   }
 }
 

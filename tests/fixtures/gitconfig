@@ -3,3 +3,9 @@
 # converting them, and the tests compare file contents exactly.
 [core]
 	autocrlf = false
+# What `git lfs install` sets up; only repositories that track files with LFS use it (tests/unit/lfs.test.ts).
+[filter "lfs"]
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+	process = git-lfs filter-process
+	required = true

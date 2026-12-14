@@ -11,7 +11,7 @@ interface ElectronAPI {
   listModels(harness: HarnessId): Promise<AgentModel[]>
   checkForUpdate(): Promise<{ version: string; url: string } | null>
   getAppInfo(): Promise<{ version: string; electron: string; platform: string; checkoutsRoot: string }>
-  cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string): Promise<string>
+  cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string, skipLargeFiles?: boolean): Promise<string>
   updateCheckout(cwd: string, gitUrl: string, upstreamUrl?: string): Promise<{ changed: boolean }>
   cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string; answers?: Record<string, string> }): Promise<void>
@@ -93,7 +93,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     signInClaude: () => api.signInClaude(),
     probeUsage: (harness) => api.probeUsage(harness),
     listModels: (harness) => api.listModels(harness),
-    cloneRepo: (taskId, gitUrl, upstreamUrl) => after(() => api.cloneRepo(taskId, gitUrl, upstreamUrl)),
+    cloneRepo: (taskId, gitUrl, upstreamUrl, skipLargeFiles) => after(() => api.cloneRepo(taskId, gitUrl, upstreamUrl, skipLargeFiles)),
     updateCheckout: (cwd, gitUrl, upstreamUrl) => after(() => api.updateCheckout(cwd, gitUrl, upstreamUrl)),
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => after(() => api.respondApproval(id, decision)),

@@ -380,8 +380,8 @@ export interface Platform {
   dogfoodStatus?(): Promise<DogfoodStatus>
   /** Electron only: tells the app how many agents are mid-turn, so it can ask before quitting. */
   reportBusyAgents?(n: number): Promise<void>
-  /** Clones a repository into a fresh per-task checkout; resolves to its path. */
-  cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string): Promise<string>
+  /** Clones a repository into a fresh per-task checkout; resolves to its path. `skipLargeFiles` leaves Git LFS pointers. */
+  cloneRepo(taskId: string, gitUrl: string, upstreamUrl?: string, skipLargeFiles?: boolean): Promise<string>
   /** Pulls an unused pre-made checkout up to date (fast-forward only); `changed` is true if its commit moved. Offline is not an error. */
   updateCheckout(cwd: string, gitUrl: string, upstreamUrl?: string): Promise<{ changed: boolean }>
   /** Stops a clone in progress (its half-made folder is deleted and cloneRepo rejects). Does nothing if none is running. */

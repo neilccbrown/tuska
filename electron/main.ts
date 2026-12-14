@@ -194,11 +194,11 @@ handle('agent:sign-in', () => signInClaude())
 handle('agent:models', (_e, harness: unknown) => (isHarnessId(harness) ? runner.listModels(harness) : []))
 handle('agent:usage', (_e, harness?: unknown) => runner.probeUsage(isHarnessId(harness) ? harness : undefined))
 
-handle('repo:clone', async (_e, taskId: string, gitUrl: string, upstreamUrl?: string) => {
+handle('repo:clone', async (_e, taskId: string, gitUrl: string, upstreamUrl?: string, skipLargeFiles?: boolean) => {
   const dest = await cloneRepo(checkoutsRoot(), String(taskId), String(gitUrl), (line) => {
     emitProgress(taskId, line)
     lanBroadcast?.({ kind: 'progress', taskId, line })
-  }, typeof upstreamUrl === 'string' ? upstreamUrl : undefined)
+  }, typeof upstreamUrl === 'string' ? upstreamUrl : undefined, skipLargeFiles === true)
   return dest
 })
 

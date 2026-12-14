@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   signInClaude: () => ipcRenderer.invoke('agent:sign-in'),
   listModels: (harness: string) => ipcRenderer.invoke('agent:models', harness),
   probeUsage: (harness?: string) => ipcRenderer.invoke('agent:usage', harness),
-  cloneRepo: (taskId: string, gitUrl: string, upstreamUrl?: string) => ipcRenderer.invoke('repo:clone', taskId, gitUrl, upstreamUrl),
+  cloneRepo: (taskId: string, gitUrl: string, upstreamUrl?: string, skipLargeFiles?: boolean) => ipcRenderer.invoke('repo:clone', taskId, gitUrl, upstreamUrl, skipLargeFiles),
   updateCheckout: (cwd: string, gitUrl: string, upstreamUrl?: string) => ipcRenderer.invoke('repo:update', cwd, gitUrl, upstreamUrl),
   cancelClone: (taskId: string) => ipcRenderer.invoke('repo:cancel-clone', taskId),
   listProjectFiles: (gitUrl: string) => ipcRenderer.invoke('repo:files', gitUrl),

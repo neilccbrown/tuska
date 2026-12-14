@@ -15,7 +15,7 @@ import { inlineImageType } from './attachments'
 import { buildEnv } from './env'
 import { ATTACHMENT_DIR, resolveInCheckout } from './files'
 import { isAllowedGitUrl } from './gitUrl'
-import { git as planetGit, configureSatelliteRemotes, createSatellite, ensurePlanet, fetchFromPlanet, UPSTREAM, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
+import { cacheLargeFiles, git as planetGit, configureSatelliteRemotes, createSatellite, ensurePlanet, fetchFromPlanet, UPSTREAM, planetHealthy, repointSatellite, rootCommits, listPlanetFiles, planetOf, refreshPlanetIfStale, searchPlanetContent, readPlanetFile, type ContentSearchResult, type FileRead, isInsidePlanets, planetPath, repoNameFromUrl } from './planet'
 import { detectProject, repoFilesFromGit, type ProjectDetection } from './setup'
 import { inferWorkflow } from './workflow'
 
@@ -52,6 +52,7 @@ export async function cloneRepo(
   gitUrl: string,
   onProgress: (line: string) => void = () => {},
   upstreamUrl?: string,
+  skipLargeFiles = false,
 ): Promise<string> {
   if (!SAFE_ID.test(taskId)) throw new Error('Invalid task id')
   if (!isAllowedGitUrl(gitUrl)) throw new Error('Invalid Git URL: use an https://, ssh:// or git@host:path address')
@@ -64,7 +65,7 @@ export async function cloneRepo(
   cloning.set(taskId, ctl)
   try {
     const planet = await ensurePlanet(root, gitUrl, onProgress, ctl.signal, upstream)
-    await createSatellite(planet, dest, gitUrl, onProgress, ctl.signal, upstream)
+    await createSatellite(planet, dest, gitUrl, onProgress, ctl.signal, upstream, skipLargeFiles)
     return dest
   } catch (e) {
     safeRm(dest)
@@ -87,7 +88,8 @@ export async function updateCheckout(root: string, cwd: unknown, gitUrl: string,
   const head = () => run(['rev-parse', 'HEAD']).then((s) => s.trim()).catch(() => '')
   const before = await head()
   try {
-    await ensurePlanet(root, gitUrl, () => {}, undefined, upstream)
+    const planet = await ensurePlanet(root, gitUrl, () => {}, undefined, upstream)
+    await cacheLargeFiles(planet)
     await fetchFromPlanet(dir)
     await run(['fetch', '--prune', 'origin'])
     await run(['merge', '--ff-only', '@{u}'])

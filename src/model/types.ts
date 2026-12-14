@@ -78,7 +78,7 @@ export type Checkout =
   | { state: 'setup'; path: string; log: string[] }
   /** Usable. `installing` is set while dependencies are still being installed alongside (the agent is told so). */
   | { state: 'ready'; path: string; installing?: { log: string[] } }
-  | { state: 'error'; error: string }
+  | { state: 'error'; error: string; /** The failed clone left nothing behind, so it can be run again. */ retryable?: boolean }
   /** Deleted when the task was archived; the transcript remains but the agent can't continue. */
   | { state: 'removed' }
 
