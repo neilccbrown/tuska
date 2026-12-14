@@ -238,6 +238,8 @@ export const fr: Messages = {
   'chat.interrupt.title': 'Arrêter l’agent maintenant. Son travail est conservé et votre prochain prompt le reprend',
   'chat.send': 'Envoyer',
   'chat.queued.cancel': 'Annuler ce message en attente',
+  'chat.queued.force': 'Forcer l’envoi immédiat',
+  'chat.queued.force.title': 'Envoyer à l’agent maintenant, sans attendre qu’il ait terminé (un agent qui ne peut pas recevoir de message en cours de route est interrompu)',
   'chat.queued.held': 'La dernière exécution a échoué : les messages en attente sont donc suspendus.',
   'chat.queued.sendNow': 'Envoyer maintenant',
   'chat.queued.sendNow.title': 'Envoyer quand même les messages en attente, l’un après l’autre à mesure que l’agent termine chacun',

@@ -44,6 +44,7 @@ interface ElectronAPI {
   gitlabSignOut(req: { base: string }): Promise<void>
   askProgress(req: { context: string; elapsedSeconds: number; harness: string }): Promise<{ answer: string }>
   askAiSearch(req: { query: string; digest: string; harness: string }): Promise<{ answer: string }>
+  steerAgent(req: SendPromptRequest): Promise<boolean>
   interruptAgent(taskId: string): Promise<boolean>
   summarizeCommand(req: { command: string; description?: string; output?: string; failed?: boolean; harness: string }): Promise<{ summary: string }>
   listProjectFiles(gitUrl: string): Promise<string[]>
@@ -126,6 +127,8 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     gitlabSignOut: (req) => api.gitlabSignOut(req),
     askProgress: (req) => api.askProgress(req),
     askAiSearch: (req) => api.askAiSearch(req),
+    // Behind the prompt it adds to, and after the state, like an interrupt.
+    steerAgent: (req) => order.interrupt(req.taskId, () => after(() => api.steerAgent(req))),
     interruptAgent: (taskId) => order.interrupt(taskId, () => after(() => api.interruptAgent(taskId))),
     summarizeCommand: (req) => api.summarizeCommand(req),
     listProjectFiles: (gitUrl) => api.listProjectFiles(gitUrl),

@@ -34,7 +34,7 @@ import { taskLabel } from './model/taskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRuns, pickPullRequest, cancelPicker,
-  projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, releaseQueue, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, runSignIn, removalFailures, dismissRemovalFailure,
+  projects, jumpTo, askProgress, interruptTask, requestArchive, respondApproval, resendLastPrompt, autoFixCi, selected, selectedId, sendPrompt, cancelQueued, forceSend, releaseQueue, uploadTask, sendEngage, finishEngage, resumeEngage, markDone, cancelFinish, setDevCommand, startDevServer, stopDevServer, runCommand, stopRunCommand, setRunCommand, unarchive, runSignIn, removalFailures, dismissRemovalFailure,
 } from './model/store'
 
 /** Where to look for tickets: the upstream repo first (forks usually have no issues of their own), then origin. */
@@ -423,6 +423,7 @@ watch(defaultHarness, (h) => { void loadAgentModels(h) }, { immediate: true })
           @send="sendPrompt(selected.task)"
           @progress="askProgress(selected.task)"
           @cancel-queued="cancelQueued(selected.task, $event)"
+          @force-send="forceSend(selected.task, $event)"
           @release-queue="releaseQueue(selected.task)"
           @interrupt="interruptTask(selected.task)"
           @upload="uploadTask(selected.project, selected.task)"

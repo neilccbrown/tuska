@@ -130,6 +130,28 @@ test('messages queued behind a run that fails are held with a notice, and Send n
   await expect(page.getByText('You said: held two')).toHaveCount(0)
 })
 
+test('Force send now gives a queued message to the agent while it is still working', async ({ page }) => {
+  await newTask(page)
+  await ask(page, 'glacial one', false)
+  await expect(page.locator('.item.tool').first()).toBeVisible() // the agent is under way
+  for (const text of ['stays queued', 'hurry up']) {
+    await prompt(page).fill(text)
+    await prompt(page).press('Enter')
+  }
+  const queued = page.getByTestId('queued-message')
+  await expect(queued).toHaveCount(2)
+  const button = queued.nth(1).getByRole('button', { name: 'Force send now' })
+  const [b, bubble] = await Promise.all([button.boundingBox(), queued.nth(1).locator('.queued-bubble').boundingBox()])
+  expect(b!.x + b!.width).toBeLessThanOrEqual(bubble!.x) // to the left of the message
+  await button.click()
+  await expect(queued).toHaveCount(1) // only that one went
+  await expect(page.locator('.user-bubble', { hasText: 'hurry up' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Interrupt' })).toBeVisible()
+  await expect(page.getByText('Also heard: hurry up')).toBeVisible({ timeout: 20000 }) // the same run took it in
+  await expect(page.getByText('You interrupted the agent')).toHaveCount(0)
+  await expect(page.getByText('You said: stays queued')).toBeVisible({ timeout: 20000 })
+})
+
 test('a failing run shows the error and marks the task as failed', async ({ page }) => {
   await newTask(page)
   await ask(page, 'please fail', false)

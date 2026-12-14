@@ -43,6 +43,9 @@ let repoStateCalls: [string, string | undefined, boolean | undefined][] = []
 let planetRefreshReply = false
 let originChanges: [string, string][] = []
 let originReply: any = { ok: true, updated: 0 }
+let steers: any[] = []
+let interrupts: string[] = []
+let steerReply: boolean | Error = true
 let usageProbes: (string | undefined)[] = []
 let usageReply: any[] = [{ type: 'quota', fiveHour: { utilization: 0.4, resetsAt: 4_000_000_000 } }]
 const doc = { visibilityState: 'visible' as 'visible' | 'hidden', focused: true, hasFocus() { return this.focused }, addEventListener: (_: string, cb: () => void) => { visibilityHandlers.push(cb) } }
@@ -66,6 +69,8 @@ async function loadStore() {
         setupCheckout: (taskId: string, cwd: string, taken: number[], phase?: string, fastInstall?: boolean) => { setupCalls.push({ taskId, cwd, taken, phase, fastInstall }); return setupImpl(taskId, cwd, taken, phase) },
         probeUsage: async (harness?: string) => { usageProbes.push(harness); return usageReply },
         sendPrompt: async (r: any) => { sent.push(r) },
+        steerAgent: async (r: any) => { steers.push(r); if (steerReply instanceof Error) throw steerReply; return steerReply },
+        interruptAgent: async (id: string) => { interrupts.push(id); return true },
         createDraftReview: async (r: any) => { drafts.push(r); if (draftReply instanceof Error) throw draftReply; return draftReply },
         attachFile: async (r: any) => { attached.push(r); return { path: `.tuska-attachments/${r.name}`, name: r.name, size: atob(r.data).length } },
         startDevServer: async (r: any) => { devStarts.push(r); if (devStartFails) throw new Error(devStartFails) },
@@ -89,6 +94,7 @@ async function loadStore() {
   setupImpl = async () => ({ log: [], restored: [], hidden: [] })
   removed = []; removeForce = []; removeFails = false
   devStarts = []; devStops = []; devStartFails = undefined; savedState = null; saves = []
+  steers = []; interrupts = []; steerReply = true
   checks = 0; statsRequests = []; sent = []; attached = []; answers = []; answerFails = false; drafts = []; draftReply = { pageUrl: 'https://github.com/o/r/pull/5/files', placed: 1, unplaced: 0 }
   repoState = { uncommitted: 0, unpushed: 0, stashes: 0 }; repoStateError = undefined
   statsReply = async () => ({ issues: 12, ciQueued: 2, ciRunning: 1, errors: {} })
@@ -404,6 +410,52 @@ describe('queued messages', () => {
     expect(sent[0].prompt).toBe('Attached files (in the working copy; read them as needed):\n- .tuska-attachments/a.txt')
     expect(sent[0].images).toBeUndefined()
     S.removeAttachment(t, 'x'); finishRun('only')
+  })
+  describe('force send', () => {
+    const busyWithTwo = async (id: string) => {
+      const S = await loadStore()
+      S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready(id, { status: 'running' })] }]
+      const t = S.projects.value[0].tasks[0]
+      for (const text of ['one', 'two']) { t.draft = text; S.sendPrompt(t) }
+      sent = []
+      return { S, t }
+    }
+    const texts = (t: { queued?: { text: string }[] }) => t.queued?.map((q) => q.text)
+    // Ends the runs these leave going, which would otherwise count as overlapping later tests' runs.
+    afterEach(async () => {
+      const S = await loadStore()
+      for (const id of ['f1', 'f2refuses', 'f2fails', 'f3']) for (let i = 0; i < 2; i++) { S.projects.value = [{ id: 'p', name: 'P', gitUrl: 'u', tasks: [ready(id, { status: 'running' })] }]; finishRun(id) }
+    })
+
+    it('gives the message to the running agent, leaving the others queued', async () => {
+      const { S, t } = await busyWithTwo('f1')
+      await S.forceSend(t, t.queued![1].id)
+      expect(steers.map((r) => [r.taskId, r.prompt])).toEqual([['f1', 'two']])
+      expect(t.messages.at(-1)).toMatchObject({ kind: 'user', text: 'two' })
+      expect(texts(t)).toEqual(['one'])
+      expect([sent.length, interrupts.length]).toEqual([0, 0])
+    })
+    it.each([['refuses', false], ['fails', new Error('gone')]])('interrupts and sends it next when the agent %s', async (_, reply) => {
+      const { S, t } = await busyWithTwo(`f2${_}`)
+      steerReply = reply
+      await S.forceSend(t, t.queued![1].id)
+      expect(interrupts).toEqual([t.id])
+      expect(texts(t)).toEqual(['two', 'one'])
+      expect(t.messages).toHaveLength(0)
+      agentCb!({ taskId: t.id, event: { type: 'process_exit', code: null, stderr: '', interrupted: true } })
+      expect(sent.map((r) => r.prompt)).toEqual(['two'])
+      expect(texts(t)).toEqual(['one'])
+    })
+    it('sends it as an ordinary prompt when the agent is not working, and ignores a message already gone', async () => {
+      const { S, t } = await busyWithTwo('f3')
+      const id = t.queued![1].id
+      t.status = 'error'
+      await S.forceSend(t, id)
+      await S.forceSend(t, id)
+      expect(sent.map((r) => r.prompt)).toEqual(['two'])
+      expect([steers.length, interrupts.length]).toEqual([0, 0])
+      expect(texts(t)).toEqual(['one'])
+    })
   })
   it('holds messages sent while busy, lets any be cancelled, and sends the rest in order as the agent frees up', async () => {
     const S = await loadStore()

@@ -239,6 +239,8 @@ export const en = {
   'chat.interrupt.title': 'Stop the agent now. Its work so far is kept and your next prompt carries on from it',
   'chat.send': 'Enter',
   'chat.queued.cancel': 'Cancel this queued message',
+  'chat.queued.force': 'Force send now',
+  'chat.queued.force.title': 'Send this to the agent now, without waiting for it to finish (an agent that cannot take messages mid-run is interrupted)',
   'chat.queued.held': 'The last run failed, so the queued messages are on hold.',
   'chat.queued.sendNow': 'Send now',
   'chat.queued.sendNow.title': 'Send the queued messages anyway, one after another as the agent finishes each',

@@ -185,6 +185,23 @@ describe('PiBackend (with the fake pi)', () => {
     expect(leftBehind()).toEqual([])
   })
 
+  it('passes a message to a working run as a steer, and takes none before it starts or after it ends', async () => {
+    let run!: ReturnType<PiBackend['start']>
+    let taken: Promise<boolean> | boolean | undefined
+    const events: any[] = []
+    let early: Promise<boolean> | boolean | undefined
+    await new Promise<void>((resolve) => {
+      run = new PiBackend().start(req({ cwd, prompt: 'slow' }), {
+        taskId: 't', broker,
+        emit: (e) => { events.push(e); if (e.type === 'text' && e.text === 'Waiting') taken = run.steer!('faster') },
+        exit: () => resolve(),
+      })
+      early = run.steer!('too early')
+    })
+    expect([await early, await taken, await run.steer!('too late')]).toEqual([false, true, false])
+    expect(texts(events)).toContain('Also heard: faster.')
+  })
+
   it('splits pi’s output on line feeds only', async () => {
     expect(texts((await go('a b')).events)).toContain('a b')
   })

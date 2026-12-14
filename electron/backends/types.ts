@@ -45,6 +45,11 @@ export interface BackendContext {
 export interface BackendRun {
   /** Stops it mid-run; the session stays on disk so the next prompt can continue it. */
   interrupt(): void
+  /**
+   * Gives the running agent another message, to take in as soon as it can without stopping what it is doing. False if
+   * this run can no longer take one. Absent for a harness that has no way to do it.
+   */
+  steer?(prompt: string, images?: SendRequest['images']): boolean | Promise<boolean>
 }
 
 export type BackendCheck = { ok: true } | { ok: false; problem: 'missing' | 'signed-out' }

@@ -293,6 +293,10 @@ handle('agent:summarize', async (_e, req: unknown) => ({ summary: await summariz
 
 handle('agent:search', async (_e, req: unknown) => ({ answer: await askAiSearch(validateAiSearch(req)) }))
 handle('agent:progress', async (_e, req: unknown) => ({ answer: await askProgress(validateProgress(req)) }))
+handle('agent:steer', (_e, raw: Record<string, unknown>) => {
+  const { taskId, req } = validateSend(checkoutsRoot(), raw)
+  return runner.steer(taskId, req)
+})
 handle('agent:interrupt', (_e, taskId: string) => {
   if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')
   return runner.interrupt(String(taskId))

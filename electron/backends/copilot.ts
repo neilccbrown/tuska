@@ -14,7 +14,7 @@ import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendReques
 
 export interface CopilotSessionLike {
   on(handler: (event: { type: string; data?: any }) => void): () => void
-  send(options: { prompt: string; attachments?: { type: 'blob'; data: string; mimeType: string; displayName?: string }[] }): Promise<unknown>
+  send(options: { prompt: string; mode?: 'immediate'; attachments?: { type: 'blob'; data: string; mimeType: string; displayName?: string }[] }): Promise<unknown>
   abort(): Promise<void>
   disconnect(): Promise<void>
 }
@@ -202,6 +202,9 @@ export function permissionHandler(cwd: string, approval: DirectRun | undefined, 
   }
 }
 
+const attachments = (images: SendRequest['images']) =>
+  (images?.length ? { attachments: images.map((i) => ({ type: 'blob' as const, data: i.data, mimeType: i.mediaType, displayName: i.name })) } : {})
+
 // ---- Shutting down ----
 
 /** How long the runtime has to answer each request to shut down before it is killed instead. */
@@ -283,6 +286,7 @@ export class CopilotBackend implements AgentBackend {
     let approval: DirectRun | undefined
     let aborted = false
     let finished = false
+    let prompted = false
     let sdkLoaded = false // a package that cannot even be loaded is reported as it is
 
     const { windows = process.platform === 'win32', kill = stopAgent, graceMs = CLOSE_GRACE_MS } = this.stopping
@@ -346,7 +350,8 @@ export class CopilotBackend implements AgentBackend {
         }
         for (const e of translateCopilotEvent(ev, state)) ctx.emit(e)
       })
-      await session.send({ prompt: req.prompt, ...(req.images?.length ? { attachments: req.images.map((i) => ({ type: 'blob' as const, data: i.data, mimeType: i.mediaType, displayName: i.name })) } : {}) })
+      await session.send({ prompt: req.prompt, ...attachments(req.images) })
+      prompted = true
     }
 
     go().then(
@@ -360,6 +365,11 @@ export class CopilotBackend implements AgentBackend {
     )
 
     return {
+      steer: async (prompt, images) => {
+        if (!prompted || finished || aborted || !session) return false
+        await session.send({ prompt, mode: 'immediate', ...attachments(images) })
+        return true
+      },
       interrupt: () => {
         aborted = true
         void finish(null, '')
