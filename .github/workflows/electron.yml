@@ -63,6 +63,13 @@ jobs:
         run: npm run build && npm run build:electron
         shell: bash
 
+      # The LAN tests drive a browser outside the app: Google Chrome, which GitHub's ARM runners do not have.
+      - name: Install a browser
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          npx playwright install --with-deps chromium
+          echo 'PW_CHANNEL=' >> "$GITHUB_ENV"
+
       - name: Test running from source
         # Linux runners have no display: give Electron a virtual one.
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
@@ -170,6 +177,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # The LAN tests drive a browser outside the app: Google Chrome, which GitHub's ARM runners do not have.
+      - name: Install a browser
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          npx playwright install --with-deps chromium
+          echo 'PW_CHANNEL=' >> "$GITHUB_ENV"
 
       - name: Download the packages
         if: matrix.test != 'packaged'

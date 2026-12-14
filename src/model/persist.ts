@@ -32,11 +32,22 @@ export function deserialize(text: string | null, live = false): { projects: Proj
   const orphanedApprovals: string[] = []
   if (live) {
     const upgrade = (t: Task): Task => ({ ...t, messages: (t.messages ?? []).map(migrateMessage), draft: t.draft ?? '', ...(t.engage ? { engage: upgrade(t.engage) } : {}), ...(t.engagements ? { engagements: t.engagements.map(upgrade) } : {}) })
-    return { projects: trimAll(data.projects.map((p) => ({ ...p, tasks: (p.tasks ?? []).map(upgrade) }))), selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }
+    const shared = data.projects.map((p) => ({ ...p, tasks: (p.tasks ?? []).map(upgrade) }))
+    restoreTypes(shared)
+    return { projects: trimAll(shared), selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }
   }
   // A pooled checkout still being made when the app closed is gone with it; finished ones stay for the next new task.
   const projects = data.projects.map((p): Project => ({ ...p, pool: p.pool?.filter((e) => e.state === 'ready' && e.path), tasks: (p.tasks ?? []).map((t) => repairTask(t, orphanedApprovals)) }))
+  restoreTypes(projects)
   return { projects: trimAll(projects), selectedId: data.selectedId, orphanedApprovals, usage: repairUsage(data.usage) }
+}
+
+/**
+ * A task that has been sent a prompt is never without a type. Sharing can leave it so: one client empties the prompt box,
+ * which puts an unsent task back to choosing its type, just as another client sends.
+ */
+export function restoreTypes(projects: Project[]) {
+  for (const p of projects) for (const t of p.tasks) if (!t.type && (t.messages?.length || t.queued?.length)) t.type = 'prompt'
 }
 
 /** Tasks archived by earlier versions still have their tool output. */

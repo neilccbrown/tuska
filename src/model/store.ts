@@ -10,7 +10,7 @@ import { taskLabel } from './taskLabel'
 import type { HarnessId } from '../../electron/agentEvents'
 import { aiForTask, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
 import { trimArchived } from './archiveTrim'
-import { deserialize } from './persist'
+import { deserialize, restoreTypes } from './persist'
 import { identifyMessages, stateChanges, stateJson, stateObject } from './snapshot'
 import { applyOps } from '../../electron/stateOps'
 import { DEFAULT_POLL, nextDelay } from './polling'
@@ -1373,7 +1373,7 @@ const liveState = {
 function shareState() {
   platform.shared?.connect(
     () => { identifyMessages(projects.value, () => newId('m')); return stateObject(projects.value, selectedId.value, usage.value) },
-    (ops) => applyOps(liveState, ops),
+    (ops) => { applyOps(liveState, ops); restoreTypes(projects.value) },
   )
 }
 
