@@ -75,6 +75,11 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:electron
         shell: bash
 
+      - name: Flaky test report
+        if: ${{ !cancelled() }}
+        run: node scripts/playwright-summary.mjs electron-results/results.json --quiet-if-missing
+        shell: bash
+
   package:
     name: Package (${{ matrix.os }})
     needs: version
@@ -277,6 +282,11 @@ jobs:
           TUSKA_ELECTRON_EXE="$(ls release/*.AppImage)" xvfb-run -a npm run test:electron
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
+
+      - name: Flaky test report
+        if: ${{ !cancelled() }}
+        run: node scripts/playwright-summary.mjs electron-results/results.json --quiet-if-missing
+        shell: bash
 
   publish:
     name: Publish GitHub release

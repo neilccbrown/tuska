@@ -8,6 +8,7 @@
 /tests/.tmp
 /tests/.tmp-lan
 /test-results
+/electron-results
 /playwright-report
 /blob-report
 /coverage

@@ -10,5 +10,6 @@ export default defineConfig({
   // The first thing a test waits for includes the app starting, which can take many seconds on a slow runner.
   expect: { timeout: 20_000 },
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list']],
+  // On CI the JSON lets scripts/playwright-summary.mjs list the tests that only passed on their retry (see electron.yml).
+  reporter: [['list'], ...(process.env.CI ? ([['json', { outputFile: 'electron-results/results.json' }]] as const) : [])],
 })

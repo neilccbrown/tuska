@@ -14,6 +14,14 @@ export async function freshApp(page: Page, request: APIRequestContext) {
   await expect(page.getByRole('button', { name: '+ Add project' })).toBeVisible()
 }
 
+/**
+ * Waits until the backend's saved state contains `text`. The app saves a moment after a change, so a test that reloads the page
+ * straight away can lose it; sleeping for a guessed time is flaky on slow runners, this waits for the save itself.
+ */
+export async function waitSaved(request: APIRequestContext, text: string) {
+  await expect.poll(async () => (await (await request.get('/api/state', { headers: API })).text()).includes(text), { message: `the saved state never contained ${text}` }).toBe(true)
+}
+
 /** For projects at made-up URLs (e.g. GitHub ones): pretends the wizard's clone and detection worked, so nothing is fetched. */
 export async function mockClone(page: Page) {
   await page.route('**/api/clone', (route) => route.fulfill({ json: { path: '/nowhere' } }))

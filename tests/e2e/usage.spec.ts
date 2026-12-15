@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, taskRow, chooseFreeText, clickNewTask } from './helpers'
+import { addProject, ask, freshApp, newTask, taskRow, chooseFreeText, clickNewTask, waitSaved } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -84,10 +84,10 @@ test('the conversion is shared: a second task is estimated with what the first o
   await expect(taskRow(page, 'Task 2').locator('.cost')).toHaveText('~2.0%')
 })
 
-test('calibration survives a reload', async ({ page }) => {
+test('calibration survives a reload', async ({ page, request }) => {
   for (let i = 1; i <= 7; i++) await ask(page, `persist ${i} [cost:1]`)
   await expect(cost(page)).toHaveText('~7.0%')
-  await page.waitForTimeout(700)
+  await waitSaved(request, 'persist 7')
   await page.reload()
   await expect(cost(page)).toHaveText('~7.0%')
 })

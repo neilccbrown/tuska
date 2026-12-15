@@ -1,10 +1,14 @@
 // Turns Playwright's JSON report into a Markdown summary for the GitHub Actions job page.
-// Usage: node scripts/playwright-summary.mjs [report.json]   (appends to $GITHUB_STEP_SUMMARY, else prints)
+// Usage: node scripts/playwright-summary.mjs [report.json] [--quiet-if-missing]   (appends to $GITHUB_STEP_SUMMARY, else prints)
+// A test that failed and then passed on its retry is listed as flaky, and also raised as a warning annotation on the run, so it
+// shows on the run's page rather than only in the job summary.
 import fs from 'node:fs'
 
-const file = process.argv[2] ?? 'test-results/results.json'
+const args = process.argv.slice(2)
+const file = args.find((a) => !a.startsWith('--')) ?? 'test-results/results.json'
 const out = []
 if (!fs.existsSync(file)) {
+  if (args.includes('--quiet-if-missing')) process.exit(0) // the tests this job runs were skipped
   out.push('## Playwright', '', `No report found at \`${file}\`; the browser tests did not get as far as writing one.`)
 } else {
   const report = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -30,6 +34,7 @@ if (!fs.existsSync(file)) {
   out.push(`## Playwright ${unexpected ? '❌' : '✅'}`, '', '| Passed | Failed | Flaky | Skipped | Duration |', '|---:|---:|---:|---:|---:|',
     `| ${expected} | ${unexpected} | ${nFlaky} | ${skipped} | ${(duration / 1000).toFixed(1)}s |`, '')
   if (failed.length) out.push('### Failed', '', ...failed.map((f) => `- **${esc(f.name)}** (\`${f.where}\`)${f.error ? `: ${esc(f.error)}` : ''}`), '')
+  for (const f of flaky) console.log(`::warning title=Flaky test::${f.name} failed, then passed on retry (${f.where})`)
   if (flaky.length) out.push('### Flaky (passed on retry)', '', ...flaky.map((f) => `- ${esc(f.name)} (\`${f.where}\`)`), '')
 }
 const text = out.join('\n') + '\n'

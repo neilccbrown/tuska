@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, project, prompt, taskRow, chooseFreeText, clickNewTask } from './helpers'
+import { addProject, ask, freshApp, newTask, project, prompt, taskRow, chooseFreeText, clickNewTask, waitSaved } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -159,10 +159,10 @@ test('a failing run shows the error and marks the task as failed', async ({ page
   await expect(taskRow(page, 'Task 1').locator('svg.status')).toHaveClass(/error/)
 })
 
-test('the conversation and session survive a reload', async ({ page }) => {
+test('the conversation and session survive a reload', async ({ page, request }) => {
   await newTask(page)
   await ask(page, 'remember me')
-  await page.waitForTimeout(700) // let the debounced autosave run
+  await waitSaved(request, 'remember me')
   await page.reload()
 
   await expect(project(page, 'origin')).toBeVisible()

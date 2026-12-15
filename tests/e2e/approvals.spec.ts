@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addProject, ask, freshApp, newTask, prompt, taskRow } from './helpers'
+import { addProject, ask, freshApp, newTask, prompt, taskRow, waitSaved } from './helpers'
 
 test.beforeEach(async ({ page, request }) => {
   await freshApp(page, request)
@@ -81,11 +81,11 @@ test('Allow once does not carry over: the next run asks again', async ({ page })
   await card(page).last().getByRole('button', { name: 'Deny' }).click()
 })
 
-test('a remembered permission survives a reload', async ({ page }) => {
+test('a remembered permission survives a reload', async ({ page, request }) => {
   await askForApproval(page)
   await card(page).getByRole('button', { name: 'Allow for this task' }).click()
   await expect(page.getByText('You said: approval please')).toBeVisible()
-  await page.waitForTimeout(700)
+  await waitSaved(request, 'approval please')
   await page.reload()
   await taskRow(page, 'Task 1').click()
   await ask(page, 'approval after reload')

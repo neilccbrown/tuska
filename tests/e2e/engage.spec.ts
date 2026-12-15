@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addProject, ask, chooseFreeText, clickNewTask, freshApp, newTask, taskRow } from './helpers'
+import { addProject, ask, chooseFreeText, clickNewTask, freshApp, newTask, taskRow, waitSaved } from './helpers'
 
 type P = import('@playwright/test').Page
 const engageButton = (page: P) => page.getByRole('button', { name: 'Engage', exact: true })
@@ -173,7 +173,7 @@ test('Finish completes the engagement; the starters come back with earlier ones 
   await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['my own question', 'Quiz me on these changes']))
 })
 
-test('earlier engagements survive a reload, and Finish waits for a running answer', async ({ page }) => {
+test('earlier engagements survive a reload, and Finish waits for a running answer', async ({ page, request }) => {
   await ask(page, 'hello')
   await engageButton(page).click()
   await engageBox(page).fill('glacial thoughts')
@@ -182,7 +182,7 @@ test('earlier engagements survive a reload, and Finish waits for a running answe
   await expect(pane(page).getByText('Thinking…')).toBeHidden({ timeout: 15000 })
   await pane(page).getByRole('button', { name: 'Finish' }).click()
   await expect(pane(page).locator('[data-resume]')).toHaveCount(1)
-  await page.waitForTimeout(1500) // state is saved shortly after a change
+  await waitSaved(request, 'glacial thoughts')
   await page.reload()
   await taskRow(page, 'Task 1').click()
   await expect(pane(page)).toBeVisible() // still open from before the reload
@@ -198,7 +198,7 @@ test('an engagement saved before times were recorded still shows when it last ra
   await pane(page).getByRole('button', { name: 'Finish' }).click()
   await expect(pane(page).locator('[data-resume]')).toHaveText(withTimes(['old chat']))
   // Strip the newer field from the saved state, as an older version of the app would have left it.
-  await page.waitForTimeout(1500)
+  await waitSaved(request, 'lastAt')
   const saved = JSON.parse(await (await request.get('/api/state', { headers: { 'x-tuska': '1' } })).text())
   for (const p of saved.projects) for (const t of p.tasks) for (const e of t.engagements ?? []) delete e.lastAt
   await request.put('/api/state', { headers: { 'x-tuska': '1' }, data: JSON.stringify(saved) })
