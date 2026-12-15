@@ -11,6 +11,7 @@ import type { HarnessId } from '../../electron/agentEvents'
 import { aiForTask, autoFetchMinutesFor, engageInstructions, fastInstallFor, starterPrompt, gitTargetFor, harnessFor, instructionsFor, playFinishSound, reviewPromptText, uploadPromptFor, verificationFor } from './settings'
 import { trimArchived } from './archiveTrim'
 import { deserialize, restoreTypes } from './persist'
+import { createSaveScheduler, onlyDraftsChanged } from './saveScheduler'
 import { identifyMessages, stateChanges, stateJson, stateObject } from './snapshot'
 import { applyOps } from '../../electron/stateOps'
 import { DEFAULT_POLL, nextDelay } from './polling'
@@ -1383,10 +1384,9 @@ platform.onAgentsSync?.(syncAgents)
 
 // ---- Persistence ----
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined
+const saver = createSaveScheduler(saveNow, { delay: () => (platform.shared ? 200 : 400) })
 function saveNow() {
-  clearTimeout(saveTimer)
-  saveTimer = undefined
+  saver.cancel()
   void platform.saveState(stateJson(projects.value, selectedId.value, usage.value)).catch(() => { /* the next change tries again */ })
 }
 
@@ -1422,10 +1422,10 @@ export async function init() {
   if (reportedRuns && !others) applyRuns(reportedRuns)
   // Only start watching after loading, so an empty initial state can never overwrite the saved one.
   // Not a deep watch, which would walk every transcript at every keystroke: only what has changed is read again.
-  watch(() => stateChanges(projects.value, selectedId.value, usage.value), () => { saveTimer ??= setTimeout(saveNow, platform.shared ? 200 : 400) })
+  watch(() => stateChanges(projects.value, selectedId.value, usage.value), (now, before) => saver.changed(onlyDraftsChanged(now, before)))
   // Repaired state is sent now, not at the first change, so that the next client to join sees it.
   if (platform.shared && !others && text !== null) saveNow()
-  window.addEventListener('beforeunload', () => { if (saveTimer) saveNow() })
+  window.addEventListener('beforeunload', () => saver.flush())
   // The leader re-measures checkouts as agents finish; the others do it when they see a task's status change.
   watch(() => projects.value.flatMap((p) => p.tasks.map((t) => `${t.id} ${t.status}`)), (now, before) => {
     if (leading()) return
