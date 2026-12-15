@@ -56,7 +56,9 @@ test.describe('starting', () => {
     for (const [extra, message] of [[{}, /needs a password/], [{ TUSKA_PASSWORD: 'short' }, /at least 12 characters/]] as const) {
       const dir = tempDir()
       try {
-        const r = spawnSync(exe, [...(process.env.TUSKA_ELECTRON_EXE ? [] : ['.']), `--user-data-dir=${dir}`], {
+        // As launchApp does: without Chromium's sandbox unless the run is of an installed package set up for it (CI's Linux runners cannot run it otherwise).
+        const sandbox = process.env.TUSKA_ELECTRON_SANDBOX === '1' ? [] : ['--no-sandbox']
+        const r = spawnSync(exe, [...(process.env.TUSKA_ELECTRON_EXE ? [] : ['.']), ...sandbox, `--user-data-dir=${dir}`], {
           env: { ...process.env, TUSKA_REMOTE: '1', TUSKA_WEB_PORT: String(SERVER_PORT), ...extra },
           encoding: 'utf8', timeout: 90_000,
         })

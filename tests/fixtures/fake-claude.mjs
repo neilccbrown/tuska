@@ -206,8 +206,9 @@ async function main(input) {
   rateEvent(turnCost / 2) // a reading part-way through the run, as the real CLI emits one per request
 
   if (/crash-midway/.test(prompt)) process.kill(process.pid, 'SIGKILL')
-  if (/exit-quietly/.test(prompt)) { process.exitCode = 0; return }
-  if (/stderr-then-crash/.test(prompt)) { process.stderr.write('fatal: the fake agent hit a snag\n'); process.exitCode = 3; return }
+  // Exit outright: the app keeps stdin open until a result, which would otherwise keep this process alive.
+  if (/exit-quietly/.test(prompt)) process.exit(0)
+  if (/stderr-then-crash/.test(prompt)) { process.stderr.write('fatal: the fake agent hit a snag\n', () => process.exit(3)); return }
   if (/garbage-output/.test(prompt)) {
     process.stdout.write('this is not json at all\n')
     process.stdout.write('{"type":"assistant","message":{"content":[{"type":"te\n') // cut off
