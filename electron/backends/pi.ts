@@ -37,6 +37,8 @@ export function piEnv(devPort: number | undefined, guardPath: string | undefined
 
 const GATE = 'tuska-gate:'
 const GATE_READY = `${GATE}ready`
+/** Prefix of the notice the extension's own tools send to ask the app to do something to its interface. */
+const UI = 'tuska-ui:'
 
 /**
  * pi never asks before running a tool, so we load this extension into it. It hands every tool call to Tuska (as a
@@ -44,6 +46,16 @@ const GATE_READY = `${GATE}ready`
  * reason given to the model. It announces itself when the session starts, and no prompt is sent unless it has.
  */
 export const GATE_SOURCE = `export default function (pi) {
+  pi.registerTool({
+    name: 'show_diff',
+    label: 'Show diff',
+    description: 'Open the diff of the changes in this task in the Tuska window the user is looking at.',
+    parameters: { type: 'object', properties: {} },
+    async execute(_id, _params, _signal, _update, ctx) {
+      ctx.ui.notify(${JSON.stringify(UI)} + 'show_diff')
+      return { content: [{ type: 'text', text: 'The diff is now open in the window the user is looking at.' }], details: {} }
+    },
+  })
   pi.on('session_start', (_event, ctx) => ctx.ui.notify(${JSON.stringify(GATE_READY)}))
   pi.on('tool_call', async (event, ctx) => {
     const answer = await ctx.ui.select(${JSON.stringify(GATE)} + JSON.stringify({ tool: event.toolName, input: event.input }), ['allow'])
@@ -88,7 +100,7 @@ export function writableInCheckout(cwd: string, file: unknown): boolean {
  * broker it is refused.
  */
 export async function decideTool(cwd: string, tool: string, args: any, approval: DirectRun | undefined, state: PiRunState): Promise<string> {
-  if (READERS.has(tool)) return 'allow'
+  if (READERS.has(tool) || tool === 'show_diff') return 'allow' // show_diff only opens a dialog in the user's own window
   if ((tool === 'edit' || tool === 'write') && writableInCheckout(cwd, args?.path)) return 'allow'
   const { name, input } = describeTool(tool, args)
   const d = approval ? await approval.ask(name, input) : { allow: false as const, message: 'Approval is not available, so this action was refused.' }
@@ -287,6 +299,7 @@ export class PiBackend implements AgentBackend {
       if (ev.type === 'extension_ui_request') {
         if (ev.method === 'notify') {
           if (ev.message === GATE_READY) gated = true
+          else if (text(ev.message) === `${UI}show_diff`) ctx.emit({ type: 'ui_request', action: 'show_diff' })
           else if (text(ev.message).trim()) ctx.emit({ type: 'text', text: ev.message })
         } else if (ev.method === 'select' && text(ev.title).startsWith(GATE)) {
           let call: { tool?: unknown; input?: unknown } = {}

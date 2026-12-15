@@ -252,6 +252,9 @@ export function applyAgentEvent(task: Task, ev: AgentEvent) {
     case 'suggestion':
       if (task.status !== 'running') task.suggestion = ev.text // while running it would be about an earlier reply
       break
+    case 'ui_request':
+      if (ev.action === 'show_diff') task.diffRequests = (task.diffRequests ?? 0) + 1
+      break
     case 'approval_request':
       task.messages.push({ kind: 'approval', id: String(ev.id), toolName: String(ev.toolName), input: ev.input ?? {}, key: String(ev.key ?? ''), state: 'pending' })
       task.status = 'awaiting-input' // paused until the user decides

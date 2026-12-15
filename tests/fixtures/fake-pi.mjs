@@ -8,6 +8,7 @@
  *   "run <cmd>"   - calls the bash tool with <cmd> (after asking the gate), without really running it
  *   "which args"  - the reply lists how it was started
  *   "which env"   - the reply lists which canary environment variables it can see
+ *   "show-diff"  - calls the extension's own show_diff tool (after the gate), which asks the app to open the diff
  *   "edit"        - calls the edit tool on a.txt, with a patch
  *   "dialog"      - another extension asks a question first; the reply says what came back
  *   "slow"        - waits until told to abort (or ~5s)
@@ -60,9 +61,10 @@ const ctx = {
 
 // Load the extension as pi would.
 const handlers = {}
+const tools = {}
 if (value('--extension')) {
   const extension = await import(`data:text/javascript,${encodeURIComponent(fs.readFileSync(value('--extension'), 'utf8'))}`)
-  extension.default({ on: (name, fn) => { handlers[name] = fn } })
+  extension.default({ on: (name, fn) => { handlers[name] = fn }, registerTool: (t) => { tools[t.name] = t } })
 }
 
 const sessionId = value('--session-id')
@@ -106,6 +108,11 @@ async function prompt(id, message, images = []) {
   if (command) {
     const verdict = await tool('call_run', 'bash', { command }, { content: [{ type: 'text', text: 'ran it\n' }] })
     notes.push(verdict?.block ? 'The command was refused.' : 'The command was allowed.')
+  }
+  if (/show-diff/.test(message)) {
+    const verdict = await handlers.tool_call({ toolName: 'show_diff', input: {} }, ctx)
+    if (!verdict?.block) await tools.show_diff.execute('call_diff', {}, undefined, undefined, ctx)
+    notes.push(verdict?.block ? 'show_diff was refused.' : 'show_diff ran.')
   }
   if (/\bedit\b/.test(message)) await tool('call_edit', 'edit', { path: 'a.txt', edits: [{ oldText: 'one', newText: 'two' }] }, { content: [{ type: 'text', text: 'Edited a.txt' }], details: { patch: '--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-one\n+two\n' } })
   if (/\bfail\b/.test(message)) { reply([], 'error', { errorMessage: 'The model is unavailable' }); return out({ type: 'agent_settled' }) }

@@ -56,10 +56,10 @@ describe('agentEnv', () => {
     expect(e).not.toHaveProperty('NPM_TOKEN')
   })
   it('never sets CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, even if it was inherited: it makes Claude Code drop out of auto permission mode', () => {
-    expect(agentEnv(undefined, undefined, { PATH: '/bin', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', CLAUDE_CONFIG_DIR: '/c' })).toEqual({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/c' })
+    expect(agentEnv(undefined, undefined, { PATH: '/bin', CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1', CLAUDE_CONFIG_DIR: '/c' })).toEqual({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/c', TUSKA: '1' })
   })
   it('has no port variables without a dev-server port', () => {
-    expect(agentEnv(undefined, undefined, { PATH: '/bin' })).toEqual({ PATH: '/bin' })
+    expect(agentEnv(undefined, undefined, { PATH: '/bin' })).toEqual({ PATH: '/bin', TUSKA: '1' })
   })
 })
 

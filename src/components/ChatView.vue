@@ -264,6 +264,8 @@ const viewFolder = (path: string) => runTool(() => platform.openFolder(path))
 const openTerminal = (path: string) => runTool(() => platform.openTerminal(path, terminalCommandFor(props.project)))
 
 const diffOpen = ref(false)
+// The agent asked to show the diff (its `show_diff` tool).
+watch(() => props.task.diffRequests, (n, was) => { if (n && n !== was) diffOpen.value = true })
 const diff = computed(() => {
   const r = repoStates.value[props.task.id]
   return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null

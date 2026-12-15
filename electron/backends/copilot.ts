@@ -32,6 +32,7 @@ export interface CopilotClientLike {
 export interface CopilotSdk {
   CopilotClient: new (options: Record<string, unknown>) => CopilotClientLike
   RuntimeConnection: { forSpawnedStdio(options: { path?: string; env?: Record<string, string | undefined>; workingDirectory?: string }): unknown }
+  defineTool(name: string, config: { description?: string; skipPermission?: boolean; handler?: (args: any) => unknown }): unknown
 }
 
 export const loadCopilotSdk = async (): Promise<CopilotSdk> => (await import('@microsoft/copilot-sdk')) as unknown as CopilotSdk
@@ -331,6 +332,12 @@ export class CopilotBackend implements AgentBackend {
         workingDirectory: req.cwd,
         systemMessage: { mode: 'append', content: systemPromptFor(req) },
         permissions: { onRequest: permissionHandler(req.cwd, approval, state) },
+        // The app's own tool, run in this process (no server, no token); it only opens the diff in the user's window.
+        tools: { definitions: [sdk.defineTool('show_diff', {
+          description: 'Open the diff of this task\'s changes in the Tuska window the user is looking at.',
+          skipPermission: true,
+          handler: () => { ctx.emit({ type: 'ui_request', action: 'show_diff' }); return 'The diff is now open in the user\'s window.' },
+        })] },
         ...(req.model ? { model: req.model } : {}),
         ...(req.effort ? { reasoningEffort: req.effort } : {}),
       }

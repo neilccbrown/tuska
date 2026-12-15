@@ -196,6 +196,7 @@ function fakeSdk(script: Script = {}) {
   const sdk: CopilotSdk = {
     CopilotClient: class { constructor(o: Record<string, unknown>) { log.clientOptions.push(o); return client as any } } as any,
     RuntimeConnection: { forSpawnedStdio: (o) => ({ kind: 'spawned-stdio', ...o }) },
+    defineTool: (name, config) => ({ name, ...config }),
   }
   return { sdk, log }
 }
@@ -215,6 +216,17 @@ function runBackend(script: Script, over: Record<string, unknown> = {}, ctxOver:
 }
 
 describe('CopilotBackend', () => {
+  it('gives the session a show_diff tool that runs in this process, skips the permission prompt, and asks the app to open the diff', async () => {
+    const r = runBackend({ events: [{ type: 'session.idle' }] })
+    await r.exit
+    const tools = r.log.created[0].tools.definitions
+    expect(tools).toHaveLength(1)
+    expect(tools[0]).toMatchObject({ name: 'show_diff', skipPermission: true })
+    expect(r.events.filter((e) => e.type === 'ui_request')).toEqual([])
+    expect(tools[0].handler()).toMatch(/diff is now open/)
+    expect(r.events).toContainEqual({ type: 'ui_request', action: 'show_diff' })
+  })
+
   it('starts a runtime in the checkout with the task’s environment, creates the session with the app’s id, and reports the run', async () => {
     const r = runBackend({ events: [
       { type: 'assistant.message', data: { content: 'Hello' } },

@@ -22,6 +22,15 @@ import { agentGitLabGet, GITLAB_TOOL_NAME } from './agentGitLab'
 export const APPROVAL_SERVER = 'tuska'
 export const APPROVAL_TOOL = `mcp__${APPROVAL_SERVER}__approve`
 export const GITLAB_TOOL = `mcp__${APPROVAL_SERVER}__${GITLAB_TOOL_NAME}`
+/** Asks the app to show the user the task's diff. Allowed without asking: it only opens a dialog in the user's own window. */
+export const SHOW_DIFF_TOOL_NAME = 'show_diff'
+export const SHOW_DIFF_TOOL = `mcp__${APPROVAL_SERVER}__${SHOW_DIFF_TOOL_NAME}`
+
+/** The environment variable holding a UI-only run's token (see `beginUiRun`). */
+export const UI_TOKEN_ENV = 'TUSKA_UI_TOKEN'
+
+/** What the agent can ask the app to do to its own interface (the `ui_request` event). */
+export type UiAction = 'show_diff'
 
 export interface ApprovalRequest {
   id: string
@@ -65,6 +74,8 @@ interface Run {
   rules: Set<string>
   /** The GitLab projects the agent may read through the `gitlab_get` tool; none, and the tool is not offered. */
   gitlabRepos: Remote[]
+  /** A run whose token only opens the diff (see `beginUiRun`): the approval tool is not offered to it. */
+  uiOnly?: boolean
   /** Deletes the private folder holding this run's MCP config (and so its token). Safe to call more than once. */
   discardConfig(): void
 }
@@ -90,7 +101,7 @@ export class ApprovalBroker {
   private server?: http.Server
   private port = 0
 
-  constructor(private onRequest: (r: ApprovalRequest) => void) {}
+  constructor(private onRequest: (r: ApprovalRequest) => void, private onUi: (taskId: string, action: UiAction) => void = () => {}) {}
 
   get ready() {
     return this.port > 0
@@ -129,7 +140,7 @@ export class ApprovalBroker {
     this.runs.set(token, { taskId, rules: new Set(rules), gitlabRepos, discardConfig })
     return {
       // Reading GitLab is allowed without asking: it is read-only and limited to the task's own project (agentGitLab.ts).
-      args: ['--mcp-config', file, '--permission-prompt-tool', APPROVAL_TOOL, ...(gitlabRepos.length ? ['--allowedTools', GITLAB_TOOL] : [])],
+      args: ['--mcp-config', file, '--permission-prompt-tool', APPROVAL_TOOL, '--allowedTools', SHOW_DIFF_TOOL, ...(gitlabRepos.length ? ['--allowedTools', GITLAB_TOOL] : [])],
       end: () => {
         discardConfig()
         this.runs.delete(token)
@@ -138,6 +149,18 @@ export class ApprovalBroker {
         }
       },
     }
+  }
+
+  /**
+   * For a harness that takes MCP servers but has no permission-prompt tool (Codex). Its token goes in an environment
+   * variable the harness reads, because there is no private config file to put it in, so every command the agent runs
+   * can see it. That is why it is scoped: it can open the diff in the user's window and do nothing else (no approvals,
+   * no GitLab).
+   */
+  beginUiRun(taskId: string): { url: string; tokenEnv: string; token: string; end(): void } {
+    const token = randomBytes(24).toString('hex')
+    this.runs.set(token, { taskId, rules: new Set(), gitlabRepos: [], uiOnly: true, discardConfig: () => {} })
+    return { url: `http://127.0.0.1:${this.port}/mcp`, tokenEnv: UI_TOKEN_ENV, token, end: () => { this.runs.delete(token) } }
   }
 
   /** For a harness that calls back into this process to ask permission (no MCP server involved). */
@@ -191,7 +214,7 @@ export class ApprovalBroker {
     for await (const chunk of req) body += chunk
     // Stateless: a fresh MCP server per request is enough, since the only state lives in the broker.
     const server = new McpServer({ name: APPROVAL_SERVER, version: '1.0.0' })
-    server.registerTool(
+    if (!run.uiOnly) server.registerTool(
       'approve',
       {
         description: 'Ask the user whether the agent may perform an action it is not already allowed to.',
@@ -203,6 +226,14 @@ export class ApprovalBroker {
           ? { behavior: 'allow', updatedInput: allowedInput(args.tool_name, args.input, d) }
           : { behavior: 'deny', message: d.message ?? 'The user declined this action.' }
         return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }] }
+      },
+    )
+    server.registerTool(
+      SHOW_DIFF_TOOL_NAME,
+      { description: 'Open the diff of this task\'s changes in the Tuska window the user is looking at. Use it when the user asks to see what changed, or to point them at your changes.' },
+      async () => {
+        this.onUi(run.taskId, 'show_diff')
+        return { content: [{ type: 'text' as const, text: 'The diff is now open in the user\'s window.' }] }
       },
     )
     if (run.gitlabRepos.length) {

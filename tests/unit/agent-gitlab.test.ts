@@ -190,10 +190,10 @@ describe('the tool on the app\'s MCP server (over real HTTP, as Claude uses it)'
 
   it('is offered, and allowed without asking, only for a task with a GitLab project', async () => {
     const without = await connect([])
-    expect((await without.client.listTools()).tools.map((t) => t.name)).toEqual(['approve'])
-    expect(without.run.args).not.toContain('--allowedTools')
+    expect((await without.client.listTools()).tools.map((t) => t.name)).toEqual(['approve', 'show_diff'])
+    expect(without.run.args.filter((a) => a === '--allowedTools')).toHaveLength(1) // show_diff only
     const withRepo = await connect([repo])
-    expect((await withRepo.client.listTools()).tools.map((t) => t.name).sort()).toEqual(['approve', GITLAB_TOOL_NAME])
+    expect((await withRepo.client.listTools()).tools.map((t) => t.name).sort()).toEqual([GITLAB_TOOL_NAME, 'approve', 'show_diff'].sort())
     expect(withRepo.run.args.slice(-2)).toEqual(['--allowedTools', GITLAB_TOOL])
     expect(GITLAB_TOOL).toBe('mcp__tuska__gitlab_get')
     without.run.end(); withRepo.run.end()

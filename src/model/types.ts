@@ -151,6 +151,8 @@ export interface Task {
   status: TaskStatus
   /** What this run has working in the background, as the harness lists it (the `background` event). */
   background?: string[]
+  /** Counts the agent's requests to show the diff (the `ui_request` event); the chat opens it each time this goes up. */
+  diffRequests?: number
   /** Background tool calls seen but not (yet) listed by the harness, for a version that sends no list (see `startsBackgroundWork`). */
   backgroundCalls?: string[]
   /** This run has a wakeup or cron job set, which no list includes. */

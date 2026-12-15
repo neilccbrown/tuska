@@ -25,7 +25,8 @@ describe('approvalKey', () => {
 describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)', () => {
   let broker: ApprovalBroker
   let requests: ApprovalRequest[]
-  beforeAll(() => { requests = []; broker = new ApprovalBroker((r) => requests.push(r)) })
+  let uiRequests: [string, string][]
+  beforeAll(() => { requests = []; uiRequests = []; broker = new ApprovalBroker((r) => requests.push(r), (taskId, action) => uiRequests.push([taskId, action])) })
   afterEach(() => { requests.length = 0 })
   afterAll(() => broker.stop())
 
@@ -50,9 +51,18 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
     expect(APPROVAL_SERVER).not.toBe('ide')
   })
 
-  it('exposes only the approve tool', async () => {
+  it('exposes the approve and show_diff tools', async () => {
     const { client } = await connect('t1')
-    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['approve'])
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['approve', 'show_diff'])
+  })
+
+  it('show_diff asks the app to open the task\'s diff, without an approval card, and is allowed in advance', async () => {
+    const { client, run } = await connect('t-diff')
+    await client.callTool({ name: 'show_diff', arguments: {} })
+    expect(uiRequests).toEqual([['t-diff', 'show_diff']])
+    expect(requests).toHaveLength(0)
+    expect(run.args).toContain('mcp__tuska__show_diff')
+    uiRequests.length = 0
   })
 
   it('asks the UI and returns allow with the original input when approved', async () => {
@@ -127,7 +137,7 @@ describe('ApprovalBroker (over real HTTP with an MCP client, as Claude uses it)'
     await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: { Authorization: server.headers.Authorization } } }))
     expect(fs.existsSync(file)).toBe(false)
     expect(fs.existsSync(path.dirname(file))).toBe(false)
-    expect((await client.listTools()).tools.length).toBe(1) // the connection itself carries on working
+    expect((await client.listTools()).tools.length).toBe(2) // the connection itself carries on working
     run.end()
   })
 

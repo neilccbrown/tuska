@@ -22,7 +22,8 @@ import type { AgentBackend, BackendCheck, BackendContext, BackendRun, SendReques
 export function agentEnv(devPort: number | undefined, guardPath: string | undefined, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const base = buildEnv('agent', source)
   delete base.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
-  return { ...base, ...(devPort ? devServerEnv(devPort, guardPath, base) : {}) }
+  // TUSKA=1 tells the agent (and the commands it runs) that it is inside the app, whose own tools it then has (approvals.ts).
+  return { ...base, TUSKA: '1', ...(devPort ? devServerEnv(devPort, guardPath, base) : {}) }
 }
 
 export function resolveClaude(): string {

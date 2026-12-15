@@ -147,6 +147,9 @@ export interface ApprovalRequestEvent {
   key: string
 }
 
+/** The agent asked the app to change its own interface (the `show_diff` tool). Emitted by the ApprovalBroker. */
+export interface UiRequestEvent { type: 'ui_request'; action: 'show_diff' }
+
 /** The agent process ended. `interrupted` is true when the user cut it short on purpose. */
 export interface ProcessExitEvent { type: 'process_exit'; code: number | null; stderr: string; interrupted?: boolean }
 
@@ -161,7 +164,7 @@ export interface RemoteUpdatedEvent { type: 'remote_updated'; superseded?: boole
 
 export type AgentEvent =
   | SessionEvent | TextEvent | ThinkingEvent | ToolStartEvent | ToolEndEvent | QuotaEvent | AllowanceEvent | CacheEvent | CompactedEvent | ResultEvent
-  | SuggestionEvent | BackgroundEvent | ApprovalRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
+  | SuggestionEvent | BackgroundEvent | ApprovalRequestEvent | UiRequestEvent | ProcessExitEvent | DevServerEvent | RunCommandEvent | RemoteUpdatedEvent
 
 /** A model a coding agent offers, and the effort levels it accepts (none if it has no such setting). */
 export interface AgentModel {

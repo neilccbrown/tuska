@@ -6,6 +6,8 @@
  * Magic words in the prompt:
  *   "which args" - the reply lists how it was started: new or resumed thread, working directory, and the -c settings
  *   "which env"  - the reply lists which canary environment variables it can see
+ *   "show-diff" - connects to the app's MCP server as configured by `-c mcp_servers.tuska=...` (token from the environment variable
+ *                 it names), lists its tools, calls show_diff and reports both
  *   "edit"       - also reports a file change
  *   "slow"       - takes ~1.5s before finishing
  *   "fail"       - the turn fails with an error
@@ -15,6 +17,8 @@
  * CODEX_FAKE_LOGGED_OUT=1 makes `login status` exit non-zero.
  */
 import fs from 'node:fs'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startCommand } from './run-command.mjs'
 
 const args = process.argv.slice(2)
@@ -88,6 +92,21 @@ if (/which args/.test(prompt)) {
 if (/which env/.test(prompt)) {
   for (const k of ['OPENAI_API_KEY', 'CODEX_HOME', 'ANTHROPIC_API_KEY', 'GITHUB_TOKEN', 'NPM_TOKEN', 'PORT'])
     reply += `\n${k}: ${process.env[k] === undefined ? 'unset' : 'set'}`
+}
+if (/show-diff/.test(prompt)) {
+  const cfg = setting('mcp_servers.tuska') ?? ''
+  const url = /url="([^"]+)"/.exec(cfg)?.[1]
+  const tokenVar = /bearer_token_env_var="([^"]+)"/.exec(cfg)?.[1]
+  const token = tokenVar ? process.env[tokenVar] : undefined
+  if (!url || !token) reply += '\nShow diff: not configured'
+  else {
+    const client = new Client({ name: 'fake-codex', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+    const tools = (await client.listTools()).tools.map((t) => t.name)
+    const result = await client.callTool({ name: 'show_diff', arguments: {} })
+    await client.close()
+    reply += `\nShow diff: tools=${tools.join(',')} result=${result.content[0].text} tokenOnCommandLine=${args.some((a) => a.includes(token))}`
+  }
 }
 out({ type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: reply } })
 

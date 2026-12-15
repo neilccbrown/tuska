@@ -14,6 +14,8 @@
  *   "[linger]" - stays alive ~5s after the result before predicting or exiting
  *   "approval"   - first asks the host for permission to run `make deploy` (via --permission-prompt-tool), then
  *                  runs it or reports it was refused, like the real CLI does
+ *   "show-diff"  - calls the app's `show_diff` MCP tool (as the real CLI does when asked to show what changed) and reports its answer,
+ *                  and whether it was allowed in advance (--allowedTools) and told it is inside the app (TUSKA=1)
  *   "ask-user-question" - asks the user two multiple-choice questions (AskUserQuestion) via --permission-prompt-tool, and reports
  *                  the answers (or that the user skipped) in its reply
  *   "push"       - commits a file and pushes it to a new branch on origin (like an agent pushing for CI)
@@ -77,18 +79,23 @@ const mcpConfig = (() => {
   return JSON.parse(v.trim().startsWith('{') ? v : fs.readFileSync(v, 'utf8'))
 })()
 
-/** Calls the MCP permission tool named by --permission-prompt-tool, as the real CLI does. */
-async function askHost(toolName, input) {
-  const tool = flag('--permission-prompt-tool') // mcp__<server>__approve
-  if (!mcpConfig || !tool) return { behavior: 'deny', message: 'This command requires approval' } // headless with nobody to ask
+/** Calls an MCP tool of the app's server, named like Claude Code names it (mcp__<server>__<tool>), and returns its text. */
+async function callHostTool(tool, args) {
   const [, serverName, name] = tool.split('__')
   const server = mcpConfig.mcpServers[serverName]
   const headers = Object.fromEntries(Object.entries(server.headers ?? {}).map(([k, v]) => [k, String(v).replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? '')]))
   const client = new Client({ name: 'fake-claude', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers } }))
-  const result = await client.callTool({ name, arguments: { tool_name: toolName, input } })
+  const result = await client.callTool({ name, arguments: args })
   await client.close()
-  return JSON.parse(result.content[0].text)
+  return result.content[0].text
+}
+
+/** Calls the MCP permission tool named by --permission-prompt-tool, as the real CLI does. */
+async function askHost(toolName, input) {
+  const tool = flag('--permission-prompt-tool') // mcp__<server>__approve
+  if (!mcpConfig || !tool) return { behavior: 'deny', message: 'This command requires approval' } // headless with nobody to ask
+  return JSON.parse(await callHostTool(tool, { tool_name: toolName, input }))
 }
 
 const accountFile = process.env.FAKE_CLAUDE_STATE ?? path.join(os.tmpdir(), 'fake-claude-account.json')
@@ -250,6 +257,15 @@ async function main(input) {
     }
   }
 
+  let showDiffReport = ''
+  if (/show-diff/i.test(prompt)) {
+    const tool = 'mcp__tuska__show_diff'
+    const allowed = args.some((a, i) => args[i - 1] === '--allowedTools' && a === tool)
+    toolUse('tool_d', tool, {})
+    toolResult('tool_d', await callHostTool(tool, {}))
+    showDiffReport = `\n\nShow diff: allowedInAdvance=${allowed} insideTuska=${process.env.TUSKA ?? 'unset'}`
+  }
+
   let questionReport = ''
   if (/ask-user-question/i.test(prompt)) {
     const input = { questions: [
@@ -304,7 +320,7 @@ async function main(input) {
   const usage = { input_tokens: 2, cache_read_input_tokens: /\[cold-cache\]/.test(prompt) ? 1 : 100, cache_creation_input_tokens: 5, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5 } }
   out({
     type: 'assistant',
-    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${choiceReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${steered.map((s) => `\n\nAlso heard: ${s}`).join('')}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${showDiffReport}${envReport}${choiceReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${steered.map((s) => `\n\nAlso heard: ${s}`).join('')}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)

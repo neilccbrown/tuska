@@ -48,13 +48,15 @@ export function codexSandbox(env: NodeJS.ProcessEnv = process.env): string {
 const toml = (v: unknown) => JSON.stringify(v)
 
 /** The command-line arguments for one prompt (the prompt itself goes in on stdin). */
-export function codexArgs(req: SendRequest, env: NodeJS.ProcessEnv = process.env): string[] {
+export function codexArgs(req: SendRequest, env: NodeJS.ProcessEnv = process.env, ui?: { url: string; tokenEnv: string }): string[] {
   const sandbox = codexSandbox(env)
   const config = [
     `sandbox_mode=${toml(sandbox)}`,
     `approval_policy=${toml('never')}`, // `exec` cannot ask: without this it warns that it is configured to
     ...(sandbox === 'workspace-write' ? [`sandbox_workspace_write.writable_roots=${toml([path.join(req.cwd, '.git')])}`, 'sandbox_workspace_write.network_access=true'] : []),
     `developer_instructions=${toml(systemPromptFor(req))}`,
+    // The app's own tools (show_diff), as an MCP server; its token comes from the environment, never the command line.
+    ...(ui ? [`mcp_servers.tuska={url=${toml(ui.url)},bearer_token_env_var=${toml(ui.tokenEnv)},default_tools_approval_mode=${toml('approve')}}`] : []),
     ...(req.model ? [`model=${toml(req.model)}`] : []),
     ...(req.effort ? [`model_reasoning_effort=${toml(req.effort)}`] : []),
   ].flatMap((c) => ['-c', c])
@@ -306,7 +308,8 @@ export class CodexBackend implements AgentBackend {
 
   start(req: SendRequest, ctx: BackendContext): BackendRun {
     const state = newCodexState()
-    const child = spawn(...command(resolveCodex() ?? 'codex', codexArgs(req)), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: codexEnv(req.devPort, ctx.portGuardPath) })
+    const ui = ctx.broker?.ready ? ctx.broker.beginUiRun(ctx.taskId) : undefined
+    const child = spawn(...command(resolveCodex() ?? 'codex', codexArgs(req, process.env, ui)), { cwd: req.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...codexEnv(req.devPort, ctx.portGuardPath), ...(ui ? { [ui.tokenEnv]: ui.token } : {}) } })
     guardAgainstOrphans(child)
 
     let buf = ''
@@ -315,6 +318,7 @@ export class CodexBackend implements AgentBackend {
     const finish = (code: number | null, message: string) => {
       if (exited) return
       exited = true
+      ui?.end()
       ctx.exit(code, message)
     }
     child.stdout.on('data', (chunk: Buffer) => {

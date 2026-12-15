@@ -1,3 +1,4 @@
+import { ApprovalBroker } from '../../electron/approvals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -115,6 +116,11 @@ describe('how codex is started', () => {
     expect(text).toContain('be "brief"\nplease')
     expect(text).toContain('5413')
   })
+  it('offers the app’s MCP server only when given one, naming the variable that holds its token, never the token', () => {
+    expect(config(codexArgs(req(), {}))).not.toHaveProperty('mcp_servers.tuska')
+    const c = config(codexArgs(req(), {}, { url: 'http://127.0.0.1:9/mcp', tokenEnv: 'TUSKA_UI_TOKEN' }))
+    expect(c['mcp_servers.tuska']).toBe('{url="http://127.0.0.1:9/mcp",bearer_token_env_var="TUSKA_UI_TOKEN",default_tools_approval_mode="approve"}')
+  })
   it('passes a model only if one was asked for', () => {
     expect(config(codexArgs(req(), {}))).not.toHaveProperty('model')
     expect(config(codexArgs(req({ model: 'gpt-5' }), {})).model).toBe('"gpt-5"')
@@ -182,6 +188,18 @@ describe('CodexBackend (with the fake codex)', () => {
     expect(events[2]).toMatchObject({ ok: true, output: 'hello\n' })
     expect(reply(events)).toContain('Session was new. The request was: hello there')
     expect(events.at(-1)).toMatchObject({ ok: true, tokens: { input: 400, cacheRead: 600, output: 20 } })
+  })
+  it('lets the agent open the diff through a token that can do nothing else', async () => {
+    const broker = new ApprovalBroker(() => {}, (taskId, action) => ui.push([taskId, action]))
+    const ui: [string, string][] = []
+    await broker.start()
+    try {
+      const events: AgentEvent[] = []
+      const r = await new Promise<string>((resolve) => new CodexBackend().start({ cwd, sessionId: THREAD, resume: false, prompt: 'show-diff' } as any, { taskId: 'tx', broker, emit: (e) => events.push(e), exit: () => resolve(reply(events)) }))
+      expect(r).toContain('Show diff: tools=show_diff result=The diff is now open')
+      expect(r).toContain('tokenOnCommandLine=false')
+      expect(ui).toEqual([['tx', 'show_diff']])
+    } finally { broker.stop() }
   })
   it('starts a new thread in the checkout, then resumes it by id, with the sandbox settings both times', async () => {
     const first = reply((await run('which args')).events)

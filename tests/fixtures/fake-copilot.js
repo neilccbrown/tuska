@@ -5,6 +5,8 @@
  * COPILOT_FAKE_SIGNED_OUT=1 makes it report that nobody is.
  * A prompt containing "run-command" starts a command that never ends (its id goes in COPILOT_FAKE_COMMAND_PID_FILE) and
  * stays busy; any other prompt is answered at once.
+ * A prompt containing "show-diff" asks the client to run the session's show_diff tool (an `external_tool.requested` event, as
+ * the runtime does for a tool the client supplied) and reports the tools the session was created with and what came back.
  * COPILOT_FAKE_DEAF=1 makes it ignore every request to stop: it answers no abort, detach or shutdown. (It still goes when
  * its stdin closes, so that a test cannot leave it behind.)
  */
@@ -30,7 +32,18 @@ const sessions = {}
 let events = 0
 const emit = (sessionId, type, data) => send({ method: 'session.event', params: { sessionId, event: { id: `event-${++events}`, parentId: null, timestamp: new Date().toISOString(), type, data } } })
 
+/** Answers to external tool calls, by request id. */
+const toolAnswers = new Map()
+
 async function run(sessionId, prompt) {
+  if (prompt.includes('show-diff')) {
+    const tools = (sessions[sessionId].tools?.definitions ?? []).map((t) => `${t.name}${t.skipPermission ? '(no prompt)' : ''}`).join(',')
+    const answered = new Promise((resolve) => toolAnswers.set('r1', resolve))
+    emit(sessionId, 'external_tool.requested', { requestId: 'r1', sessionId, toolCallId: 'tc1', toolName: 'show_diff', arguments: {} })
+    const result = await Promise.race([answered, new Promise((r) => setTimeout(() => r('no answer'), 5000))])
+    emit(sessionId, 'assistant.message', { messageId: 'm2', content: `Show diff: tools=${tools} result=${result}` })
+    return emit(sessionId, 'session.idle', {})
+  }
   if (prompt.includes('run-command')) {
     const { startCommand } = await import('./run-command.mjs')
     emit(sessionId, 'tool.execution_start', { toolCallId: 'c', toolName: 'bash', arguments: { command: 'sleep forever' } })
@@ -53,6 +66,7 @@ function session(method, params) {
     setImmediate(() => run(params.sessionId, params.prompt))
     return { messageId: 'm1' }
   }
+  if (method === 'session.tools.handlePendingToolCall') toolAnswers.get(params.requestId)?.(params.result ?? `error: ${params.error}`)
   if (deaf && (method === 'session.abort' || method === 'session.detach')) return
   if (method === 'session.abort') {
     stopCommand()

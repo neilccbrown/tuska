@@ -60,7 +60,7 @@ const emitAgentEvent = (taskId: string, event: unknown) => {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('agent:event', { taskId, event })
   lanBroadcast?.({ kind: 'agent', taskId, event })
 }
-const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
+const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }), (taskId, action) => emitAgentEvent(taskId, { type: 'ui_request', action }))
 // The guard is loaded by plain `node` processes the agent starts, which cannot read inside app.asar, so a packaged build
 // unpacks it (asarUnpack in electron-builder.yml) and we point at the unpacked copy.
 const portGuardPath = path.join(__dirname, 'port-guard.cjs').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1')

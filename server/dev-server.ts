@@ -102,7 +102,7 @@ await auth?.ready
 let broadcast: (msg: object) => void = () => undefined
 const emitAgentEvent = (taskId: string, event: unknown) => broadcast({ kind: 'agent', taskId, event })
 const portGuardPath = fileURLToPath(new URL('../electron/port-guard.cjs', import.meta.url))
-const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }))
+const broker = new ApprovalBroker((r) => emitAgentEvent(r.taskId, { type: 'approval_request', ...r }), (taskId, action) => emitAgentEvent(taskId, { type: 'ui_request', action }))
 const runner = new AgentRunner(emitAgentEvent, broker, { portGuardPath })
 const runCommands = new DevServerRunner(emitAgentEvent, { kind: 'run' })
 const devServers = new DevServerRunner(emitAgentEvent, { portGuardPath })

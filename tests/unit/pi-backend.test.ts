@@ -92,6 +92,17 @@ describe('what pi may do without asking', () => {
     expect(state.denials).toEqual([{ tool: 'Bash', detail: 'rm x' }])
   })
 
+  it('lets the agent open the diff without asking, as the same tool the extension registers', async () => {
+    expect(await decideTool(cwd, 'show_diff', {}, undefined, newPiState())).toBe('allow')
+    const mod = await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(GATE_SOURCE)}`)
+    const tools: Record<string, any> = {}
+    mod.default({ on: () => {}, registerTool: (t: any) => { tools[t.name] = t } })
+    const notes: string[] = []
+    const result = await tools.show_diff.execute('id', {}, undefined, undefined, { ui: { notify: (m: string) => notes.push(m) } })
+    expect(notes).toEqual(['tuska-ui:show_diff'])
+    expect(result.content[0].text).toMatch(/diff is now open/)
+  })
+
   it('refuses what it would have to ask about when nothing can ask', async () => {
     expect(await decideTool(cwd, 'bash', { command: 'ls' }, undefined, newPiState())).toMatch(/refused/)
   })
@@ -99,7 +110,7 @@ describe('what pi may do without asking', () => {
   it('the extension blocks a call unless the answer is exactly `allow`', async () => {
     const mod = await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(GATE_SOURCE)}`)
     const handlers: Record<string, any> = {}
-    mod.default({ on: (n: string, f: any) => { handlers[n] = f } })
+    mod.default({ on: (n: string, f: any) => { handlers[n] = f }, registerTool: () => {} })
     const call = (answer: string | undefined) => handlers.tool_call({ toolName: 'bash', input: {} }, { ui: { select: async () => answer } })
     expect(await call('allow')).toBeUndefined()
     expect(await call('Not that')).toEqual({ block: true, reason: 'Not that' })
@@ -220,6 +231,14 @@ describe('PiBackend (with the fake pi)', () => {
     const allowRules = [`Bash\n${JSON.stringify({ command: 'ls' })}`]
     expect(texts((await go('run ls', undefined, { allowRules })).events)).toContain('allowed')
     expect((await go('edit it')).events.find((e) => e.type === 'tool_end')).toMatchObject({ ok: true, patch: ['@@ -1,1 +1,1 @@', '-one', '+two'] })
+    expect(asked).toEqual([])
+  })
+
+  it('turns the diff tool into a ui_request event, without an approval card or any text in the chat', async () => {
+    const r = await go('show-diff')
+    expect(r.events).toContainEqual({ type: 'ui_request', action: 'show_diff' })
+    expect(texts(r.events)).toContain('show_diff ran.')
+    expect(texts(r.events)).not.toContain('tuska-ui')
     expect(asked).toEqual([])
   })
 
