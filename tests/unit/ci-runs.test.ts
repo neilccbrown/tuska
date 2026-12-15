@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../electron/agent', () => ({ resolveBinary: () => undefined }))
 
 import { listCiRuns } from '../../electron/forge'
-import { CI_PAGE_SIZE, mapCiRuns } from '../../electron/github'
+import { CI_PAGE_SIZE, getRepoStats, mapCiRuns } from '../../electron/github'
 import { pipelineAsRun } from '../../electron/gitlab'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -35,5 +35,20 @@ describe('listing CI runs', () => {
     for (const bad of [undefined, {}, { ciUrl: ' ' }, { ciUrl: 'https://github.com/o/r', page: 0 }, { ciUrl: 'https://github.com/o/r', page: 1.5 }]) {
       await expect(listCiRuns(bad)).rejects.toThrow()
     }
+  })
+})
+
+describe('counting queued CI runs', () => {
+  it('counts runs held by a concurrency group (pending) or awaiting approval (waiting) as queued', async () => {
+    const byStatus: Record<string, any[]> = { queued: [raw({ id: 1, status: 'queued', created_at: new Date().toISOString() })], pending: [raw({ id: 2, status: 'pending', created_at: new Date().toISOString() })], waiting: [raw({ id: 3, status: 'waiting', created_at: new Date().toISOString() })] }
+    const fetch = vi.fn(async (url: string) => {
+      const runs = byStatus[new URL(url).searchParams.get('status') ?? ''] ?? []
+      return { ok: true, status: 200, json: async () => ({ total_count: runs.length, workflow_runs: runs }) }
+    })
+    vi.stubGlobal('fetch', fetch)
+    const stats = await getRepoStats(undefined, 'https://github.com/o/ci-pending.git', 'abc')
+    expect(stats.ciQueued).toBe(3)
+    expect(stats.ciRunning).toBe(0)
+    expect(stats.ciLive).toHaveLength(3)
   })
 })

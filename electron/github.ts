@@ -190,16 +190,17 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
   }
   if (ciRepo) {
     const runsPath = `repos/${ciRepo.owner}/${ciRepo.repo}/actions/runs`
-    const ci = (key: 'ciQueued' | 'ciRunning', status: StaleRun['status']) =>
-      job(key, ghGet(runsPath, { status, per_page: '100' }, via).then((body) => {
+    // GitHub's `queued` filter misses runs held by a concurrency group ('pending') or awaiting approval ('waiting').
+    const ci = (key: 'ciQueued' | 'ciRunning', status: StaleRun['status'], apiStatuses: string[]) =>
+      job(key, Promise.all(apiStatuses.map((s) => ghGet(runsPath, { status: s, per_page: '100' }, via).then((body) => {
         if (!Array.isArray(body?.workflow_runs)) throw new Error('Unexpected response from GitHub')
         const { live, stale } = classifyRuns(body.workflow_runs, status)
         if (stale.length) stats.ciStale = [...(stats.ciStale ?? []), ...stale]
         if (live.length) stats.ciLive = [...(stats.ciLive ?? []), ...live]
         return live.length
-      }))
-    ci('ciQueued', 'queued')
-    ci('ciRunning', 'in_progress')
+      }))).then((ns) => ns.reduce((a, b) => a + b, 0)))
+    ci('ciQueued', 'queued', ['queued', 'pending', 'waiting'])
+    ci('ciRunning', 'in_progress', ['in_progress'])
     // With no local checkout to say which commit matters (e.g. the upstream repo), judge the default branch's head.
     const sha = latestSha ?? (async () => {
       const info = await ghGet(`repos/${ciRepo.owner}/${ciRepo.repo}`, {}, via)
