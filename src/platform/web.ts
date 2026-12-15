@@ -253,6 +253,10 @@ export const webPlatform: Platform = {
     await needBackend()
     return api('POST', '/api/repo-state', JSON.stringify({ cwd, targetBranch, fetchRemotes }))
   },
+  async getRepoDiff(cwd, targetBranch) {
+    await needBackend()
+    return api('POST', '/api/repo-diff', JSON.stringify({ cwd, targetBranch }))
+  },
   async refreshPlanet(gitUrl, minutes, upstreamUrl) {
     await needBackend()
     return (await api<{ refreshed: boolean }>('POST', '/api/refresh-planet', JSON.stringify({ gitUrl, minutes, upstreamUrl }))).refreshed

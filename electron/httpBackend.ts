@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { type ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { findForkParent } from './github'
-import { type AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
+import { type AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, getRepoDiff, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
 import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
@@ -327,6 +327,10 @@ export function createHttpBackend(ctx: HttpBackendContext) {
     if (req.method === 'POST' && url.pathname === '/api/repo-state') {
       const { cwd, targetBranch, fetchRemotes } = JSON.parse(await readBody(req))
       return json(res, 200, await getRepoState(validateCheckout(CHECKOUTS, cwd), targetBranch, CHECKOUTS, fetchRemotes === true))
+    }
+    if (req.method === 'POST' && url.pathname === '/api/repo-diff') {
+      const { cwd, targetBranch } = JSON.parse(await readBody(req))
+      return json(res, 200, await getRepoDiff(validateCheckout(CHECKOUTS, cwd), targetBranch, CHECKOUTS))
     }
     if (req.method === 'POST' && url.pathname === '/api/refresh-planet') {
       const { gitUrl, minutes, upstreamUrl } = JSON.parse(await readBody(req))

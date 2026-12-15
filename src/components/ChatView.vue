@@ -9,7 +9,7 @@ import type { ChatMessage, Project, Task } from '../model/types'
 import { canResend, isBusy, queueHeld } from '../model/taskState'
 import { attachFile, hasUnsavedWork, jumpTo, removeAttachment, repoStates, retryClone } from '../model/store'
 import { platform } from '../platform'
-import { terminalCommandFor } from '../model/settings'
+import { gitTargetFor, terminalCommandFor } from '../model/settings'
 import { displayFor } from '../model/display'
 import { taskLabel } from '../model/taskLabel'
 import { matchCommands, slashCommands } from '../model/slashCommands'
@@ -19,6 +19,7 @@ import Markdown from './Markdown.vue'
 import ContextMenu, { type MenuItem } from './ContextMenu.vue'
 import TaskTypePicker from './TaskTypePicker.vue'
 import ReviewDraft from './ReviewDraft.vue'
+import DiffDialog from './DiffDialog.vue'
 import type { HarnessId } from '../../electron/agentEvents'
 import { effortChoices, loadAgentModels, modelChoices } from '../model/agentModels'
 import { capabilitiesOf, harnessLabel, harnessOf, HARNESS_IDS } from '../model/harness'
@@ -262,6 +263,7 @@ async function runTool(action: () => Promise<void>) {
 const viewFolder = (path: string) => runTool(() => platform.openFolder(path))
 const openTerminal = (path: string) => runTool(() => platform.openTerminal(path, terminalCommandFor(props.project)))
 
+const diffOpen = ref(false)
 const diff = computed(() => {
   const r = repoStates.value[props.task.id]
   return r && r.added !== undefined && r.removed !== undefined ? { added: r.added, removed: r.removed } : null
@@ -282,7 +284,8 @@ function onTranscriptMenu(e: MouseEvent) {
       <div class="head-main">
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
-        <span v-if="diff" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ t('chat.diff.sr', { added: diff.added, removed: diff.removed }) }}</span></span>
+        <button v-if="diff" type="button" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })" :aria-label="t('diffview.open')" aria-haspopup="dialog" @click="diffOpen = true"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ t('chat.diff.sr', { added: diff.added, removed: diff.removed }) }}</span></button>
+        <DiffDialog v-if="task.checkout?.state === 'ready'" :open="diffOpen" :cwd="task.checkout.path" :target="gitTargetFor(project)" @close="diffOpen = false" />
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : t('chat.desc.expand')" role="button" tabindex="0" :aria-expanded="descOpen" :aria-label="`${t('chat.descToggle')}: ${task.description}`" @click="descOpen = !descOpen" @keydown.enter.prevent="descOpen = !descOpen" @keydown.space.prevent="descOpen = !descOpen">{{ task.description }}</p>
       <div class="meta">
@@ -466,7 +469,8 @@ function onTranscriptMenu(e: MouseEvent) {
 .pending-note { color: var(--muted, var(--fg)); opacity: 0.7; font-size: 0.8rem; }
 .agent-choice select { width: 100%; min-width: 0; text-overflow: ellipsis; font: inherit; font-size: 0.923rem; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .agent-choice select:disabled { background: var(--bg-hover); color: var(--fg-dim); opacity: 1; cursor: not-allowed; }
-.diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; }
+.diffstat { font-family: ui-monospace, monospace; font-size: 13px; white-space: nowrap; background: none; border: none; padding: 0 0.25rem; color: inherit; cursor: pointer; border-radius: 4px; }
+.diffstat:hover { background: var(--bg-hover); }
 .diffstat .add { color: var(--c-done); }
 .diffstat .del { color: var(--c-error); }
 header { display: flex; align-items: stretch; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }

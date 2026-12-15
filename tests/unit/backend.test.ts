@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentRunner, updateCheckout, cloneRepo, sessionExists, getRepoState, refreshProjectPlanet, permissionMode, pushSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
+import { AgentRunner, updateCheckout, cloneRepo, sessionExists, getRepoState, getRepoDiff, refreshProjectPlanet, permissionMode, pushSnapshot, repoNameFromUrl, validateCheckout, validateSend } from '../../electron/agent'
 import { INSTALL_MARKER, requestRestart, updateSelf } from '../../electron/dogfood'
 import { classifyRuns, parseGitHubRepo } from '../../electron/github'
 import { githubSearchQuery, listIssues, mapGitHubIssues, type IssueTracker } from '../../electron/issues'
@@ -46,6 +46,16 @@ describe('cloneRepo', () => {
 })
 
 describe('getRepoState', () => {
+  it('lists the tracked files the +/- counts come from, with their text on both sides', async () => {
+    const dest = await cloneRepo(root, 'diff1', `file://${origin}`)
+    const before = fs.readFileSync(path.join(dest, 'README.md'), 'utf8')
+    fs.appendFileSync(path.join(dest, 'README.md'), 'x\n')
+    fs.writeFileSync(path.join(dest, 'new.txt'), 'y\n')
+    expect(await getRepoDiff(dest)).toEqual([{ path: 'README.md', status: 'modified', before, after: before + 'x\n' }]) // untracked new.txt isn't counted...
+    git(dest, 'add new.txt')
+    expect(await getRepoDiff(dest)).toContainEqual({ path: 'new.txt', status: 'added', before: '', after: 'y\n' }) // ...until it is git-added
+  })
+
   it('detects uncommitted files, unpushed commits and stashes', async () => {
     const dest = await cloneRepo(root, 'state1', `file://${origin}`)
     expect(await getRepoState(dest)).toMatchObject({ uncommitted: 0, unpushed: 0, stashes: 0, head: expect.stringMatching(/^[0-9a-f]{40}$/) })

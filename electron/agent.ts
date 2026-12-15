@@ -212,10 +212,10 @@ export interface RepoState {
   merged?: boolean
 }
 
-export const git = (cwd: string, args: string[]): Promise<string> =>
+export const git = (cwd: string, args: string[], maxBuffer?: number): Promise<string> =>
   new Promise((resolve, reject) => {
     try { assertGitSafe(args) } catch (e) { return reject(e) }
-    execFile('git', args, { cwd, timeout: 20000, env: { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
+    execFile('git', args, { cwd, timeout: 20000, ...(maxBuffer ? { maxBuffer } : {}), env: { ...buildEnv('git'), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr.trim() || err.message)) : resolve(stdout))
   })
 
@@ -317,8 +317,8 @@ async function committedWorkIsInBase(cwd: string, base: string): Promise<boolean
  * are measured against the newest known tip of the target branch (see withPlanetTip) and ignore committed work that
  * has already been merged there. `root` (the checkouts folder) enables the planet lookup.
  */
-export async function getRepoState(cwd: string, targetBranch?: unknown, root?: string, fetchFromPlanetFirst = false): Promise<RepoState> {
-  if (fetchFromPlanetFirst) await fetchFromPlanet(cwd)
+/** What the +/- counts are measured against: the merge base with the target branch (see getRepoState), or undefined when there is none (then HEAD is used). */
+async function diffBase(cwd: string, targetBranch?: unknown, root?: string): Promise<{ head: string; mergeBase: string; merged: boolean | undefined }> {
   const found = await findBaseBranch(cwd, targetBranch)
   const wanted = typeof targetBranch === 'string' && SAFE_REF.test(targetBranch.trim()) ? targetBranch.trim() : undefined
   const base = await withPlanetTip(cwd, found, wanted, root)
@@ -326,7 +326,62 @@ export async function getRepoState(cwd: string, targetBranch?: unknown, root?: s
   let mergeBase = base ? (await git(cwd, ['merge-base', 'HEAD', base]).catch(() => '')).trim() : ''
   // The base has moved on and our commits are not part of it: they may still be in it, merged under other hashes.
   if (base && head && mergeBase && mergeBase !== head && await committedWorkIsInBase(cwd, base)) mergeBase = head
-  const merged = base && head && mergeBase ? mergeBase === head : undefined
+  return { head, mergeBase, merged: base && head && mergeBase ? mergeBase === head : undefined }
+}
+
+export interface RepoDiffFile {
+  path: string
+  /** The previous path, for a rename. */
+  from?: string
+  status: 'added' | 'deleted' | 'modified' | 'renamed'
+  /** The text before and after (empty on the missing side). Both empty when `skipped`. */
+  before: string
+  after: string
+  /** Why the text is not shown: a binary file, or one too big. */
+  skipped?: 'binary' | 'large'
+}
+
+const DIFF_FILE_LIMIT = 2 * 1024 * 1024
+
+/**
+ * The files behind getRepoState's +/- counts, with the text on each side: the working tree against the same base
+ * (`git diff <merge base>`: committed and uncommitted changes to tracked files, so new files only appear once git-added).
+ */
+export async function getRepoDiff(cwd: string, targetBranch?: unknown, root?: string): Promise<RepoDiffFile[]> {
+  const { mergeBase } = await diffBase(cwd, targetBranch, root)
+  const ref = mergeBase || 'HEAD'
+  const tokens = (await git(cwd, ['diff', ref, '--name-status', '-z'], 16 * 1024 * 1024)).split('\0')
+  const entries: { status: string; path: string; from?: string }[] = []
+  for (let i = 0; i < tokens.length && tokens[i];) {
+    const code = tokens[i][0]
+    if (code === 'R' || code === 'C') { entries.push({ status: code, from: tokens[i + 1], path: tokens[i + 2] }); i += 3 } else { entries.push({ status: code, path: tokens[i + 1] }); i += 2 }
+  }
+  const read = async (read: () => Promise<string>): Promise<string | 'binary' | 'large'> => {
+    try {
+      const text = await read()
+      return text.includes('\0') ? 'binary' : text
+    } catch (e) {
+      return /maxBuffer/i.test((e as Error).message) ? 'large' : ''
+    }
+  }
+  return Promise.all(entries.map(async (e): Promise<RepoDiffFile> => {
+    const status = e.status === 'A' ? 'added' : e.status === 'D' ? 'deleted' : e.status === 'R' ? 'renamed' : 'modified'
+    const [before, after] = await Promise.all([
+      status === 'added' ? '' : read(() => git(cwd, ['show', `${ref}:${e.from ?? e.path}`], DIFF_FILE_LIMIT)),
+      status === 'deleted' ? '' : read(async () => {
+        const f = path.join(cwd, e.path)
+        if (fs.statSync(f).size > DIFF_FILE_LIMIT) throw new Error('maxBuffer')
+        return fs.readFileSync(f, 'utf8')
+      }),
+    ])
+    const skipped = [before, after].find((x) => x === 'binary' || x === 'large') as 'binary' | 'large' | undefined
+    return { path: e.path, ...(e.from ? { from: e.from } : {}), status, before: skipped ? '' : before as string, after: skipped ? '' : after as string, ...(skipped ? { skipped } : {}) }
+  }))
+}
+
+export async function getRepoState(cwd: string, targetBranch?: unknown, root?: string, fetchFromPlanetFirst = false): Promise<RepoState> {
+  if (fetchFromPlanetFirst) await fetchFromPlanet(cwd)
+  const { head, mergeBase, merged } = await diffBase(cwd, targetBranch, root)
   const [status, unpushed, stash, numstat] = await Promise.all([
     git(cwd, ['status', '--porcelain']),
     git(cwd, ['rev-list', '--count', '--branches', '--not', '--remotes']),

@@ -5,7 +5,7 @@ import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
 import { findForkParent } from './github'
-import { AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
+import { AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, getRepoDiff, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
 import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
@@ -271,6 +271,8 @@ handle('agent:approve', (_e, id: string, decision: { allow?: boolean; remember?:
 })
 
 handle('repo:state', (_e, cwd: string, targetBranch?: string, fetchRemotes?: boolean) => getRepoState(validateCheckout(checkoutsRoot(), cwd), targetBranch, checkoutsRoot(), fetchRemotes === true))
+
+handle('repo:diff', (_e, cwd: string, targetBranch?: string) => getRepoDiff(validateCheckout(checkoutsRoot(), cwd), targetBranch, checkoutsRoot()))
 
 handle('repo:refresh-planet', (_e, gitUrl: string, minutes: number, upstreamUrl?: string) => refreshProjectPlanet(checkoutsRoot(), String(gitUrl), minutes, typeof upstreamUrl === 'string' ? upstreamUrl : undefined))
 

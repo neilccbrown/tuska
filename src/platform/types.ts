@@ -85,6 +85,16 @@ export interface RepoState {
   merged?: boolean
 }
 
+/** One file behind the +/- counts of a RepoState, with its text on each side. */
+export interface RepoDiffFile {
+  path: string
+  from?: string
+  status: 'added' | 'deleted' | 'modified' | 'renamed'
+  before: string
+  after: string
+  skipped?: 'binary' | 'large'
+}
+
 /** CI's verdict on one commit. */
 /** What the default branch's head says about commits whose own CI failed (see electron/github.ts). */
 export interface DefaultBranchCi {
@@ -419,6 +429,8 @@ export interface Platform {
   stopRunCommand(taskId: string): Promise<void>
   /** Inspects a checkout for uncommitted changes, unpushed commits and stashes. With `fetchRemotes`, the checkout first fetches from its planet (local, no network), so that `merged` reflects what the planet last fetched from origin and upstream. */
   getRepoState(cwd: string, targetBranch?: string, fetchRemotes?: boolean): Promise<RepoState>
+  /** The files (with their text before and after) that the RepoState +/- counts were calculated from. */
+  getRepoDiff(cwd: string, targetBranch?: string): Promise<RepoDiffFile[]>
   /** Updates the project's shared history from its remote unless that happened within the last `minutes`. Resolves true if it did. */
   refreshPlanet(gitUrl: string, minutes: number, upstreamUrl?: string): Promise<boolean>
   /** Deletes a task's working copy from disk. Refuses if it holds unsaved work, unless `force`. */

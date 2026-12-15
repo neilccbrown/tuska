@@ -2,7 +2,7 @@ import { SyncClient, orderedSends, type SyncMessage } from './sync'
 import type { Op } from '../../electron/stateOps'
 import type { AgentEvent, AgentModel, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoDiffFile, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -25,6 +25,7 @@ interface ElectronAPI {
   startRunCommand(req: { taskId: string; cwd: string; command: string }): Promise<void>
   stopRunCommand(taskId: string): Promise<void>
   getRepoState(cwd: string, targetBranch?: string, fetchRemotes?: boolean): Promise<RepoState>
+  getRepoDiff(cwd: string, targetBranch?: string): Promise<RepoDiffFile[]>
   refreshPlanet(gitUrl: string, minutes: number, upstreamUrl?: string): Promise<boolean>
   removeCheckout(cwd: string, force?: boolean): Promise<void>
   getRepoStats(req: { issuesUrl?: string; ciUrl?: string }): Promise<RepoStats>
@@ -108,6 +109,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     startRunCommand: (req) => after(() => api.startRunCommand(req)),
     stopRunCommand: (taskId) => api.stopRunCommand(taskId),
     getRepoState: (cwd, targetBranch, fetchRemotes) => api.getRepoState(cwd, targetBranch, fetchRemotes),
+    getRepoDiff: (cwd, targetBranch) => api.getRepoDiff(cwd, targetBranch),
     refreshPlanet: (gitUrl, minutes, upstreamUrl) => api.refreshPlanet(gitUrl, minutes, upstreamUrl),
     removeCheckout: (cwd, force) => after(() => api.removeCheckout(cwd, force)),
     getRepoStats: (req) => api.getRepoStats(req),
