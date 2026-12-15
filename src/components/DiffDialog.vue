@@ -22,6 +22,8 @@ const error = ref('')
 const hosts = ref<HTMLElement[]>([])
 let views: EditorView[] = []
 let run = 0
+/** Unchanged lines kept around each change; longer stretches between changes fold away (click to expand), as on GitHub. */
+const CONTEXT_LINES = 10
 
 const destroy = () => { for (const v of views) v.destroy(); views = [] }
 
@@ -57,7 +59,7 @@ async function load() {
           language.of([]),
           dark ? oneDark : syntaxHighlighting(defaultHighlightStyle),
           EditorView.theme({ '&': { fontSize: '0.85rem' }, '.cm-scroller': { fontFamily: 'ui-monospace, monospace' } }),
-          unifiedMergeView({ original: f.before, mergeControls: false, gutter: true, highlightChanges: true, syntaxHighlightDeletions: true }),
+          unifiedMergeView({ original: f.before, mergeControls: false, gutter: true, highlightChanges: true, collapseUnchanged: { margin: CONTEXT_LINES, minSize: CONTEXT_LINES }, syntaxHighlightDeletions: true }),
         ],
       }),
     })

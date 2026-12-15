@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
-import { BROKEN_REPO, CLI_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FAKE_CODEX, FAKE_COPILOT, FAKE_PI, FIXTURE_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
+import { BROKEN_REPO, CLI_REPO, CLAUDE_CONFIG, DOGFOOD_ORIGIN, DOGFOOD_REPO, DOGFOOD_RESTART_FILE, DATA_DIR, FAKE_ACCOUNT, FAKE_CLAUDE, FAKE_CODEX, FAKE_COPILOT, FAKE_PI, FIXTURE_REPO, LONG_REPO, SERVER_PORT, TMP, WEB2_REPO, WEB_PORT, WEB_REPO } from './tests/e2e/env'
 
 // Build a clean fixture repo and data dir once, in the main process (workers re-load this file).
 if (!process.env.PW_TEST_WORKER_INDEX) {
@@ -44,6 +44,10 @@ if (!process.env.PW_TEST_WORKER_INDEX) {
   fs.writeFileSync(`${CLI_REPO}/app.mjs`, "console.log('hello from cli-app')\n")
   const inCli = (cmd: string) => execSync(cmd, { cwd: CLI_REPO, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
   inCli('git init -q'); inCli('git add -A'); inCli('git commit -qm init')
+  fs.mkdirSync(LONG_REPO, { recursive: true })
+  fs.writeFileSync(`${LONG_REPO}/long.txt`, Array.from({ length: 100 }, (_, i) => `line ${i + 1}\n`).join(''))
+  const inLong = (cmd: string) => execSync(cmd, { cwd: LONG_REPO, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+  inLong('git init -q'); inLong('git add -A'); inLong('git commit -qm init')
   nodeProject(WEB_REPO, 'webapp')
   nodeProject(WEB2_REPO, 'webapp-two')
   nodeProject(BROKEN_REPO, 'broken-install', {}, true)

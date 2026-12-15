@@ -30,6 +30,9 @@ export const WEB_REPO = path.join(FIXTURES, 'webapp')
 export const WEB_URL = fileUrl(WEB_REPO)
 export const WEB2_REPO = path.join(FIXTURES, 'webapp-two')
 export const WEB2_URL = fileUrl(WEB2_REPO)
+/** A repository holding one 100-line file (`long.txt`: "line 1" ... "line 100"), for the diff view's collapsing of unchanged lines. */
+export const LONG_REPO = path.join(FIXTURES, 'long-file')
+export const LONG_URL = fileUrl(LONG_REPO)
 /** A plain command-line program (no web framework): `npm start` runs it, prints a line and exits. */
 export const CLI_REPO = path.join(FIXTURES, 'cli-app')
 export const CLI_URL = fileUrl(CLI_REPO)
