@@ -284,7 +284,7 @@ function onTranscriptMenu(e: MouseEvent) {
       <div class="head-main">
       <div class="title-row">
         <h2 :title="task.name">{{ project.name }} / {{ taskLabel(task) }}</h2>
-        <button v-if="diff" type="button" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })" :aria-label="t('diffview.open')" aria-haspopup="dialog" @click="diffOpen = true"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span><span class="sr-only">{{ t('chat.diff.sr', { added: diff.added, removed: diff.removed }) }}</span></button>
+        <button v-if="diff" type="button" class="diffstat" data-testid="diffstat" :title="t('chat.diff.title', { added: diff.added, removed: diff.removed })" :aria-label="`+${diff.added} -${diff.removed}: ${t('diffview.open')}`" aria-haspopup="dialog" @click="diffOpen = true"><span class="add" aria-hidden="true">+{{ diff.added }}</span> <span class="del" aria-hidden="true">-{{ diff.removed }}</span></button>
         <DiffDialog v-if="task.checkout?.state === 'ready'" :open="diffOpen" :cwd="task.checkout.path" :target="gitTargetFor(project)" @close="diffOpen = false" />
       </div>
       <p v-if="task.description" class="desc" :class="{ clamped: !descOpen }" :title="descOpen ? '' : t('chat.desc.expand')" role="button" tabindex="0" :aria-expanded="descOpen" :aria-label="`${t('chat.descToggle')}: ${task.description}`" @click="descOpen = !descOpen" @keydown.enter.prevent="descOpen = !descOpen" @keydown.space.prevent="descOpen = !descOpen">{{ task.description }}</p>
