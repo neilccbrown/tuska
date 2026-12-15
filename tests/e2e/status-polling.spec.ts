@@ -4,11 +4,12 @@ import { FIXTURE_URL } from './env'
 
 /** Counts calls to the (mocked) GitHub status endpoint and lets the test choose what it reports. */
 async function mockStats(page: Page) {
-  const state = { calls: 0, reply: { issues: 4, ciQueued: 0, ciRunning: 0, errors: {}, authenticated: true } as any }
+  const state = { calls: 0, numbered: false, reply: { issues: 4, ciQueued: 0, ciRunning: 0, errors: {}, authenticated: true } as any }
   await page.route('**/api/repo-stats', async (route) => {
     // A check asks twice when there is an upstream (origin's issues and CI, then upstream's CI alone): count checks.
     if ((route.request().postDataJSON() as { issuesUrl?: string }).issuesUrl) state.calls++
-    await route.fulfill({ json: state.reply })
+    // Numbered, each check reports a different count of issues, so that a test can tell when the page has taken one in.
+    await route.fulfill({ json: state.numbered ? { ...state.reply, issues: 100 + state.calls } : state.reply })
   })
   return state
 }
@@ -43,9 +44,14 @@ test('checks rarely when idle, often while a CI run is live, and rarely again af
   await addProject(page, FIXTURE_URL, UPSTREAM)
   await expect(page.locator('.status')).toContainText('4 open issues')
   const base = stats.calls
+  stats.numbered = true
+  // Moves the clock and waits for the check it should cause. The page schedules the next check only once it has taken in the
+  // answer to this one, so wait for that (the number of issues it shows) before moving the clock again: time moved earlier
+  // would pass before there was a timer for it to fire.
   const jump = async (time: string, expected: number) => {
     await page.clock.fastForward(time)
     await expect.poll(() => stats.calls).toBe(expected)
+    await expect(page.locator('.status')).toContainText(`${100 + expected} open issues`)
   }
 
   // Idle: nothing happens for a while (30s would be the "live" rate).
