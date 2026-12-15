@@ -29,6 +29,8 @@ const API = { 'x-tuska': '1' }
 const COOKIE = 'tuska_session'
 type Json = Record<string, unknown>
 
+/** Waits for the dependency install to end: a prompt sent during it has a note from the app added, which changes the (fake) agent's echo. */
+const installed = (p: Page) => expect(p.getByTestId('installing')).toHaveCount(0, { timeout: 30_000 })
 const port = (url: string) => Number(new URL(url).port)
 const body = (r: APIResponse) => r.json().catch(() => ({})) as Promise<Json>
 const tokenOf = (r: APIResponse) => /tuska_session=([^;]*)/.exec(r.headers()['set-cookie'] ?? '')?.[1]
@@ -296,6 +298,7 @@ export function registerLanSuite(o: LanOptions) {
       await signInInBrowser(page)
       await addProject(page, o.fixtureUrl())
       await newTask(page)
+      await installed(page)
       await ask(page, 'hello over the network')
       await expect(page.locator('.item.assistant')).toContainText('hello over the network')
       // The work is saved on the host, so a second browser that signs in sees the same project.
@@ -376,6 +379,8 @@ export function registerLanSuite(o: LanOptions) {
       await expect(a.getByRole('button', { name: 'Enter', exact: true })).toBeEnabled({ timeout: 30_000 }) // cloned
       await taskRow(b, 'Task 1').click()
       await prompt(a).fill('')
+      await installed(a)
+      await installed(b)
     }
     async function bothShow(pages: Page[], text: string, count = 1) {
       for (const p of pages) {
