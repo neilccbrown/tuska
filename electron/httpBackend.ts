@@ -366,6 +366,10 @@ export function createHttpBackend(ctx: HttpBackendContext) {
     if (req.method === 'POST' && url.pathname === '/api/progress') {
       return json(res, 200, { answer: await askProgress(validateProgress(JSON.parse(await readBody(req)))) })
     }
+    if (req.method === 'POST' && url.pathname === '/api/steer') {
+      const { taskId, req: message } = validateSend(CHECKOUTS, JSON.parse(await readBody(req)))
+      return json(res, 200, { taken: await runner.steer(taskId, message) })
+    }
     if (req.method === 'POST' && url.pathname === '/api/interrupt') {
       const { taskId } = JSON.parse(await readBody(req))
       if (!SAFE_ID.test(String(taskId))) throw new Error('Invalid task id')

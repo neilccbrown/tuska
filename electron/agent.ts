@@ -532,6 +532,13 @@ export class AgentRunner {
     this.running.set(taskId, run)
   }
 
+  /** Passes a message to the run in progress without stopping it. False if there is none that can take it. */
+  async steer(taskId: string, req: SendRequest): Promise<boolean> {
+    const run = this.running.get(taskId)
+    if (!run?.steer || this.answered.has(taskId) || this.interrupted.has(taskId)) return false
+    return run.steer(req.prompt, req.images)
+  }
+
   /** Stops the task's agent mid-run (the session stays on disk, so the next prompt continues it). False if nothing was running. */
   interrupt(taskId: string): boolean {
     const run = this.running.get(taskId)

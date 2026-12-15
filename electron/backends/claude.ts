@@ -342,7 +342,7 @@ export function translateClaudeEvent(ev: any): AgentEvent[] {
 /** What a read-only session may do: look at files and read git history. Anything else is refused outright (dontAsk). */
 const READ_ONLY_TOOLS = ['Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git status:*)', 'Bash(git blame:*)', 'Read', 'Grep', 'Glob']
 
-/** A prompt with images, as the one line of `--input-format stream-json` that carries it (the images come first, then the text). */
+/** A message as the one line of `--input-format stream-json` that carries it (any images come first, then the text). */
 export function streamJsonPrompt(prompt: string, images: { mediaType: string; data: string }[]): string {
   const content = [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })), { type: 'text', text: prompt }]
   return JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n'
@@ -362,7 +362,7 @@ export class ClaudeBackend implements AgentBackend {
     const gitlabRepos = !req.readOnly && ctx.broker?.ready ? gitlabReposOf(req.cwd) : []
     const args = [
       '-p',
-      ...(req.images?.length ? ['--input-format', 'stream-json'] : []),
+      '--input-format', 'stream-json', // stdin stays open while it works, for messages sent mid-run
       '--output-format', 'stream-json',
       '--verbose',
       ...(req.readOnly ? ['--tools', 'Bash,Read,Grep,Glob', '--allowedTools', ...READ_ONLY_TOOLS, '--permission-mode', 'dontAsk'] : ['--permission-mode', permissionMode()]),
@@ -385,6 +385,7 @@ export class ClaudeBackend implements AgentBackend {
     let buf = ''
     let stderr = ''
     let exited = false
+    let answered = false
     const finish = (code: number | null, text: string) => {
       if (exited) return
       exited = true
@@ -404,6 +405,8 @@ export class ClaudeBackend implements AgentBackend {
           if (ev?.type === 'system' && ev.subtype === 'init' && Array.isArray(ev.slash_commands)) ev.command_descriptions = readCommandDescriptions(req.cwd)
           if (ev?.type === 'system' && ev.subtype === 'init') ev.default_effort = readDefaultEffort() // the CLI does not say which effort it runs at
           for (const e of translateClaudeEvent(ev)) ctx.emit(e)
+          // Closing stdin once it has answered lets the process finish (after any background work and its suggestion).
+          if (ev?.type === 'result') { answered = true; child.stdin.end() }
         } catch { /* ignore non-JSON output */ }
       }
     })
@@ -413,7 +416,14 @@ export class ClaudeBackend implements AgentBackend {
     child.on('close', (code) => finish(code, stderr))
 
     // Prompt goes via stdin so it can never be mistaken for a CLI flag.
-    child.stdin.end(req.images?.length ? streamJsonPrompt(req.prompt, req.images) : req.prompt)
-    return { interrupt: () => { stopAgent(child) } }
+    child.stdin.write(streamJsonPrompt(req.prompt, req.images ?? []))
+    return {
+      interrupt: () => { stopAgent(child) },
+      steer: (prompt, images) => {
+        if (answered || exited || !child.stdin.writable) return false
+        child.stdin.write(streamJsonPrompt(prompt, images ?? []))
+        return true
+      },
+    }
   }
 }

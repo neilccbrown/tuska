@@ -256,6 +256,10 @@ export class PiBackend implements AgentBackend {
     let exited = false
     let gated = false
     let stopped = false
+    let prompted = false
+    /** Messages sent mid-run that pi has not yet acknowledged, by request id. */
+    const steering = new Map<string, (taken: boolean) => void>()
+    let steers = 0
     let killer: NodeJS.Timeout | undefined
     const send = (o: object) => { if (child.stdin.writable) child.stdin.write(JSON.stringify(o) + '\n') }
     /** Closes stdin, which asks pi to shut down, and kills it if it does not. */
@@ -272,6 +276,7 @@ export class PiBackend implements AgentBackend {
       if (exited) return
       exited = true
       clearTimeout(killer)
+      for (const done of steering.values()) done(false)
       approval?.end()
       safeRm(gateDir)
       ctx.exit(code, message)
@@ -291,16 +296,22 @@ export class PiBackend implements AgentBackend {
           send({ type: 'extension_ui_response', id: ev.id, cancelled: true }) // one of the user's own extensions: there is nowhere to show it
         }
       } else if (ev.type === 'response') {
-        if (ev.command === 'get_state') {
+        if (ev.command === 'steer') {
+          steering.get(ev.id)?.(!!ev.success)
+          steering.delete(ev.id)
+        } else if (ev.command === 'get_state') {
           if (!gated) return settle(NO_GATE)
           const model = ev.data?.model
           ctx.emit({ type: 'session', model: model && model.id !== 'unknown' ? `${model.provider}/${model.id}` : '', cwd: req.cwd, toolCount: 0 })
+          prompted = true
           send({ id: 'prompt', type: 'prompt', message: req.prompt, ...(req.images?.length ? { images: req.images.map((i) => ({ type: 'image', data: i.data, mimeType: i.mediaType })) } : {}) })
         } else if (ev.command === 'prompt') {
           if (!ev.success) settle(text(ev.error) || 'pi refused the prompt')
           else if (ev.data?.disposition === 'handled') settle() // a command of pi's own: no model run follows
         }
       } else if (ev.type === 'agent_settled') {
+        for (const done of steering.values()) done(false) // too late: it was not taken into this run
+        steering.clear()
         settle()
       } else {
         for (const e of translatePiEvent(ev, state)) ctx.emit(e)
@@ -331,6 +342,12 @@ export class PiBackend implements AgentBackend {
 
     send({ id: 'state', type: 'get_state' })
     return {
+      steer: (message, images) => new Promise<boolean>((resolve) => {
+        if (!prompted || stopped || state.resultSent || !child.stdin.writable) return resolve(false)
+        const id = `steer-${++steers}`
+        steering.set(id, resolve)
+        send({ id, type: 'steer', message, ...(images?.length ? { images: images.map((i) => ({ type: 'image', data: i.data, mimeType: i.mediaType })) } : {}) })
+      }),
       interrupt: () => {
         stopped = true
         send({ type: 'abort' }) // so that pi stops any command it is running

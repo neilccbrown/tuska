@@ -238,6 +238,8 @@ export const de: Messages = {
   'chat.interrupt.title': 'Den Agenten jetzt stoppen. Seine bisherige Arbeit bleibt erhalten und dein nächster Prompt setzt sie fort',
   'chat.send': 'Senden',
   'chat.queued.cancel': 'Diese wartende Nachricht abbrechen',
+  'chat.queued.force': 'Jetzt sofort senden',
+  'chat.queued.force.title': 'Sofort an den Agenten senden, ohne zu warten, bis er fertig ist (ein Agent, der währenddessen keine Nachrichten annehmen kann, wird unterbrochen)',
   'chat.queued.held': 'Der letzte Lauf ist fehlgeschlagen, daher werden die wartenden Nachrichten zurückgehalten.',
   'chat.queued.sendNow': 'Jetzt senden',
   'chat.queued.sendNow.title': 'Die wartenden Nachrichten trotzdem senden, eine nach der anderen, sobald der Agent jeweils fertig ist',

@@ -104,16 +104,33 @@ function readAccount() {
 const utilization = (a, extraCost) => Math.min(1, Math.round((0.4 + (a.spentUsd + extraCost) / capacityUsd) * 100) / 100)
 
 let prompt = ''
+/** Messages that arrived on stdin after the prompt, while working (`--input-format stream-json`). */
+const steered = []
+const streaming = flag('--input-format') === 'stream-json'
+let started = false
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', (d) => (prompt += d))
-process.stdin.on('end', async () => {
-  // `--input-format stream-json`: one JSON line holding the message (images and text), as when images are attached.
+process.stdin.on('data', (d) => {
+  prompt += d
+  if (!streaming) return
+  // Like the real CLI, start on the first line without waiting for stdin to close, and take in later ones as they come.
+  const lines = prompt.split('\n')
+  prompt = lines.pop()
+  for (const line of lines) {
+    if (!started) { started = true; void main(line) }
+    else steered.push(JSON.parse(line).message.content.filter((c) => c.type === 'text').map((c) => c.text).join(''))
+  }
+})
+process.stdin.on('end', () => { if (!streaming) void main(prompt) })
+
+async function main(input) {
+  let prompt = input
+  // `--input-format stream-json`: one JSON line holding the message (images and text).
   let imageReport = ''
-  if (flag('--input-format') === 'stream-json') {
-    const content = JSON.parse(prompt.split('\n')[0]).message.content
+  if (streaming) {
+    const content = JSON.parse(prompt).message.content
     const images = content.filter((c) => c.type === 'image')
     prompt = content.filter((c) => c.type === 'text').map((c) => c.text).join('')
-    imageReport = `\n\nSaw ${images.length} inline image(s): ${images.map((i) => `${i.source.media_type} ${Buffer.from(i.source.data, 'base64').length} bytes`).join(', ')}.`
+    if (images.length) imageReport = `\n\nSaw ${images.length} inline image(s): ${images.map((i) => `${i.source.media_type} ${Buffer.from(i.source.data, 'base64').length} bytes`).join(', ')}.`
   }
   // The command summarizer runs as `claude -p --output-format text`: answer with a canned one-liner (or fail), no session.
   if (flag('--output-format') === 'text') {
@@ -286,7 +303,7 @@ process.stdin.on('end', async () => {
   const usage = { input_tokens: 2, cache_read_input_tokens: /\[cold-cache\]/.test(prompt) ? 1 : 100, cache_creation_input_tokens: 5, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5 } }
   out({
     type: 'assistant',
-    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${choiceReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
+    message: { id: `msg_${Date.now()}_${process.pid}`, usage, content: [{ type: 'text', text: `<effort-estimate>${JSON.stringify({ duration: /long/i.test(prompt) ? 'long' : 'short', reason: 'Fake estimate' })}</effort-estimate>\n\nYou said: **${prompt.trim()}**\n\nSession was ${resumed ? 'resumed' : 'new'}.${portReport}${questionReport}${envReport}${choiceReport}${settingsReport}${sandboxReport}${instrReport}${verifReport}${readOnlyReport}${imageReport}${steered.map((s) => `\n\nAlso heard: ${s}`).join('')}${reviewReport}\n\n## Verification\nRan \`ls\` and read README.md; both worked.\n\n<task-meta>${JSON.stringify(meta)}</task-meta>` }] },
     parent_tool_use_id: null,
   })
   const failing = /fail/i.test(prompt)
@@ -302,4 +319,4 @@ process.stdin.on('end', async () => {
   if (/\[linger\]/.test(prompt)) await new Promise((r) => setTimeout(r, 5000))
   const suggestion = /\[suggest:([^\]]*)\]/.exec(prompt)?.[1]
   if (suggestion !== undefined && flag('--prompt-suggestions') === 'true') out({ type: 'prompt_suggestion', suggestion })
-})
+}

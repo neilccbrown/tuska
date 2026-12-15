@@ -215,6 +215,25 @@ describe('AgentRunner (with the fake claude)', () => {
     } finally { delete process.env.TUSKA_TRUST_PROJECT_CONFIG }
   })
 
+  it('passes a message to a run in progress, and refuses one once it has answered or when nothing runs', async () => {
+    const cwd = await cloneRepo(root, 'agent-steer', `file://${origin}`)
+    const req = { cwd, sessionId: '123e4567-e89b-42d3-a456-426614174999', resume: false, prompt: 'slow please' }
+    const events: any[] = []
+    let started!: () => void
+    let exited!: () => void
+    const working = new Promise<void>((r) => { started = r })
+    const done = new Promise<void>((r) => { exited = r })
+    const runner = new AgentRunner((_id, ev: any) => { events.push(ev); if (ev.type === 'tool_start') started(); if (ev.type === 'process_exit') exited() })
+    expect(await runner.steer('agent-steer', req)).toBe(false)
+    runner.send('agent-steer', req)
+    await working
+    expect(await runner.steer('agent-steer', { ...req, prompt: 'and this' })).toBe(true)
+    await done
+    expect(events.find((e) => e.type === 'text').text).toContain('Also heard: and this')
+    expect(events.filter((e) => e.type === 'result')).toHaveLength(1)
+    expect(await runner.steer('agent-steer', req)).toBe(false)
+  })
+
   it('refuses a second prompt while one is running', async () => {
     const cwd = await cloneRepo(root, 'agent2', `file://${origin}`)
     const runner = new AgentRunner(() => {})

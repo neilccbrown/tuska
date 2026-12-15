@@ -40,7 +40,7 @@ const sync = new SyncClient({
 })
 const order = orderedSends()
 /** Requests that act on a task: the server, and so the leading client, must have the task as this one does first. */
-const ACTIONS = new Set(['/api/send', '/api/clone', '/api/setup', '/api/approve', '/api/interrupt', '/api/devserver/start', '/api/devserver/stop', '/api/runcommand/start', '/api/runcommand/stop', '/api/remove-checkout', '/api/update-checkout'])
+const ACTIONS = new Set(['/api/send', '/api/clone', '/api/setup', '/api/approve', '/api/interrupt', '/api/steer', '/api/devserver/start', '/api/devserver/stop', '/api/runcommand/start', '/api/runcommand/stop', '/api/remove-checkout', '/api/update-checkout'])
 
 async function api<T = void>(method: string, path: string, body?: string): Promise<T> {
   if (ACTIONS.has(path)) await sync.flush().catch(() => { /* the next save tries again */ })
@@ -328,6 +328,10 @@ export const webPlatform: Platform = {
   async askProgress(req) {
     await needBackend()
     return api('POST', '/api/progress', JSON.stringify(req))
+  },
+  async steerAgent(req) {
+    await needBackend()
+    return order.interrupt(req.taskId, async () => (await api<{ taken: boolean }>('POST', '/api/steer', JSON.stringify(req))).taken)
   },
   async interruptAgent(taskId) {
     await needBackend()

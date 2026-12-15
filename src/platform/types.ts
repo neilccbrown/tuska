@@ -464,6 +464,8 @@ export interface Platform {
   /** Which conversations match a plain-language query, from a small tool-less run of the given coding agent over a digest of them. The answer is lines of `<task>.<message> | <why>`; it sends conversation excerpts to the model, so only ask when the user chose AI search. */
   askAiSearch(req: { query: string; digest: string; harness: string }): Promise<{ answer: string }>
   /** Stops the task's running agent (its session is kept). Resolves false if nothing was running. */
+  /** Gives a task's running agent a message without stopping it. False if it cannot take one now. */
+  steerAgent(req: SendPromptRequest): Promise<boolean>
   interruptAgent(taskId: string): Promise<boolean>
   /** Answers a paused agent's permission request (a `approval_request` agent event). Rejects if it is no longer pending. */
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string; answers?: Record<string, string> }): Promise<void>

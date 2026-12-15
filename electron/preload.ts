@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   summarizeCommand: (req: unknown) => ipcRenderer.invoke('agent:summarize', req),
   askProgress: (req: unknown) => ipcRenderer.invoke('agent:progress', req),
   askAiSearch: (req: unknown) => ipcRenderer.invoke('agent:search', req),
+  steerAgent: (req: unknown) => ipcRenderer.invoke('agent:steer', req),
   interruptAgent: (taskId: string) => ipcRenderer.invoke('agent:interrupt', taskId),
   openCheckoutFile: (req: unknown) => ipcRenderer.invoke('checkout:open-file', req),
   openFolder: (cwd: string) => ipcRenderer.invoke('checkout:open-folder', cwd),

@@ -25,7 +25,7 @@ import { capabilitiesOf, harnessLabel, harnessOf, HARNESS_IDS } from '../model/h
 import { aiForTask, defaultEffortLabel, defaultModelLabel } from '../model/settings'
 
 const props = defineProps<{ project: Project; task: Task; engaged?: boolean }>()
-const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; releaseQueue: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
+const emit = defineEmits<{ pick: [type: TaskTypeId]; freeText: [text: string]; emptied: []; editFile: []; send: []; progress: []; interrupt: []; cancelQueued: [id: string]; forceSend: [id: string]; releaseQueue: []; upload: []; archive: []; engage: []; done: []; cancelDone: []; resend: []; autoFix: []; startDev: []; stopDev: []; setDevCommand: [command: string]; run: []; stopRun: []; setRunCommand: [command: string]; decide: [item: Extract<ChatMessage, { kind: 'approval' }>, mode: 'once' | 'task' | 'deny' | { answers: Record<string, string> }] }>()
 const lfsFailed = computed(() => props.task.checkout?.state === 'error' && /git[- ]lfs|smudge filter lfs/i.test(props.task.checkout.error))
 const agentLabel = computed(() => harnessLabel(harnessOf(props.task)))
 const draft = defineModel<string>('draft', { required: true })
@@ -410,6 +410,9 @@ function onTranscriptMenu(e: MouseEvent) {
         <button type="button" class="send-now-btn" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.queued.sendNow.title')" @click="emit('releaseQueue')">{{ t('chat.queued.sendNow') }}</button>
       </div>
       <div v-for="q in task.queued" :key="q.id" class="queued" data-testid="queued-message">
+        <button type="button" class="queued-force" :disabled="task.checkout?.state !== 'ready'" :title="t('chat.queued.force.title')" :aria-label="t('chat.queued.force')" @click="emit('forceSend', q.id)">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+        </button>
         <div class="plain queued-bubble">{{ q.text }}</div>
         <button type="button" class="queued-cancel" :title="t('chat.queued.cancel')" :aria-label="t('chat.queued.cancel')" @click="emit('cancelQueued', q.id)">×</button>
       </div>
@@ -510,9 +513,11 @@ code { font-size: 0.846rem; }
 .working, .held { display: flex; align-items: center; gap: 8px; }
 .progress-btn, .interrupt-btn, .send-now-btn { padding: 0 8px; font-size: 0.846rem; }
 .interrupt-btn { background: #f4b6c8; color: #6b1230; }
-.queued { position: relative; align-self: flex-end; max-width: 80%; opacity: .55; }
-:root:is([data-theme='dark'], [data-theme='vdu']) .queued { opacity: .65; }
-.queued-bubble { background: var(--bg-selected); padding: 8px 28px 8px 12px; border-radius: 10px; }
+.queued { position: relative; align-self: flex-end; display: flex; align-items: center; gap: 6px; max-width: 80%; }
+.queued-bubble, .queued-cancel { opacity: .55; }
+.queued-force { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 12px; }
+:root:is([data-theme='dark'], [data-theme='vdu']) :is(.queued-bubble, .queued-cancel) { opacity: .65; }
+.queued-bubble { min-width: 0; background: var(--bg-selected); padding: 8px 28px 8px 12px; border-radius: 10px; }
 .queued-cancel { position: absolute; top: 3px; right: 5px; width: 18px; height: 18px; padding: 0; border-radius: 9px; line-height: 16px; font-size: 14px; background: transparent; color: var(--fg); }
 .queued-cancel:hover { background: var(--bg-hover); }
 .input { position: relative; display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: stretch; }

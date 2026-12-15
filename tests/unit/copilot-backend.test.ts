@@ -282,6 +282,17 @@ describe('CopilotBackend', () => {
     expect([r.log.disconnected, r.log.stopped]).toEqual([1, 1])
   })
 
+  it('sends a mid-run message as immediate, only while the run is going', async () => {
+    const r = runBackend({ events: [] })
+    expect(await r.run.steer!('too early')).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(await r.run.steer!('also')).toBe(true)
+    expect(r.log.sent).toEqual(['do it', 'also'])
+    r.run.interrupt()
+    await r.exit
+    expect(await r.run.steer!('too late')).toBe(false)
+  })
+
   it('stops the run when interrupted, without reporting a result, and exits once', async () => {
     const r = runBackend({ events: [] }) // the fake never goes idle by itself
     await new Promise((resolve) => setTimeout(resolve, 20))

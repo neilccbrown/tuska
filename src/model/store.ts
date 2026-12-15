@@ -833,6 +833,28 @@ export function cancelQueued(task: Task, id: string) {
 }
 
 /**
+ * The "Force send now" button: gives a queued message to the agent without waiting for it to finish. Where the agent
+ * cannot take a message mid-run, it is interrupted and the message goes next.
+ */
+export async function forceSend(task: Task, id: string) {
+  const message = task.queued?.find((q) => q.id === id)
+  if (!message || task.checkout?.state !== 'ready') return
+  cancelQueued(task, id) // taken out at once, so that nothing else sends it meanwhile
+  const { text, images } = message
+  if (!isBusy(task)) return dispatchPrompt(task, text, false, images)
+  const run = task.runStartedAt
+  const project = projects.value.find((p) => p.tasks.includes(task))
+  const taken = await platform.steerAgent(promptRequest(task, project, text, images)).catch(() => false)
+  if (taken) task.messages.push({ kind: 'user', text, ...(images?.length ? { images } : {}) })
+  else if (!isBusy(task)) dispatchPrompt(task, text, false, images)
+  else {
+    ;(task.queued ??= []).unshift(message)
+    if (task.runStartedAt === run) interruptTask(task) // its exit sends the head of the queue
+  }
+  saveNow()
+}
+
+/**
  * Once the agent is free, sends the next queued message. A failed run holds the queue back: the user decides what to
  * do, by cancelling the messages or sending them anyway (`releaseQueue`).
  */
@@ -1136,6 +1158,12 @@ export function resendLastPrompt(task: Task) {
 /** Appended (to what the agent receives, not the transcript) while the app is still installing dependencies in the checkout. */
 const INSTALLING_NOTE = '[Note from the app: the project\'s dependencies (npm ci or similar) are being installed in this checkout right now, in the background. Do not run the install yourself; node_modules may be incomplete until it finishes.]'
 
+/** What the host is told in order to give this task's agent a prompt. */
+function promptRequest(task: Task, project: Project | undefined, prompt: string, images?: string[]) {
+  const ai = aiForTask(task, project)
+  return { harness: task.harness, taskId: task.id, cwd: (task.checkout as { path: string }).path, sessionId: task.sessionId, resume: task.sessionStarted, prompt, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: ai.model || undefined, effort: ai.effort || undefined }
+}
+
 function dispatchPrompt(task: Task, text: string, isUpload = false, images?: string[]) {
   const project = projects.value.find((p) => p.tasks.includes(task))
   if (task.checkout?.state !== 'ready') return
@@ -1167,7 +1195,7 @@ function dispatchPrompt(task: Task, text: string, isUpload = false, images?: str
   sending.add(task.id)
   beginRun(task.id)
   platform
-    .sendPrompt({ harness: task.harness, taskId: task.id, cwd: task.checkout.path, sessionId: task.sessionId, resume: task.sessionStarted, prompt: installing ? `${text}\n\n${INSTALLING_NOTE}` : text, ...(images?.length ? { images } : {}), allowRules: task.allowedActions, devPort: task.devPort, named: !!task.title && !task.titleProvisional, extraInstructions: instructionsFor(project) || undefined, verification: verificationFor(), model: ai.model || undefined, effort: ai.effort || undefined })
+    .sendPrompt(promptRequest(task, project, installing ? `${text}\n\n${INSTALLING_NOTE}` : text, images))
     .catch((e) => fail(task, String(e?.message ?? e)))
     .finally(() => sending.delete(task.id))
 }
