@@ -162,6 +162,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
       v-for="p in projects"
       :key="p.id"
       :class="{
+        folded: collapsed.has(p.id),
         'project-dragging': projectDrag === p.id,
         'drop-before': projectDropAt?.projectId === p.id && !projectDropAt.after && projectDrag !== p.id,
         'drop-after': projectDropAt?.projectId === p.id && projectDropAt.after && projectDrag !== p.id,
@@ -247,6 +248,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
 ul { list-style: none; margin: 0; padding: 0; }
 button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; cursor: pointer; }
 section + section { margin-top: 15px; }
+section.folded + section.folded { margin-top: 2px; }
 .project-row { display: flex; align-items: center; }
 .project-row:hover { background: var(--bg-hover); }
 .project { width: auto; min-width: 0; padding: 6px 4px 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
