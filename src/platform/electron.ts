@@ -2,7 +2,7 @@ import { SyncClient, orderedSends, type SyncMessage } from './sync'
 import type { Op } from '../../electron/stateOps'
 import type { AgentEvent, AgentModel, HarnessId } from '../../electron/agentEvents'
 import type { ClientReport } from '../../electron/telemetrySchema'
-import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoDiffFile, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
+import type { CiRunList, CommitCi, CommitPr, DefaultBranchCi, ContentSearchRequest, ContentSearchResult, CommitDetail, GitLabAccounts, History, HistorySource, FileRead, FileWriteResult, ProjectDetection, GitHubRepo, IssueList, IssueQuery, PullRequestList, DraftReviewRequest, DraftReviewResult, Platform, RepoDiffFile, RepoState, RepoStats, SendPromptRequest, SetupResult, SetupPhase } from './types'
 
 interface ElectronAPI {
   checkAgent(harness?: HarnessId): Promise<{ ok: true } | { ok: false; problem: 'missing' | 'signed-out' }>
@@ -16,6 +16,7 @@ interface ElectronAPI {
   cancelClone(taskId: string): Promise<void>
   respondApproval(id: string, decision: { allow: boolean; remember?: boolean; message?: string; answers?: Record<string, string> }): Promise<void>
   setupCheckout(taskId: string, cwd: string, takenPorts: number[], phase?: SetupPhase, fastInstall?: boolean): Promise<SetupResult>
+  listGitHubRepos(): Promise<GitHubRepo[] | undefined>
   findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>
   discardPlanet(gitUrl: string): Promise<boolean>
@@ -100,6 +101,7 @@ export function createElectronPlatform(api: ElectronAPI): Platform {
     cancelClone: (taskId) => api.cancelClone(taskId),
     respondApproval: (id, decision) => after(() => api.respondApproval(id, decision)),
     setupCheckout: (taskId, cwd, takenPorts, phase, fastInstall) => after(() => api.setupCheckout(taskId, cwd, takenPorts, phase, fastInstall)),
+    listGitHubRepos: () => api.listGitHubRepos(),
     findForkParent: (gitUrl) => api.findForkParent(gitUrl),
     probeRepo: (gitUrl) => api.probeRepo(gitUrl),
     discardPlanet: (gitUrl) => api.discardPlanet(gitUrl),

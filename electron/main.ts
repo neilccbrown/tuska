@@ -4,7 +4,7 @@ import path from 'node:path'
 import { isTrustedSender } from './ipcguard'
 import { ApprovalBroker, cleanAnswers, type Decision } from './approvals'
 import { isHarnessId } from './agentEvents'
-import { findForkParent } from './github'
+import { findForkParent, listMyRepos } from './github'
 import { AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, probeRepo, getRepoState, getRepoDiff, refreshProjectPlanet, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
 import { summarizeCommit } from './commitSummary'
@@ -249,6 +249,7 @@ handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown
   })
 })
 
+handle('repo:github-repos', () => listMyRepos().catch(() => undefined))
 handle('repo:fork-parent', (_e, gitUrl: string) => findForkParent(String(gitUrl)).catch(() => undefined))
 handle('repo:probe', (_e, gitUrl: string) => probeRepo(checkoutsRoot(), String(gitUrl)))
 handle('repo:discard-planet', (_e, gitUrl: string) => discardPlanet(checkoutsRoot(), String(gitUrl)))

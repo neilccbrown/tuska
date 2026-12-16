@@ -1,5 +1,5 @@
 import type { AgentEvent } from '../../electron/agentEvents'
-import type { Platform } from './types'
+import type { GitHubRepo, Platform } from './types'
 import { SyncClient, orderedSends } from './sync'
 
 /**
@@ -160,6 +160,10 @@ export const webPlatform: Platform = {
   async setupCheckout(taskId, cwd, takenPorts, phase, fastInstall) {
     await needBackend()
     return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts, phase, fastInstall }))
+  },
+  async listGitHubRepos() {
+    await needBackend()
+    return (await api<{ repos?: GitHubRepo[] }>('POST', '/api/github-repos', '{}')).repos
   },
   async findForkParent(gitUrl) {
     await needBackend()

@@ -7,7 +7,7 @@ import { canSignInToGitLab, openGitLabSignIn, signInHostIn } from '../model/gitl
 import { DONE_CHOICES } from '../model/finish'
 import { isValidTarget, suggestSetup } from '../model/workflow'
 import type { DoneWhen } from '../model/types'
-import { platform, type ProjectDetection } from '../platform'
+import { platform, type GitHubRepo, type ProjectDetection } from '../platform'
 
 const props = defineProps<{
   open: boolean
@@ -100,6 +100,10 @@ watch(() => props.open, async (open) => {
     setupTouched = false
     texts.value = { push: PUSH_DEFAULT, pr: PR_DEFAULT, other: '' }
     choice.value = 'push'
+    picking.value = false
+    filter.value = ''
+    ghRepos.value = undefined
+    void platform.listGitHubRepos().then((r) => { if (props.open) ghRepos.value = r }, () => {})
     dialog.value?.showModal()
     await nextTick()
     originInput.value?.select()
@@ -107,6 +111,27 @@ watch(() => props.open, async (open) => {
     dialog.value.close()
   }
 })
+
+/** The user's GitHub repositories; stays undefined (and the button hidden) unless `gh` is signed in. */
+const ghRepos = ref<GitHubRepo[]>()
+const picking = ref(false)
+const filter = ref('')
+const filterInput = ref<HTMLInputElement>()
+const matches = computed(() => {
+  const q = filter.value.trim().toLowerCase()
+  return (ghRepos.value ?? []).filter((r) => !q || r.fullName.toLowerCase().includes(q))
+})
+async function togglePicker() {
+  picking.value = !picking.value
+  if (!picking.value) return
+  await nextTick()
+  filterInput.value?.focus()
+}
+function chooseRepo(r: GitHubRepo) {
+  origin.value = r.url
+  picking.value = false
+  originInput.value?.focus()
+}
 
 function pick(c: Choice) {
   setupTouched = true
@@ -210,9 +235,24 @@ async function submit() {
       <template v-if="step === 1">
         <label>
           {{ t('project.origin') }}
-          <input ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" :disabled="cloning" />
+          <span class="row">
+            <input class="grow" ref="originInput" v-model="origin" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git" :disabled="cloning" />
+            <button v-if="ghRepos" type="button" data-testid="pick-github" :disabled="cloning" @click="togglePicker">{{ t('project.pickGithub') }}</button>
+          </span>
           <span class="help">{{ t('project.origin.help') }}</span>
         </label>
+        <div v-if="picking && ghRepos" class="picker" role="group" :aria-label="t('project.pickGithub.title')">
+          <input ref="filterInput" v-model="filter" type="search" spellcheck="false" autocomplete="off" :placeholder="t('project.pickGithub.filter')" :aria-label="t('project.pickGithub.filter')" @keydown.enter.prevent="matches.length && chooseRepo(matches[0])" />
+          <ul>
+            <li v-for="r in matches" :key="r.fullName">
+              <button type="button" class="repo" @click="chooseRepo(r)">
+                <span class="rname">{{ r.fullName }}<span v-if="r.private" class="badge">private</span><span v-if="r.fork" class="badge">fork</span></span>
+                <span v-if="r.description" class="help">{{ r.description }}</span>
+              </button>
+            </li>
+            <li v-if="!matches.length" class="help">{{ t('project.pickGithub.empty') }}</li>
+          </ul>
+        </div>
         <p class="error">{{ originError }}</p>
         <label>
           {{ t('project.upstream') }} <span class="opt">{{ t('common.optional') }}</span>
@@ -315,6 +355,12 @@ legend { padding: 0 4px; }
 .radio { flex-direction: row; align-items: center; gap: 8px; flex: 1; }
 .radio input { margin: 0; }
 input.grow { flex: 1; }
+.row { display: flex; gap: 8px; }
+.picker { border: 1px solid var(--border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.picker ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.picker button.repo { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: none; background: none; text-align: left; padding: 4px 6px; }
+.picker button.repo:hover, .picker button.repo:focus-visible { background: var(--bg-hover); }
+.badge { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.769rem; color: var(--fg-dim); }
 button.link { padding: 0; border: none; background: none; color: var(--c-running); text-decoration: underline; }
 button.small { padding: 1px 8px; font-size: 0.846rem; }
 button:disabled { opacity: .5; cursor: default; }

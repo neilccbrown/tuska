@@ -2,7 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { type ApprovalBroker, cleanAnswers, type Decision } from './approvals'
-import { findForkParent } from './github'
+import { findForkParent, listMyRepos } from './github'
 import { type AgentRunner, SAFE_ID, updateCheckout, cloneRepo, cancelClone, listProjectFiles, searchProjectContent, readProjectFile, discardPlanet, changeOrigin, getRepoState, getRepoDiff, refreshProjectPlanet, probeRepo, removeCheckout, repairSatellite, validateCheckout, validateSend, signInClaude } from './agent'
 import { checkoutHistory, commitDetail, projectDir, projectHistory } from './history'
 import { summarizeCommit } from './commitSummary'
@@ -273,6 +273,9 @@ export function createHttpBackend(ctx: HttpBackendContext) {
     if (req.method === 'POST' && url.pathname === '/api/fork-parent') {
       const { gitUrl } = JSON.parse(await readBody(req))
       return json(res, 200, { parent: await findForkParent(String(gitUrl)).catch(() => undefined) })
+    }
+    if (req.method === 'POST' && url.pathname === '/api/github-repos') {
+      return json(res, 200, { repos: await listMyRepos().catch(() => undefined) })
     }
     if (req.method === 'POST' && url.pathname === '/api/probe') {
       const { gitUrl } = JSON.parse(await readBody(req))

@@ -120,6 +120,8 @@ export interface CommitCi {
   authenticated?: boolean
 }
 
+export interface GitHubRepo { fullName: string; url: string; description: string; private: boolean; fork: boolean }
+
 /** Open-issue and CI-queue counts for a project (GitHub and GitLab). A figure is absent if it couldn't be fetched. */
 export interface RepoStats {
   issues?: number
@@ -409,6 +411,8 @@ export interface Platform {
    * New-project wizard, step 1: creates the project's shared history (the planet), looks at the repository to see whether it is a web
    * project and how its dev server is started, and leaves no checkout behind. `planetCreated` is false if the planet already existed.
    */
+  /** Every GitHub repository the signed-in `gh` user can see (own, collaborator, organisation). Resolves undefined if not signed in. */
+  listGitHubRepos(): Promise<GitHubRepo[] | undefined>
   /** If `gitUrl` is a GitHub fork, the URL of the repository it was forked from. Resolves undefined if it is not a fork or cannot be determined. */
   findForkParent(gitUrl: string): Promise<string | undefined>
   probeRepo(gitUrl: string): Promise<ProjectDetection & { planetCreated: boolean }>

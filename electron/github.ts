@@ -162,6 +162,21 @@ export async function findForkParent(url: string): Promise<string | undefined> {
   return p ? `https://github.com/${p.owner}/${p.repo}.git` : undefined
 }
 
+/**
+ * Every repository the signed-in `gh` user can see: their own, those they collaborate on, and those of organisations they belong to.
+ * Rejects if `gh` is missing or not signed in (there is no anonymous list).
+ */
+export async function listMyRepos(): Promise<{ fullName: string; url: string; description: string; private: boolean; fork: boolean }[]> {
+  const gh = resolveBinary('gh')
+  if (!gh) throw new Error('the `gh` command was not found')
+  const out = await new Promise<string>((resolve, reject) =>
+    execFile(gh, ['api', '--paginate', 'user/repos?per_page=100&affiliation=owner,collaborator,organization_member&sort=full_name',
+      '--jq', '.[] | {fullName: .full_name, url: .clone_url, description: (.description // ""), private: .private, fork: .fork}'],
+    { timeout: 120000, maxBuffer: 64 * 1024 * 1024, env: { ...buildEnv('agent'), GH_PROMPT_DISABLED: '1' } },
+    (err, stdout, stderr) => (err ? reject(new Error(whyNoGh(gh, new Error(stderr.trim() || err.message)))) : resolve(stdout))))
+  return out.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l))
+}
+
 async function count(promise: Promise<any>): Promise<number> {
   const n = (await promise).total_count
   if (typeof n !== 'number') throw new Error('Unexpected response from GitHub')
