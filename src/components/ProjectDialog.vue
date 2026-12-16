@@ -14,7 +14,7 @@ const props = defineProps<{
   /** Origin URLs already used by other projects. */
   existingUrls: string[]
 }>()
-const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string]; cancel: [] }>()
+const emit = defineEmits<{ save: [gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string, trusted: boolean]; cancel: [] }>()
 
 const PUSH_DEFAULT = 'Commit and push to origin main, rebasing if necessary'
 const PR_DEFAULT = 'Commit to an appropriately-named new branch on origin and open a PR to upstream'
@@ -29,6 +29,7 @@ const origin = ref('')
 const upstream = ref('')
 const devCommand = ref('')
 const runCommand = ref('')
+const trusted = ref(true)
 const cloning = ref(false)
 const cloneError = ref('')
 const detection = ref<ProjectDetection>()
@@ -94,6 +95,7 @@ watch(() => props.open, async (open) => {
     upstream.value = ''
     devCommand.value = ''
     runCommand.value = ''
+    trusted.value = true
     doneWhen.value = 'ci'
     gitTarget.value = ''
     reasons.value = []
@@ -222,7 +224,7 @@ async function submit() {
     // Only the command that was shown is saved; the other is left blank, to be asked for if it is ever needed.
     const dev = isWeb.value ? devCommand.value.trim() : ''
     const run = isWeb.value ? '' : runCommand.value.trim()
-    emit('save', o.value, u.value || undefined, dev, contribute.value, doneWhen.value, gitTarget.value.trim(), run)
+    emit('save', o.value, u.value || undefined, dev, contribute.value, doneWhen.value, gitTarget.value.trim(), run, trusted.value)
   }
 }
 </script>
@@ -319,6 +321,11 @@ async function submit() {
           </span>
           <span class="help">{{ t('project.runCommand.help') }}</span>
         </label>
+        <label class="radio trust">
+          <input v-model="trusted" type="checkbox" data-testid="trust-project" />
+          <span>{{ t('project.trust') }}</span>
+        </label>
+        <span class="help">{{ t('project.trust.help') }}</span>
       </template>
 
       <div class="buttons">

@@ -242,6 +242,69 @@ describe('setupCheckout (real npm, offline)', () => {
     expect(fs.existsSync(path.join(without, 'ran-script.txt'))).toBe(false)
   })
 
+  describe("a project's own setup script (.tuska/setup.sh or setup.bat)", () => {
+    const win = process.platform === 'win32'
+    const name = win ? 'setup.bat' : 'setup.sh'
+    /** A script that records what it was told, and fails if asked to (FAIL) so a failure can be tested too. */
+    const script = win
+      ? ['@echo off', 'echo %TUSKA_PHASE%^|%TUSKA_DONORS%^|%TUSKA_CHECKOUT%> ran.txt', 'exit /b 0', ''].join('\r\n')
+      : 'echo "$TUSKA_PHASE|$TUSKA_DONORS|$TUSKA_CHECKOUT" > ran.txt\n'
+    const failing = win ? ['@echo off', 'echo no good', 'exit /b 3', ''].join('\r\n') : 'echo no good\nexit 3\n'
+    const sibling = (of: string, origin: string, id: string) => cloneRepo(path.dirname(path.dirname(of)), id, `file://${origin}`)
+
+    it('replaces the default install for a trusted project', async () => {
+      const co = await checkout(nodeRepo({ [`.tuska/${name}`]: script }))
+      const lines: string[] = []
+      const r = await setupCheckout(co, { trusted: true, phase: 'install', onProgress: (l) => lines.push(l) })
+      expect(r.install).toMatchObject({ command: `.tuska/${name}`, ok: true })
+      expect(fs.existsSync(path.join(co, 'node_modules'))).toBe(false) // npm ci did not run
+      const [phase, donors] = fs.readFileSync(path.join(co, 'ran.txt'), 'utf8').trim().split('|')
+      expect(phase).toBe('pool'); expect(donors).toBe('')
+      expect(r.hidden).toContain('ran.txt')
+    }, 60_000)
+
+    it('is ignored, with the default install done instead, unless the project is trusted', async () => {
+      const co = await checkout(nodeRepo({ [`.tuska/${name}`]: script }))
+      const lines: string[] = []
+      const r = await setupCheckout(co, { onProgress: (l) => lines.push(l) })
+      expect(r.install?.command).toBe('npm ci')
+      expect(fs.existsSync(path.join(co, 'ran.txt'))).toBe(false)
+      expect(lines.join(' | ')).toContain('not trusted')
+    }, 60_000)
+
+    it('reports a failing script, and does not run in the port-only phase', async () => {
+      const co = await checkout(nodeRepo({ [`.tuska/${name}`]: failing }))
+      const r = await setupCheckout(co, { trusted: true })
+      expect(r.install).toMatchObject({ ok: false, error: expect.stringContaining('exit code 3') })
+      expect(r.log.join(' | ')).toContain('no good')
+      const other = await checkout(nodeRepo({ [`.tuska/${name}`]: script }))
+      await setupCheckout(other, { trusted: true, phase: 'port' })
+      expect(fs.existsSync(path.join(other, 'ran.txt'))).toBe(false)
+    }, 60_000)
+
+    it('offers checkouts that the same script set up successfully as donors, the latest first', async () => {
+      const origin = nodeRepo({ [`.tuska/${name}`]: script })
+      const first = await checkout(origin)
+      await setupCheckout(first, { trusted: true })
+      const second = await sibling(first, origin, 't2')
+      await setupCheckout(second, { trusted: true })
+      expect(fs.readFileSync(path.join(second, 'ran.txt'), 'utf8').split('|')[1]).toBe(first)
+      const third = await sibling(first, origin, 't3')
+      await setupCheckout(third, { trusted: true, phase: 'all' })
+      expect(fs.readFileSync(path.join(third, 'ran.txt'), 'utf8').split('|')[1].split(path.delimiter)).toEqual([second, first])
+      expect(fs.readFileSync(path.join(third, 'ran.txt'), 'utf8').split('|')[0]).toBe('task')
+    }, 90_000)
+
+    it('does not offer a checkout whose script failed or was a different one', async () => {
+      const bad = nodeRepo({ [`.tuska/${name}`]: failing })
+      const a = await checkout(bad)
+      await setupCheckout(a, { trusted: true })
+      const b = await sibling(a, nodeRepo({ [`.tuska/${name}`]: script }), 't2')
+      await setupCheckout(b, { trusted: true })
+      expect(fs.readFileSync(path.join(b, 'ran.txt'), 'utf8').split('|')[1]).toBe('')
+    }, 60_000)
+  })
+
   describe('speeding up installs by copying a matching checkout’s node_modules', () => {
     /** Another checkout of the same project: they share a folder, as tasks do. */
     const sibling = (of: string, origin: string, id: string) => cloneRepo(path.dirname(path.dirname(of)), id, `file://${origin}`)

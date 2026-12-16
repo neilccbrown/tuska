@@ -7,6 +7,7 @@ import { git, gitDestructive } from './planet'
 import { safeAppend } from './safeRm'
 import { allocatePort } from './ports'
 import { killCopies, lowerPriority, markInstalled, seedFromDonor } from './seedInstall'
+import { findSetupDonors, markSetupDone, scriptHash, setupScriptFor, TUSKA_DIR } from './setupScript'
 import type { RepoWorkflow } from './workflow'
 
 /**
@@ -311,6 +312,49 @@ function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => vo
   })
 }
 
+/**
+ * Runs the project's own setup script in the checkout. Its output streams to `onLine`. It is told where the checkout is,
+ * whether it is being made ahead of a task (`pool`) or for one (`task`), and which finished checkouts it may copy from.
+ */
+function runSetupScript(script: string, cwd: string, donors: string[], phase: 'pool' | 'task', onLine: (line: string) => void, timeoutMs: number, baseEnv: NodeJS.ProcessEnv): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    const label = `${TUSKA_DIR}/${path.basename(script)}`
+    const win = process.platform === 'win32'
+    const opts = {
+      cwd,
+      env: {
+        ...buildEnv('base', baseEnv),
+        CI: '1', NO_COLOR: '1', FORCE_COLOR: '0',
+        TUSKA_CHECKOUT: cwd, TUSKA_PHASE: phase, TUSKA_DONORS: donors.join(path.delimiter),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }
+    // A .bat file can only be started through the shell (the path is quoted for a space); a .sh file need not be executable.
+    const child = win ? spawn(`"${script}"`, [], { ...opts, shell: true }) : spawn('sh', [script], { ...opts, detached: true })
+    lowerPriority(child)
+    running.add(child)
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; killTree(child) }, timeoutMs)
+    const pending = { out: '', err: '' }
+    const feed = (key: 'out' | 'err') => (c: Buffer) => {
+      pending[key] += c.toString('utf8')
+      const parts = pending[key].split(/\r?\n|\r/)
+      pending[key] = parts.pop() ?? ''
+      for (const l of parts) if (l.trim()) onLine(l.trimEnd())
+    }
+    child.stdout!.on('data', feed('out'))
+    child.stderr!.on('data', feed('err'))
+    child.on('error', (e) => { clearTimeout(timer); running.delete(child); resolve({ ok: false, error: e.message }) })
+    child.on('close', (code, signal) => {
+      clearTimeout(timer); running.delete(child)
+      for (const k of ['out', 'err'] as const) if (pending[k].trim()) onLine(pending[k].trimEnd())
+      if (code === 0) resolve({ ok: true })
+      else resolve({ ok: false, error: timedOut ? `${label} did not finish within ${Math.round(timeoutMs / 60000)} minutes` : signal ? `${label} was stopped (${signal})` : `${label} failed (exit code ${code})` })
+    })
+  })
+}
+
 /** Appends to the checkout's private ignore file (.git/info/exclude), which is never committed. */
 function hide(cwd: string, entries: string[]) {
   if (!entries.length) return
@@ -355,6 +399,8 @@ export interface SetupOptions {
   phase?: 'install' | 'port' | 'all'
   /** Copy the node_modules of a sibling checkout with an identical install instead of installing (see seedInstall.ts). */
   fastInstall?: boolean
+  /** The user trusts this project, so its `.tuska/setup.sh` / `setup.bat` may run. Without it the script is ignored. */
+  trusted?: boolean
 }
 
 /** Installs dependencies and, for a web app, assigns a dev-server port. Never rejects because an install failed: that is in the result. */
@@ -368,13 +414,27 @@ export async function setupCheckout(cwd: string, opts: SetupOptions = {}): Promi
   result.runCommands = suggestRunCommands(folderFiles(cwd), plan?.manager ?? 'npm')
 
   const phase = opts.phase ?? 'all'
-  if (plan && phase !== 'port') {
-    const copiedFrom = opts.fastInstall ? await seedFromDonor(cwd, plan.label, plan.manager, plan.frozen) : undefined
-    if (copiedFrom) onProgress(`Copied the dependencies from a matching checkout (${copiedFrom}) instead of running ${plan.label}`)
-    else onProgress(`Installing dependencies: ${plan.label}`)
-    const r: { ok: boolean; error?: string } = copiedFrom ? { ok: true } : await runInstall(plan, cwd, note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
-    if (r.ok && !copiedFrom) markInstalled(cwd, plan.label) // lets a later checkout copy this install
-    result.install = { command: plan.label, ok: r.ok, error: r.error, skippedScripts: plan.args.includes('--ignore-scripts') || undefined, copiedFrom }
+  const found = phase === 'port' ? undefined : setupScriptFor(cwd)
+  const script = opts.trusted ? found : undefined
+  if (found && !script) onProgress(`Not running ${TUSKA_DIR}/${path.basename(found)}: the project is not trusted (see its settings). Doing the default install.`)
+  if ((script || plan) && phase !== 'port') {
+    if (script) {
+      // The script replaces the default install (it can run `npm ci` itself).
+      const label = `${TUSKA_DIR}/${path.basename(script)}`
+      const hash = scriptHash(script)
+      const donors = hash ? findSetupDonors(cwd, hash) : []
+      onProgress(`Running ${label}${donors.length ? ` (${donors.length} checkout${donors.length === 1 ? '' : 's'} it may copy from)` : ''}`)
+      const r = await runSetupScript(script, cwd, donors, phase === 'install' ? 'pool' : 'task', note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
+      if (r.ok && hash) markSetupDone(cwd, hash)
+      result.install = { command: label, ok: r.ok, error: r.error }
+    } else if (plan) {
+      const copiedFrom = opts.fastInstall ? await seedFromDonor(cwd, plan.label, plan.manager, plan.frozen) : undefined
+      if (copiedFrom) onProgress(`Copied the dependencies from a matching checkout (${copiedFrom}) instead of running ${plan.label}`)
+      else onProgress(`Installing dependencies: ${plan.label}`)
+      const r: { ok: boolean; error?: string } = copiedFrom ? { ok: true } : await runInstall(plan, cwd, note, opts.timeoutMs ?? 20 * 60_000, opts.env ?? process.env)
+      if (r.ok && !copiedFrom) markInstalled(cwd, plan.label) // lets a later checkout copy this install
+      result.install = { command: plan.label, ok: r.ok, error: r.error, skippedScripts: plan.args.includes('--ignore-scripts') || undefined, copiedFrom }
+    }
     try {
       const tidy = await tidyAfterInstall(cwd)
       result.restored = tidy.restored

@@ -376,6 +376,8 @@ export const fr: Messages = {
   'project.detected.run': "Projet exécutable détecté.",
   'project.runCommand': "Commande d’exécution",
   'project.runCommand.help': "Lancée depuis le bouton Exécuter d’une tâche, dans son checkout. Elle est faite pour se terminer ; appuyez de nouveau sur Exécuter pour la relancer. Laisser vide pour qu’on vous la demande la première fois.",
+  'project.trust': "Faire confiance à ce projet",
+  'project.trust.help': "Exécute le script de configuration du projet, .tuska/setup.sh (macOS, Linux) ou .tuska/setup.bat (Windows), à la création d’un nouveau checkout. Il s’exécute sur cet ordinateur avec vos droits et remplace l’installation par défaut des dépendances : ne cochez cette case que pour un dépôt de confiance.",
   'project.devCommand': 'Commande du serveur de développement',
   'project.devCommand.help': 'Lancée dans la copie de travail de chaque nouvelle tâche, sur le port propre à cette tâche. Laisser vide pour qu’on vous la demande à la création de la première tâche.',
   'project.contribute': 'Commande pour contribuer',

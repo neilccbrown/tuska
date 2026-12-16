@@ -376,6 +376,8 @@ export const de: Messages = {
   'project.detected.run': "Ein ausführbares Projekt erkannt.",
   'project.runCommand': "Ausführungsbefehl",
   'project.runCommand.help': "Wird über die Schaltfläche „Ausführen“ einer Aufgabe in deren Checkout ausgeführt. Er soll enden; mit „Ausführen“ starten Sie ihn erneut. Leer lassen, um beim ersten Mal gefragt zu werden.",
+  'project.trust': "Diesem Projekt vertrauen",
+  'project.trust.help': "Führt das projekteigene Setup-Skript .tuska/setup.sh (macOS, Linux) oder .tuska/setup.bat (Windows) aus, wenn ein neuer Checkout erstellt wird. Es läuft mit Ihren Rechten auf diesem Rechner und ersetzt die Standardinstallation der Abhängigkeiten; aktivieren Sie es daher nur für ein Repository, dem Sie vertrauen.",
   'project.devCommand': 'Dev-Server-Befehl',
   'project.devCommand.help': 'Wird in der Arbeitskopie jeder neuen Aufgabe auf deren eigenem Port gestartet. Leer lassen, um beim Erstellen der ersten Aufgabe gefragt zu werden.',
   'project.contribute': 'Befehl zum Beitragen',

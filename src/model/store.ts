@@ -82,11 +82,12 @@ export const probeProject = (gitUrl: string) => platform.probeRepo(gitUrl)
 export const findForkParent = (gitUrl: string) => platform.findForkParent(gitUrl).catch(() => undefined)
 export const discardProbe = (gitUrl: string) => platform.discardPlanet(gitUrl).catch(() => false)
 
-export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen, gitTarget?: string, runCommand?: string) {
+export function addProject(gitUrl: string, upstreamUrl?: string, devCommand?: string, contributeCommand?: string, doneWhen?: DoneWhen, gitTarget?: string, runCommand?: string, trusted?: boolean) {
   const project: Project = { id: newId('proj'), name: projectNameFromUrl(gitUrl), gitUrl, upstreamUrl: upstreamUrl || undefined, devCommand: devCommand?.trim() || undefined, runCommand: runCommand?.trim() || undefined, tasks: [] }
   if (contributeCommand?.trim()) project.prompts = { upload: contributeCommand.trim() }
   if (doneWhen && doneWhen !== 'ci') project.doneWhen = doneWhen
   if (gitTarget?.trim()) project.gitTarget = gitTarget.trim()
+  if (trusted) project.trusted = true
   projects.value.push(project)
   noteFeature('project_added')
   void refreshStats(project.id)
@@ -446,7 +447,7 @@ function prepareForPool(project: Project) {
       const e = live()
       if (!e) return void platform.removeCheckout(path, true).catch(() => {})
       e.path = path
-      return platform.setupCheckout(entry.id, path, [], 'install', fastInstallFor(project)).then(
+      return platform.setupCheckout(entry.id, path, [], 'install', fastInstallFor(project), project.trusted === true).then(
         (r) => finish(r, path),
         (err) => finish({ log: [], restored: [], hidden: [], install: { command: '', ok: false, error: String(err?.message ?? err) } } as SetupResult, path),
       )
@@ -502,7 +503,7 @@ const assignedPorts = () => projects.value.flatMap((p) => [...p.tasks.flatMap((t
 function beginSetup(task: Task, path: string) {
   task.checkout = { state: 'ready', path, installing: { log: [] } } // usable while the install runs
   task.status = 'idle'
-  platform.setupCheckout(task.id, path, assignedPorts(), undefined, fastInstallFor(projectOf(task))).then(
+  platform.setupCheckout(task.id, path, assignedPorts(), undefined, fastInstallFor(projectOf(task)), projectOf(task)?.trusted === true).then(
     (r) => finishSetup(task, path, r),
     (e) => finishSetup(task, path, undefined, String(e?.message ?? e)),
   )

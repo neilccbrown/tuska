@@ -48,6 +48,8 @@ Each task is a separate clone of the project, so each task has a separate workin
 
 This does mean each task takes up a chunk of disk space.  When you are finished with a task and Archive it, the working copy is deleted (and only the AI session chat is retained), so the cost is only for each active (non-archived) task.
 
+Each new checkout also needs setting up (for an npm project, `npm ci`). A project that needs something else, such as a long build, can put a `.tuska/setup.sh` or `.tuska/setup.bat` in its repository; Tuska runs it instead of the default install, for trusted projects only. See [docs/SETUP_SCRIPT.md](docs/SETUP_SCRIPT.md).
+
 ## Can't I do all this with command line Git and multiple terminal windows already?
 
 Sure, nothing here is new by itself.  This system is just trying to make my common workflow patterns faster and more automated.  The manual method was to make a new clone or forever be switching branches and stashing changes; now I click a "New task" button and can easily switch between tasks and remove them once complete.  I find it simpler to work with new clones than with new local branches within one clone.  For my web projects it's also important that Tuska keeps all the dev servers on separate ports too.

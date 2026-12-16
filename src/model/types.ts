@@ -297,6 +297,8 @@ export interface Project {
   autoFetchMinutes?: number
   /** Overrides the central "Speed up npm installation" setting for this project; absent follows the central one. */
   fastInstall?: boolean
+  /** The user trusts this project's own setup script (`.tuska/setup.sh` or `setup.bat`) to run on their machine. Set in the wizard; absent for projects made before it existed. */
+  trusted?: boolean
   /** How many ready-made checkouts to keep waiting for new tasks. 0 or absent = none (the default). */
   poolSize?: number
   /** The ready-made checkouts (see poolSize). They are expired after POOL_MAX_AGE_MS. */

@@ -16,7 +16,7 @@ export interface SettingsSnapshot {
 }
 
 const GLOBAL: Ref<unknown>[] = [theme, locale, soundOnFinish, autoFetchMinutes, fastInstall, defaultHarness, aiDefaults, prompts, engagePrompts, tools, verification, reviewPrompt, telemetryEnabled]
-const PROJECT_KEYS = ['gitTarget', 'autoFetchMinutes', 'doneWhen', 'upstreamUrl', 'devCommand', 'runCommand', 'harness', 'ai', 'prompts', 'tools', 'poolSize', 'fastInstall'] as const
+const PROJECT_KEYS = ['gitTarget', 'autoFetchMinutes', 'doneWhen', 'upstreamUrl', 'devCommand', 'runCommand', 'harness', 'ai', 'prompts', 'tools', 'poolSize', 'fastInstall', 'trusted'] as const
 
 const copy = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
 

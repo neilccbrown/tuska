@@ -296,6 +296,14 @@ watch(() => props.open, (open) => {
             </template>
           </fieldset>
           <fieldset v-if="section === 'git' && project">
+            <legend>{{ t('project.trust') }}</legend>
+            <span class="hint">{{ t('project.trust.help') }}</span>
+            <label>
+              <input type="checkbox" data-testid="trust-project" :checked="project.trusted === true" @change="project.trusted = ($event.target as HTMLInputElement).checked || undefined">
+              {{ t('project.trust') }}
+            </label>
+          </fieldset>
+          <fieldset v-if="section === 'git' && project">
             <legend>{{ t('settings.pool') }}</legend>
             <span class="hint">{{ t('settings.pool.hint') }}</span>
             <input

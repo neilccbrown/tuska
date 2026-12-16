@@ -157,9 +157,9 @@ export const webPlatform: Platform = {
     await needBackend()
     await api('POST', '/api/clone/cancel', JSON.stringify({ taskId }))
   },
-  async setupCheckout(taskId, cwd, takenPorts, phase, fastInstall) {
+  async setupCheckout(taskId, cwd, takenPorts, phase, fastInstall, trusted) {
     await needBackend()
-    return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts, phase, fastInstall }))
+    return api('POST', '/api/setup', JSON.stringify({ taskId, cwd, takenPorts, phase, fastInstall, trusted }))
   },
   async listGitHubRepos() {
     await needBackend()

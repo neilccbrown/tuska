@@ -312,8 +312,8 @@ function onListKey(e: KeyboardEvent) {
   items[next]?.focus()
 }
 
-function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string) {
-  addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget, runCommand)
+function onSaveProject(gitUrl: string, upstreamUrl: string | undefined, devCommand: string, contributeCommand: string, doneWhen: DoneWhen, gitTarget: string, runCommand: string, trusted: boolean) {
+  addProject(gitUrl, upstreamUrl, devCommand, contributeCommand, doneWhen, gitTarget, runCommand, trusted)
   projectDialog.value = null
 }
 

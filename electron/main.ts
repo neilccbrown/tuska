@@ -238,13 +238,14 @@ handle('agent:send', async (_e, req: Record<string, unknown>) => {
   runner.send(v.taskId, v.req)
 })
 
-handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown, phase?: unknown, fastInstall?: unknown) => {
+handle('repo:setup', async (_e, taskId: string, cwd: string, takenPorts: unknown, phase?: unknown, fastInstall?: unknown, trusted?: unknown) => {
   const dir = validateCheckout(checkoutsRoot(), cwd)
   const taken = Array.isArray(takenPorts) ? takenPorts.filter((p): p is number => Number.isInteger(p)) : []
   return setupCheckout(dir, {
     takenPorts: taken,
     phase: phase === 'install' || phase === 'port' ? phase : 'all',
     fastInstall: fastInstall === true,
+    trusted: trusted === true,
     onProgress: (line) => { emitProgress(taskId, line); lanBroadcast?.({ kind: 'progress', taskId, line }) },
   })
 })

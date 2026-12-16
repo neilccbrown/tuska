@@ -377,6 +377,8 @@ export const en = {
   'project.detected.run': "Detected a project that can be run.",
   'project.runCommand': "Run command",
   'project.runCommand.help': "Run from a task's Run button, in its checkout. It is expected to end; press Run again to repeat it. Leave blank to be asked the first time.",
+  'project.trust': "Trust this project",
+  'project.trust.help': "Run this project's own setup script, .tuska/setup.sh (macOS, Linux) or .tuska/setup.bat (Windows), when a new checkout is made. It runs on this computer with your permissions, and replaces the default dependency install, so only tick it for a repository you trust.",
   'project.devCommand': 'Dev server command',
   'project.devCommand.help': 'Started in each new task\'s checkout, on that task\'s own port. Leave blank to be asked when the first task is created.',
   'project.contribute': 'Command to contribute',
