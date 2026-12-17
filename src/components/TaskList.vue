@@ -13,6 +13,7 @@ import { githubWebUrl } from '../model/git'
 import SearchIcon from './SearchIcon.vue'
 import ProjectStatus from './ProjectStatus.vue'
 import TaskRow from './TaskRow.vue'
+import { newTaskLabel } from '../model/newTaskLabel'
 import { moveTask } from '../model/taskOrder'
 import { moveProject } from '../model/projectOrder'
 import { readStringSetPref, writeJsonPref } from '../model/uiPrefs'
@@ -213,7 +214,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
           <TaskRow v-else :task="t" :selected="t.id === selectedId" @click="emit('select', t.id)" />
         </li>
         <li class="new-task-item">
-          <button class="new-task" :title="tr('app.taskExplain')" @click="emit('add-task', p.id)">{{ tr('task.new', { project: p.name }) }}</button>
+          <button class="new-task" :title="tr('app.taskExplain')" @click="emit('add-task', p.id)">{{ newTaskLabel(p) }}</button>
         </li>
         <li v-if="archived(p).length" class="archived-section">
           <button class="archived-head" :aria-expanded="archivedOpen.has(p.id)" @click="toggleArchived(p.id)">

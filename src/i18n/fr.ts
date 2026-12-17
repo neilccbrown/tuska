@@ -295,6 +295,8 @@ export const fr: Messages = {
   'task.name': 'Nom de la tâche',
   'task.name.placeholder': 'Laisser vide pour utiliser le nom automatique',
   'task.new': '+ Nouvelle tâche {project}',
+  'task.pooled': ' ({n} prête(s))',
+  'task.pooledAndPooling': ' ({n} prête(s), {m} en préparation)',
   'task.archived': 'Archivées ({n})',
   'archive.title': 'Archiver {task} ?',
   'archive.checkError': 'Impossible de vérifier si la copie de travail de cette tâche contient du travail non enregistré :',

@@ -296,6 +296,8 @@ export const en = {
   'task.name': 'Task name',
   'task.name.placeholder': 'Blank to use the automatic name',
   'task.new': '+ New {project} task',
+  'task.pooled': ' ({n} pooled)',
+  'task.pooledAndPooling': ' ({n} pooled, {m} pooling)',
   'task.archived': 'Archived ({n})',
   'archive.title': 'Archive {task}?',
   'archive.checkError': 'Couldn\'t check this task\'s checkout for unsaved work:',

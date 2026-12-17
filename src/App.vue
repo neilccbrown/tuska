@@ -31,6 +31,7 @@ import { busyAgentCount, availableUpdate, cacheWarningReason, dismissCacheWarnin
 import { HARNESS_IDS, harnessLabel } from './model/harness'
 import { defaultAiFor, defaultEffortLabel, defaultHarness, defaultModelLabel, harnessFor, setDefaultAi, theme } from './model/settings'
 import { taskLabel } from './model/taskLabel'
+import { newTaskLabel } from './model/newTaskLabel'
 import type { DoneWhen } from './model/types'
 import {
   addProject, removeProject, addTask, archiveRequest, archiveRequestTask, cancelArchive, chooseType, startFreeText, emptiedPrompt, confirmArchive, pickIssue, pickCiRuns, pickPullRequest, cancelPicker,
@@ -489,7 +490,7 @@ watch(defaultHarness, (h) => { void loadAgentModels(h) }, { immediate: true })
       <div v-else-if="!projects.some((p) => p.tasks.some((x) => !x.archived))" class="detail blank" role="main" data-testid="no-tasks">
         <template v-if="projects.length === 1">
           <p class="empty">{{ t('app.noTasks') }}</p>
-          <button class="add-project start" @click="onAddTask(projects[0].id)">{{ t('task.new', { project: projects[0].name }) }}</button>
+          <button class="add-project start" @click="onAddTask(projects[0].id)">{{ newTaskLabel(projects[0]) }}</button>
           <p class="empty hint">{{ t('app.taskExplain') }}</p>
         </template>
         <p v-else class="empty">{{ t('app.noTasksMany') }}</p>
