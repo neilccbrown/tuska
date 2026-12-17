@@ -295,6 +295,8 @@ export const de: Messages = {
   'task.name': 'Name der Aufgabe',
   'task.name.placeholder': 'Leer lassen für den automatischen Namen',
   'task.new': '+ Neue {project}-Aufgabe',
+  'task.pooled': ' ({n} bereit)',
+  'task.pooledAndPooling': ' ({n} bereit, {m} in Vorbereitung)',
   'task.archived': 'Archiviert ({n})',
   'archive.title': '{task} archivieren?',
   'archive.checkError': 'Die Arbeitskopie dieser Aufgabe konnte nicht auf ungesicherte Arbeit geprüft werden:',

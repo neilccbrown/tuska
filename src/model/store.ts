@@ -397,6 +397,13 @@ let preparingId: string | undefined
 /** How many ready-made checkouts a project should keep: the setting, within bounds. 0 (the default) means no pool. */
 export const poolTarget = (p: Project) => Math.min(MAX_POOL_SIZE, Math.max(0, Math.floor(Number(p.poolSize) || 0)))
 
+/** The pool's state for a button label: undefined when the project does not pool, else how many are ready and being made. */
+export function poolCounts(p: Project): { ready: number; preparing: number } | undefined {
+  if (!poolTarget(p)) return undefined
+  const pool = p.pool ?? []
+  return { ready: pool.filter((e) => e.state === 'ready').length, preparing: pool.filter((e) => e.state === 'preparing').length }
+}
+
 /** Removes a pooled checkout from the project and deletes its copy from disk (or stops it being made). Best effort. */
 function discardPoolEntry(project: Project, entry: PoolEntry) {
   project.pool = (project.pool ?? []).filter((e) => e.id !== entry.id)
