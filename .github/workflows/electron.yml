@@ -82,9 +82,6 @@ jobs:
     name: Package (${{ matrix.os }})
     needs: version
     runs-on: ${{ matrix.os }}
-    # A release candidate may go out without its Mac build, so a Mac failure there does not fail the job. A full release
-    # may not: there the leg's failure counts, and `publish` also refuses to release without a .dmg.
-    continue-on-error: ${{ matrix.os == 'macos-latest' && contains(github.ref_name, '-rc.') }}
     strategy:
       fail-fast: false
       matrix:
@@ -144,34 +141,36 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # A Mac runner is not always to be had: GitHub cancels the job after a wait. That must not stop the rest being tested
+  # and published, but a Mac build that ran and failed must. Neither `needs` nor `continue-on-error` can tell those
+  # apart, so this looks at how each package job ended (see scripts/ci-gate.mjs).
+  plan:
+    name: Plan the tests
+    needs: package
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      tests: ${{ steps.gate.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        run: node scripts/ci-gate.mjs plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   test:
     name: Test ${{ matrix.test }} (${{ matrix.os }})
-    needs: [version, package]
+    needs: [version, plan]
+    # `plan` runs whatever happened to the packages; it fails if there is nothing worth testing.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ${{ matrix.os }}
-    # A release candidate may go out without its Mac build, so a Mac failure there does not fail the job. A full release
-    # may not: there the leg's failure counts, and `publish` also refuses to release without a .dmg.
-    continue-on-error: ${{ matrix.os == 'macos-latest' && contains(github.ref_name, '-rc.') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # The app as packaged, before it goes into a download.
-          - { test: packaged, os: ubuntu-latest, exe: release/linux-unpacked/tuska }
-          - { test: packaged, os: ubuntu-24.04-arm, exe: release/linux-arm64-unpacked/tuska }
-          - { test: packaged, os: macos-latest, exe: release/mac-arm64/Tuska.app/Contents/MacOS/Tuska }
-          - { test: packaged, os: windows-latest, exe: release/win-unpacked/Tuska.exe }
-          # Install an earlier package, use it, upgrade it to this build and uninstall: from the latest release and from
-          # the latest candidate, and with the app open. Skipped only while there is nothing to upgrade from.
-          - { test: upgrade, os: ubuntu-latest, previous: '*-linux-x64.deb' }
-          - { test: upgrade, os: ubuntu-24.04-arm, previous: '*-linux-arm64.deb' }
-          - { test: upgrade, os: windows-latest, previous: '*-windows-x64-setup.exe' }
-          # Then each download as people would use it. The Windows installer and the .deb put the app somewhere else,
-          # and the AppImage runs it from a read-only copy with its own environment.
-          - { test: installer, os: windows-latest }
-          - { test: deb, os: ubuntu-latest }
-          - { test: deb, os: ubuntu-24.04-arm }
-          - { test: appimage, os: ubuntu-latest }
-          - { test: appimage, os: ubuntu-24.04-arm }
+        # The legs are in .github/electron-tests.json; `plan` leaves out the Mac ones when there is no Mac package.
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
     env:
       # The packages carry the version chosen above rather than package.json's.
       TUSKA_EXPECTED_VERSION: ${{ needs.version.outputs.version }}
@@ -294,14 +293,26 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    if: github.ref_type == 'tag'
-    needs: [ci, source, package, test]
+    # Runs even when a job it needs did not succeed, to judge for itself (the first step): a Mac job that never ran
+    # does not stop a candidate being published, anything else that went wrong does.
+    if: ${{ !cancelled() && github.ref_type == 'tag' }}
+    needs: [ci, source, package, plan, test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       # Before the download: checkout empties the workspace.
       - uses: actions/checkout@v4
+
+      - name: Check that everything that should have passed did
+        id: gate
+        run: |
+          if [[ "$CI_RESULT" != success ]]; then echo "::error::CI on the tagged commit: $CI_RESULT"; exit 1; fi
+          node scripts/ci-gate.mjs publish
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+          GH_TOKEN: ${{ github.token }}
 
       # Only the downloads: the unpacked-* artifacts are for the tests.
       - uses: actions/download-artifact@v4
@@ -315,6 +326,8 @@ jobs:
         # The notes file goes above the generated list of changes.
         run: |
           flags=()
+          # A Mac build that was not tested (its tests never ran) is not published either.
+          if [[ "$MAC" != yes ]]; then rm -f release/*.dmg; fi
           cp .github/release-notes.md notes.md
           if [[ "$TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
           if ! compgen -G 'release/*.dmg' > /dev/null; then
@@ -326,3 +339,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          MAC: ${{ steps.gate.outputs.mac }}

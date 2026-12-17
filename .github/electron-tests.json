@@ -1,0 +1,57 @@
+[
+ {
+  "test": "packaged",
+  "os": "ubuntu-latest",
+  "exe": "release/linux-unpacked/tuska"
+ },
+ {
+  "test": "packaged",
+  "os": "ubuntu-24.04-arm",
+  "exe": "release/linux-arm64-unpacked/tuska"
+ },
+ {
+  "test": "packaged",
+  "os": "macos-latest",
+  "exe": "release/mac-arm64/Tuska.app/Contents/MacOS/Tuska"
+ },
+ {
+  "test": "packaged",
+  "os": "windows-latest",
+  "exe": "release/win-unpacked/Tuska.exe"
+ },
+ {
+  "test": "upgrade",
+  "os": "ubuntu-latest",
+  "previous": "*-linux-x64.deb"
+ },
+ {
+  "test": "upgrade",
+  "os": "ubuntu-24.04-arm",
+  "previous": "*-linux-arm64.deb"
+ },
+ {
+  "test": "upgrade",
+  "os": "windows-latest",
+  "previous": "*-windows-x64-setup.exe"
+ },
+ {
+  "test": "installer",
+  "os": "windows-latest"
+ },
+ {
+  "test": "deb",
+  "os": "ubuntu-latest"
+ },
+ {
+  "test": "deb",
+  "os": "ubuntu-24.04-arm"
+ },
+ {
+  "test": "appimage",
+  "os": "ubuntu-latest"
+ },
+ {
+  "test": "appimage",
+  "os": "ubuntu-24.04-arm"
+ }
+]
