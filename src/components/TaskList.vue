@@ -249,7 +249,7 @@ function openProjectMenu(e: { clientX: number; clientY: number }, p: Project) {
 ul { list-style: none; margin: 0; padding: 0; }
 button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; cursor: pointer; }
 section + section { margin-top: 15px; }
-section.folded + section.folded { margin-top: 2px; }
+section.folded + section { margin-top: 2px; }
 .project-row { display: flex; align-items: center; }
 .project-row:hover { background: var(--bg-hover); }
 .project { width: auto; min-width: 0; padding: 6px 4px 6px 10px; font-weight: 600; font-size: 0.923rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fg-dim); }
