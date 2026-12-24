@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { classifyCommitRuns, resolveSuperseded } from '../../electron/github'
+import { cancelKey, classifyCommitRuns, resolveSuperseded } from '../../electron/github'
+import { cancelsInProgress } from '../../electron/workflowConcurrency'
 
 const T = (min: number) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString()
 const run = (over: Record<string, unknown> = {}) => ({
@@ -45,6 +46,18 @@ describe('resolveSuperseded', () => {
     expect(resolveSuperseded([real], [newer])).toEqual([real])
   })
 
+  it('keeps a failure as real when the workflow is seen letting overlapping runs finish', () => {
+    const failed = run({ conclusion: 'failure', updated_at: T(5) })
+    const newer = run({ id: 2, head_sha: 'bbb', created_at: T(3) })
+    // An earlier pair on the same workflow and branch: the older run passed although the newer one started before it ended.
+    const olderPassed = run({ id: 8, head_sha: 'x1', created_at: T(-20), updated_at: T(-10) })
+    const olderNewer = run({ id: 9, head_sha: 'x2', created_at: T(-15), updated_at: T(-8) })
+    expect(resolveSuperseded([failed], [newer, olderPassed, olderNewer])).toEqual([failed])
+    // A cancellation is still taken as the newer run's doing.
+    const cancelled = run({ conclusion: 'cancelled' })
+    expect(resolveSuperseded([cancelled], [newer, olderPassed, olderNewer])).toEqual([newer])
+  })
+
   it('keeps waiting on a cancellation when the branch has moved on but the newer run is not listed yet', () => {
     const cancelled = run({ conclusion: 'cancelled' })
     expect(resolveSuperseded([cancelled], [], new Set(['feat']))).toEqual([{ ...cancelled, status: 'queued', conclusion: null }])
@@ -72,5 +85,42 @@ describe('classifyCommitRuns with superseded runs', () => {
 
   it('reports a lone cancellation as failed', () => {
     expect(classifyCommitRuns([run({ conclusion: 'cancelled' })], [])).toMatchObject({ state: 'failed', failedName: 'CI' })
+  })
+})
+
+describe('resolveSuperseded with the newer run\'s workflow file', () => {
+  const failed = run({ conclusion: 'failure', updated_at: T(5) })
+  const newer = run({ id: 2, head_sha: 'bbb', created_at: T(3), path: '.github/workflows/ci.yml' })
+  const key = cancelKey(newer)
+
+  it('keeps the failure when the file says it does not cancel, whatever the history', () => {
+    expect(resolveSuperseded([failed], [newer], new Set(), new Map([[key, false]]))).toEqual([failed])
+  })
+
+  it('follows the newer run when the file says it cancels, even with overlapping passes in the history', () => {
+    const olderPassed = run({ id: 8, head_sha: 'x1', created_at: T(-20), updated_at: T(-10) })
+    const olderNewer = run({ id: 9, head_sha: 'x2', created_at: T(-15), updated_at: T(-8) })
+    expect(resolveSuperseded([failed], [newer, olderPassed, olderNewer], new Set(), new Map([[key, true]]))).toEqual([newer])
+  })
+
+  it('guesses from the history when the file could not be read', () => {
+    expect(resolveSuperseded([failed], [newer], new Set(), new Map([[key, undefined]]))).toEqual([newer])
+  })
+})
+
+describe('cancelsInProgress', () => {
+  it('reads plain settings', () => {
+    expect(cancelsInProgress('on: push\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: true\njobs: {}\n')).toBe(true)
+    expect(cancelsInProgress('concurrency:\n  group: x\n  cancel-in-progress: false # keep\n')).toBe(false)
+    expect(cancelsInProgress('concurrency: { group: x, cancel-in-progress: true }\n')).toBe(true)
+  })
+  it('treats no concurrency, or a bare group, as not cancelling', () => {
+    expect(cancelsInProgress('on: push\njobs:\n  a:\n    runs-on: x\n')).toBe(false)
+    expect(cancelsInProgress('concurrency: ci\n')).toBe(false)
+    expect(cancelsInProgress('concurrency:\n  group: x\n')).toBe(false)
+  })
+  it('gives up on expressions and per-job concurrency', () => {
+    expect(cancelsInProgress("concurrency:\n  group: x\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n")).toBeUndefined()
+    expect(cancelsInProgress('jobs:\n  a:\n    concurrency:\n      group: x\n      cancel-in-progress: true\n')).toBeUndefined()
   })
 })

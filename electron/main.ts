@@ -12,6 +12,7 @@ import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment,
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
 import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from './gitlabAuth'
 import { planetHeadSha } from './planet'
+import { setWorkflowCheckoutsRoot } from './workflowConcurrency'
 import { listIssues } from './issues'
 import { createDraftReview, listPullRequests } from './pulls'
 import { DevServerRunner, validateDevStart, validateRunStart } from './devserver'
@@ -36,6 +37,7 @@ allowDeleteRoot(app.getPath('userData'))
 setAuditLog(path.join(app.getPath('userData'), 'audit.log'))
 const stateFile = () => path.join(app.getPath('userData'), 'state.json')
 const checkoutsRoot = () => path.join(app.getPath('userData'), 'checkouts')
+setWorkflowCheckoutsRoot(checkoutsRoot())
 // GitLab sign-ins are sealed with the OS keychain (Keychain, DPAPI, libsecret) when there is one.
 configureGitLabAuth({
   file: path.join(app.getPath('userData'), 'gitlab-auth.json'),

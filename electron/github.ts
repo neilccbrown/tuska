@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { resolveBinary } from './agent'
 import { buildEnv } from './env'
+import { cancelsInProgress, readWorkflowAt } from './workflowConcurrency'
 
 export interface RepoStats {
   /** Open issues (pull requests excluded), from the issues repo. */
@@ -257,17 +258,51 @@ const OK_CONCLUSIONS = ['success', 'skipped', 'neutral']
  * later run of that workflow on that branch for it, so the verdict follows the commit that superseded this one.
  * `branchRuns` are recent runs on the same branch(es); a cancelled run with nothing newer is a real cancellation.
  */
-export function resolveSuperseded(runs: any[], branchRuns: any[], movedOn: ReadonlySet<string> = new Set()): any[] {
+/**
+ * Whether this workflow evidently lets runs overlap and finish: some run of it on the branch completed fine even though a
+ * newer run of it had already started. Where a newer run cancels the older one that cannot happen. This is the guess used
+ * when the workflow file could not be read (see `cancelKey`).
+ */
+function runsOverlapToCompletion(r: any, branchRuns: any[]): boolean {
+  const same = branchRuns.filter((o) => o.workflow_id === r.workflow_id && o.head_branch === r.head_branch)
+  return same.some((x) => x.status === 'completed' && OK_CONCLUSIONS.includes(x.conclusion) && x.conclusion !== 'skipped'
+    && same.some((y) => y.head_sha !== x.head_sha && Date.parse(y.created_at) > Date.parse(x.created_at) && Date.parse(y.created_at) < Date.parse(x.updated_at)))
+}
+
+/** The later runs of the same workflow on the same branch, other commits only, newest first. */
+function laterRuns(r: any, branchRuns: any[]): any[] {
+  const created = Date.parse(r.created_at)
+  return branchRuns
+    .filter((o) => o.workflow_id === r.workflow_id && o.head_branch === r.head_branch && o.head_sha !== r.head_sha && Date.parse(o.created_at) > created)
+    .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
+}
+
+/**
+ * Names the workflow file a run belongs to, as of the commit of the run that followed it. Whether that newer run cancels
+ * the older one is up to the newer run's own concurrency setting, so that is the file to ask (see `cancelsByRun`).
+ */
+export const cancelKey = (newer: any): string => `${newer.head_sha}:${newer.path}`
+
+/**
+ * A run cancelled because a newer commit started the same workflow (concurrency) was not a failure. Stand in the newest
+ * later run of that workflow on that branch for it, so the verdict follows the commit that superseded this one.
+ * `branchRuns` are recent runs on the same branch(es); a cancelled run with nothing newer is a real cancellation.
+ * `cancels` says, per `cancelKey`, whether the newer run's workflow file cancels runs in progress: a failed run is only
+ * taken as killed by a newer run when it does. Where that is unknown the run history is used to guess.
+ */
+export function resolveSuperseded(runs: any[], branchRuns: any[], movedOn: ReadonlySet<string> = new Set(), cancels: ReadonlyMap<string, boolean | undefined> = new Map()): any[] {
   return runs.map((r) => {
     if (r.status !== 'completed' || OK_CONCLUSIONS.includes(r.conclusion)) return r
-    const created = Date.parse(r.created_at)
     const ended = Date.parse(r.updated_at)
-    const later = branchRuns
-      .filter((o) => o.workflow_id === r.workflow_id && o.head_branch === r.head_branch && o.head_sha !== r.head_sha && Date.parse(o.created_at) > created)
-      .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
+    const later = laterRuns(r, branchRuns)
     // A run that ended 'failure' after a newer run had already started was most likely killed by that run's concurrency
     // group (a step dies when the runner is cancelled), so it is superseded too; a failure from before then is real.
-    if (r.conclusion !== 'cancelled' && !later.some((o) => Date.parse(o.created_at) <= ended)) return r
+    if (r.conclusion !== 'cancelled') {
+      if (!later.some((o) => Date.parse(o.created_at) <= ended)) return r
+      const next = later[later.length - 1] // the run that started right after this one, which is the one that would cancel it
+      const known = cancels.get(cancelKey(next))
+      if (known === false || (known === undefined && runsOverlapToCompletion(r, branchRuns))) return r
+    }
     if (later[0]) return later[0]
     // The branch has moved past this commit but its newer run is not listed yet (GitHub is slow to show it): a cancellation
     // is most likely the newer push's doing, so keep waiting rather than report a failure.
@@ -276,8 +311,8 @@ export function resolveSuperseded(runs: any[], branchRuns: any[], movedOn: Reado
   })
 }
 
-export function classifyCommitRuns(runs: any[], branchRuns: any[] = [], movedOn: ReadonlySet<string> = new Set()): CommitCi {
-  runs = resolveSuperseded(runs, branchRuns, movedOn)
+export function classifyCommitRuns(runs: any[], branchRuns: any[] = [], movedOn: ReadonlySet<string> = new Set(), cancels: ReadonlyMap<string, boolean | undefined> = new Map()): CommitCi {
+  runs = resolveSuperseded(runs, branchRuns, movedOn, cancels)
   if (!runs.length) return { state: 'none', runs: 0 }
   const failed = runs.find((r) => r.status === 'completed' && !OK_CONCLUSIONS.includes(r.conclusion))
   if (failed) return { state: 'failed', runs: runs.length, failedName: String(failed.name ?? failed.display_title ?? 'workflow'), ...(typeof failed.html_url === 'string' && /^https:\/\//.test(failed.html_url) ? { failedUrl: failed.html_url } : {}) }
@@ -378,7 +413,17 @@ export async function getCommitCi(ciUrl: string | undefined, sha: unknown): Prom
     if (typeof head?.sha !== 'string') throw new Error('Unexpected response from GitHub')
     if (head.sha.toLowerCase() !== sha.toLowerCase() && !head.sha.toLowerCase().startsWith(sha.toLowerCase())) movedOn.add(branch)
   }
-  return { ...classifyCommitRuns(runs, branchRuns, movedOn), authenticated: via.gh }
+  // For each failed run that a newer run may have killed, ask the newer run's workflow file (from the local checkout) whether it cancels.
+  const cancels = new Map<string, boolean | undefined>()
+  for (const r of unsuccessful) {
+    if (r.conclusion === 'cancelled') continue
+    const later = laterRuns(r, branchRuns)
+    const next = later[later.length - 1]
+    if (!next || typeof next.path !== 'string' || typeof ciUrl !== 'string' || cancels.has(cancelKey(next))) continue
+    const text = await readWorkflowAt(ciUrl, next.head_sha, next.path)
+    cancels.set(cancelKey(next), text === undefined ? undefined : cancelsInProgress(text))
+  }
+  return { ...classifyCommitRuns(runs, branchRuns, movedOn, cancels), authenticated: via.gh }
 }
 
 /** One CI run as listed for the user to pick from. */

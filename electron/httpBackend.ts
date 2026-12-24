@@ -9,6 +9,7 @@ import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
 import { planetHeadSha } from './planet'
+import { setWorkflowCheckoutsRoot } from './workflowConcurrency'
 import { listIssues } from './issues'
 import { createDraftReview, listPullRequests } from './pulls'
 import { gitlabAccounts, gitlabSignOut, startGitLabSignIn } from './gitlabAuth'
@@ -75,6 +76,7 @@ function serveStatic(dir: string, pathname: string, res: http.ServerResponse) {
 
 export function createHttpBackend(ctx: HttpBackendContext) {
   const { checkouts: CHECKOUTS, hub, appVersion: APP_VERSION, dogfood: DOGFOOD, selfDir: SELF_DIR, runner, broker, runCommands, devServers, auth, hosts, origins } = ctx
+  setWorkflowCheckoutsRoot(CHECKOUTS)
   const remote = !!auth
 
   const sseClients = new Set<http.ServerResponse>()
