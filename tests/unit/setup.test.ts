@@ -387,13 +387,23 @@ describe('setupCheckout (real npm, offline)', () => {
     })
   })
 
-  it('respects the user’s own npm configuration: with ignore-scripts on, no install scripts run', async () => {
+  it('respects ignore-scripts from the user’s .npmrc: no install scripts run', async () => {
     const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
       scripts: { postinstall: `node -e "require('fs').writeFileSync('ran-script.txt','x')"` } })
     const co = await checkout(nodeRepo({ 'package.json': pkg }))
-    const r = await setupCheckout(co, { env: { ...process.env, npm_config_ignore_scripts: 'true' } })
+    const rc = path.join(tmpDir('tuska-npmrc-'), '.npmrc'); made.push(path.dirname(rc)); fs.writeFileSync(rc, 'ignore-scripts=true\n')
+    const r = await setupCheckout(co, { env: { ...process.env, npm_config_userconfig: rc, npm_config_ignore_scripts: 'false' } })
     expect(r.install?.ok).toBe(true)
     expect(fs.existsSync(path.join(co, 'ran-script.txt'))).toBe(false)
+  })
+
+  it('ignores an inherited npm_config_ignore_scripts env var, so a project .npmrc can enable install scripts', async () => {
+    const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
+      scripts: { postinstall: `node -e "require('fs').writeFileSync('ran-script.txt','x')"` } })
+    const co = await checkout(nodeRepo({ 'package.json': pkg, '.npmrc': 'ignore-scripts=false\n' }))
+    const r = await setupCheckout(co, { env: { ...process.env, npm_config_ignore_scripts: 'true' } })
+    expect(r.install?.ok).toBe(true)
+    expect(fs.existsSync(path.join(co, 'ran-script.txt'))).toBe(true)
   })
 
   it('does nothing for a project that is not Node', async () => {

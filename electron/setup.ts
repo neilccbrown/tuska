@@ -272,14 +272,19 @@ function runInstall(plan: InstallPlan, cwd: string, onLine: (line: string) => vo
     const bin = resolveBinary(plan.manager)
     if (!bin) return resolve({ ok: false, error: `${plan.manager} was not found. Install it (or enable corepack) and run \`${plan.label}\` in the checkout.` })
     const viaShell = process.platform === 'win32'
+    // npm exports its resolved config as npm_config_* variables to anything started through `npm run`, so a launcher's
+    // `ignore-scripts` from the user's ~/.npmrc would arrive here as an env var, outranking the project's own .npmrc.
+    // Drop it so npm resolves it from the .npmrc files (project over user) as it would in a terminal.
+    const installEnv = buildEnv('base', baseEnv)
+    for (const k of Object.keys(installEnv)) if (k.toLowerCase() === 'npm_config_ignore_scripts') delete installEnv[k]
     // Through a shell the command line is just concatenated, so a path with a space ("C:\Program Files\nodejs\npm.cmd") must be quoted.
     const child = spawn(viaShell && /\s/.test(bin) ? `"${bin}"` : bin, plan.args, {
       cwd,
       // Windows' .cmd shims can only be started through a shell; the arguments are fixed, never user input.
       shell: viaShell,
-      // The user's own npm configuration (registry, auth, ignore-scripts...) is inherited and respected.
+      // The user's own npm configuration (registry, auth...) is inherited and respected, `ignore-scripts` via the .npmrc files rather than an inherited env var.
       env: {
-        ...buildEnv('base', baseEnv),
+        ...installEnv,
         PATH: pathWith(bin, baseEnv),
         CI: '1', NO_COLOR: '1', FORCE_COLOR: '0',
         npm_config_fund: 'false', npm_config_audit: 'false', npm_config_update_notifier: 'false',
