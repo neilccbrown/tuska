@@ -11,7 +11,6 @@ import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
 import { configureGitLabAuth, gitlabAccounts, gitlabSignOut, startGitLabSignIn } from './gitlabAuth'
-import { planetHeadSha } from './planet'
 import { setWorkflowCheckoutsRoot } from './workflowConcurrency'
 import { listIssues } from './issues'
 import { createDraftReview, listPullRequests } from './pulls'
@@ -282,8 +281,7 @@ handle('repo:refresh-planet', (_e, gitUrl: string, minutes: number, upstreamUrl?
 
 handle('repo:remove', (_e, cwd: string, force?: boolean) => removeCheckout(checkoutsRoot(), cwd, force === true))
 
-handle('repo:stats', async (_e, req: { issuesUrl?: string; ciUrl?: string }) =>
-  getRepoStats(req?.issuesUrl, req?.ciUrl, req?.ciUrl ? await planetHeadSha(checkoutsRoot(), String(req.ciUrl)) : undefined))
+handle('repo:stats', (_e, req: { issuesUrl?: string; ciUrl?: string }) => getRepoStats(req?.issuesUrl, req?.ciUrl))
 
 handle('repo:ci-runs', (_e, req: unknown) => listCiRuns(req))
 

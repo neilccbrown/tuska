@@ -16,7 +16,7 @@ export interface Forge {
   ciLink(url: string, repoName: string): string | undefined
   /** The page listing a project's open issues. */
   issuesLink(url: string, repoName: string): string | undefined
-  getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats>
+  getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined): Promise<RepoStats>
   listCiRuns(ciUrl: string, page: number): Promise<CiRunList>
   getCommitCi(ciUrl: string | undefined, sha: unknown): Promise<CommitCi>
   getCommitsCi(ciUrl: string | undefined, shas: unknown): Promise<Record<string, CommitCi>>
@@ -80,7 +80,7 @@ function mergeStats(parts: RepoStats[]): RepoStats {
  * Counts open issues in `issuesUrl`'s project and queued/running CI runs in `ciUrl`'s project. They are separate because
  * for a fork, issues usually live upstream while CI runs on the fork. `unsupported` is set when neither is on a known host.
  */
-export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats & { unsupported?: boolean }> {
+export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined): Promise<RepoStats & { unsupported?: boolean }> {
   const [issuesForge, ciForge] = await Promise.all([forgeFor(issuesUrl), forgeFor(ciUrl)])
   if (!issuesForge && !ciForge) return { errors: {}, unsupported: true }
   const parts: Promise<RepoStats>[] = []
@@ -91,10 +91,10 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
       ...(ci && s.ciRepo && url ? { ciLink: f.ciLink(url, s.ciRepo) } : {}),
       ...(issues && s.issuesRepo && iUrl ? { issuesLink: f.issuesLink(iUrl, s.issuesRepo) } : {}),
     }))
-  if (issuesForge && issuesForge === ciForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, ciUrl, latestSha), true, ciUrl, true, issuesUrl))
+  if (issuesForge && issuesForge === ciForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, ciUrl), true, ciUrl, true, issuesUrl))
   else {
     if (issuesForge) parts.push(tag(issuesForge, issuesForge.getRepoStats(issuesUrl, undefined), false, undefined, true, issuesUrl))
-    if (ciForge) parts.push(tag(ciForge, ciForge.getRepoStats(undefined, ciUrl, latestSha), true, ciUrl, false, undefined))
+    if (ciForge) parts.push(tag(ciForge, ciForge.getRepoStats(undefined, ciUrl), true, ciUrl, false, undefined))
   }
   return mergeStats(await Promise.all(parts))
 }

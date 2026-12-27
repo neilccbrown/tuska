@@ -8,7 +8,6 @@ import { checkoutHistory, commitDetail, projectDir, projectHistory } from './his
 import { summarizeCommit } from './commitSummary'
 import { listCheckoutFiles, resolveInCheckout, readCheckoutFile, saveAttachment, searchCheckoutContent, writeCheckoutFile } from './files'
 import { getCommitCi, getCommitsCi, getCommitsPrs, getDefaultBranchCi, getRepoStats, listCiRuns } from './forge'
-import { planetHeadSha } from './planet'
 import { setWorkflowCheckoutsRoot } from './workflowConcurrency'
 import { listIssues } from './issues'
 import { createDraftReview, listPullRequests } from './pulls'
@@ -348,7 +347,7 @@ export function createHttpBackend(ctx: HttpBackendContext) {
     }
     if (req.method === 'POST' && url.pathname === '/api/repo-stats') {
       const { issuesUrl, ciUrl } = JSON.parse(await readBody(req))
-      return json(res, 200, await getRepoStats(issuesUrl, ciUrl, typeof ciUrl === 'string' && ciUrl ? await planetHeadSha(CHECKOUTS, ciUrl) : undefined))
+      return json(res, 200, await getRepoStats(issuesUrl, ciUrl))
     }
     if (req.method === 'POST' && url.pathname === '/api/commit-ci') {
       const { ciUrl, sha } = JSON.parse(await readBody(req))

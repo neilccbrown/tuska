@@ -188,7 +188,7 @@ async function count(promise: Promise<any>): Promise<number> {
  * Counts open issues in `issuesUrl`'s repo and queued/running CI runs in `ciUrl`'s repo.
  * They're separate because for a fork, issues usually live upstream while CI runs on the fork.
  */
-export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats> {
+export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined): Promise<RepoStats> {
   const issuesRepo = parseGitHubRepo(issuesUrl)
   const ciRepo = parseGitHubRepo(ciUrl)
   const stats: RepoStats = {
@@ -217,8 +217,8 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
       }))).then((ns) => ns.reduce((a, b) => a + b, 0)))
     ci('ciQueued', 'queued', ['queued', 'pending', 'waiting'])
     ci('ciRunning', 'in_progress', ['in_progress'])
-    // With no local checkout to say which commit matters (e.g. the upstream repo), judge the default branch's head.
-    const sha = latestSha ?? (async () => {
+    // Judge the default branch's head as the host has it now: a local copy can be behind the last push.
+    const sha = (async () => {
       const info = await ghGet(`repos/${ciRepo.owner}/${ciRepo.repo}`, {}, via)
       if (typeof info?.default_branch !== 'string') throw new Error('Unexpected response from GitHub')
       const head = await ghGet(`repos/${ciRepo.owner}/${ciRepo.repo}/commits/${encodeURIComponent(info.default_branch)}`, {}, via)

@@ -163,7 +163,7 @@ function pipelines(body: any): any[] {
 }
 
 /** Open issues in `issuesUrl`'s project and queued/running pipelines in `ciUrl`'s project. */
-export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined, latestSha?: string): Promise<RepoStats> {
+export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string | undefined): Promise<RepoStats> {
   const issuesRepo = parseGitLabRepo(issuesUrl)
   const ciRepo = parseGitLabRepo(ciUrl)
   const stats: RepoStats = { errors: {}, issuesRepo: issuesRepo?.path, ciRepo: ciRepo?.path }
@@ -190,8 +190,8 @@ export async function getRepoStats(issuesUrl: string | undefined, ciUrl: string 
       }))
     ci('ciQueued', 'pending', 'queued')
     ci('ciRunning', 'running', 'in_progress')
-    // With no local checkout to say which commit matters (e.g. the upstream repo), judge the default branch's head.
-    const sha = latestSha ?? (async () => {
+    // Judge the default branch's head as the host has it now: a local copy can be behind the last push.
+    const sha = (async () => {
       const info = await glGet(ciRepo, projectApi(ciRepo), {}, via)
       if (typeof info?.default_branch !== 'string') throw new Error('Unexpected response from GitLab')
       const head = await glGet(ciRepo, `${projectApi(ciRepo)}/repository/commits/${enc(info.default_branch)}`, {}, via)

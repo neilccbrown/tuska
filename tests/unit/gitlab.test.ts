@@ -231,9 +231,11 @@ describe('GitLab status figures', () => {
     gitlabApi({
       ...routes,
       'projects/up/stream/issues_statistics': { statistics: { counts: { opened: 40 } } },
+      'projects/g/p': { default_branch: 'main' },
+      'projects/g/p/repository/commits/main': { id: FULL },
       [`projects/g/p/pipelines?sha=${FULL}`]: [pipe(9, 'success')],
     })
-    const s = await getGitLabStats('https://gitlab.com/up/stream', 'https://gitlab.com/g/p', FULL)
+    const s = await getGitLabStats('https://gitlab.com/up/stream', 'https://gitlab.com/g/p')
     expect(s).toMatchObject({ issues: 40, issuesRepo: 'up/stream', ciRepo: 'g/p', ciLatest: { state: 'passed', runs: 1 } })
   })
 })

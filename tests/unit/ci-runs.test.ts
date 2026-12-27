@@ -6,7 +6,7 @@ import { listCiRuns } from '../../electron/forge'
 import { CI_PAGE_SIZE, getRepoStats, mapCiRuns } from '../../electron/github'
 import { pipelineAsRun } from '../../electron/gitlab'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const raw = (over = {}) => ({ id: 1, name: 'Tests', display_title: 'Change', html_url: 'https://github.com/o/r/actions/runs/1', status: 'completed', conclusion: 'success', head_branch: 'main', head_sha: 'abc', created_at: '2026-01-01T00:00:00Z', ...over })
 
@@ -46,9 +46,30 @@ describe('counting queued CI runs', () => {
       return { ok: true, status: 200, json: async () => ({ total_count: runs.length, workflow_runs: runs }) }
     })
     vi.stubGlobal('fetch', fetch)
-    const stats = await getRepoStats(undefined, 'https://github.com/o/ci-pending.git', 'abc')
+    const stats = await getRepoStats(undefined, 'https://github.com/o/ci-pending.git')
     expect(stats.ciQueued).toBe(3)
     expect(stats.ciRunning).toBe(0)
     expect(stats.ciLive).toHaveLength(3)
+  })
+})
+
+describe('the latest CI verdict', () => {
+  it("follows the default branch's head on the host, so a push shows without any local fetch", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    let head = 'a'.repeat(40)
+    const failedSha = head
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url)
+      const sha = u.searchParams.get('head_sha')
+      const body = u.pathname.endsWith('/commits/main') ? { sha: head }
+        : u.pathname === '/repos/o/ci-head' ? { default_branch: 'main' }
+        : { workflow_runs: sha ? [raw({ head_sha: sha, conclusion: sha === failedSha ? 'failure' : 'success' })] : [] }
+      return { ok: true, status: 200, json: async () => body }
+    }))
+    const verdict = async () => (await getRepoStats(undefined, 'https://github.com/o/ci-head.git')).ciLatest?.state
+    expect(await verdict()).toBe('failed')
+    head = 'b'.repeat(40)
+    vi.setSystemTime(Date.now() + 11_000) // past the window in which identical requests share an answer
+    expect(await verdict()).toBe('passed')
   })
 })
