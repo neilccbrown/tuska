@@ -38,6 +38,11 @@ async function checkout(origin: string): Promise<string> {
 const out = (cwd: string, cmd: string) => git(cwd, cmd).toString().trim()
 /** An environment in which install scripts run, whatever this machine's ~/.npmrc says (this one sets ignore-scripts=true). */
 const withScripts: NodeJS.ProcessEnv = { ...process.env, npm_config_ignore_scripts: 'false' }
+/** This process's environment with `set` applied. Names match case-insensitively, as on Windows, where CI may already define NPM_CONFIG_USERCONFIG. */
+function envWith(set: Record<string, string>, drop: string[] = []): NodeJS.ProcessEnv {
+  const gone = new Set([...Object.keys(set), ...drop].map((k) => k.toLowerCase()))
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !gone.has(k.toLowerCase()))), ...set }
+}
 
 describe('suggesting dev-server commands', () => {
   it('puts dev, start and serve first, and test/build-ish variants last, otherwise keeping package.json order', () => {
@@ -391,8 +396,8 @@ describe('setupCheckout (real npm, offline)', () => {
     const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
       scripts: { postinstall: `node -e "require('fs').writeFileSync('ran-script.txt','x')"` } })
     const co = await checkout(nodeRepo({ 'package.json': pkg }))
-    const rc = path.join(tmpDir('tuska-npmrc-'), '.npmrc'); made.push(path.dirname(rc)); fs.writeFileSync(rc, 'ignore-scripts=true\n')
-    const r = await setupCheckout(co, { env: { ...process.env, npm_config_userconfig: rc, npm_config_ignore_scripts: 'false' } })
+    const home = tmpDir('tuska-npmrc-'); made.push(home); fs.writeFileSync(path.join(home, '.npmrc'), 'ignore-scripts=true\n')
+    const r = await setupCheckout(co, { env: envWith({ npm_config_userconfig: path.join(home, '.npmrc'), HOME: home, USERPROFILE: home }, ['npm_config_ignore_scripts']) })
     expect(r.install?.ok).toBe(true)
     expect(fs.existsSync(path.join(co, 'ran-script.txt'))).toBe(false)
   })
@@ -401,7 +406,7 @@ describe('setupCheckout (real npm, offline)', () => {
     const pkg = JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: { 'local-dep': 'file:./local-dep' },
       scripts: { postinstall: `node -e "require('fs').writeFileSync('ran-script.txt','x')"` } })
     const co = await checkout(nodeRepo({ 'package.json': pkg, '.npmrc': 'ignore-scripts=false\n' }))
-    const r = await setupCheckout(co, { env: { ...process.env, npm_config_ignore_scripts: 'true' } })
+    const r = await setupCheckout(co, { env: envWith({ npm_config_ignore_scripts: 'true' }, ['npm_config_userconfig']) })
     expect(r.install?.ok).toBe(true)
     expect(fs.existsSync(path.join(co, 'ran-script.txt'))).toBe(true)
   })
