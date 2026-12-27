@@ -30,6 +30,7 @@ import { leaveFile } from './model/fileEditing'
 import { busyAgentCount, availableUpdate, cacheWarningReason, dismissCacheWarning, dogfoodEnabled, dogfoodState, dogfoodStatus, dogfoodUpdate, initDogfood } from './model/dogfood'
 import { HARNESS_IDS, harnessLabel } from './model/harness'
 import { defaultAiFor, defaultEffortLabel, defaultHarness, defaultModelLabel, harnessFor, setDefaultAi, theme } from './model/settings'
+import { useTabDot } from './model/tabDot'
 import { taskLabel } from './model/taskLabel'
 import { newTaskLabel } from './model/newTaskLabel'
 import type { DoneWhen } from './model/types'
@@ -279,6 +280,8 @@ watch(taskStatuses, (now, before) => {
   }
   if (lines.length) announcement.value = lines.join('. ')
 })
+
+useTabDot()
 
 // Quitting kills running agents, so ask first. Electron's main process does the asking (we just tell it the count);
 // in a browser, closing or reloading the tab only drops the page (the agents live in the backend) but is still worth a prompt.
