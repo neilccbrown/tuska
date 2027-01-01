@@ -195,14 +195,14 @@ jobs:
 
       - name: Download the packages
         if: matrix.test != 'packaged'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: tuska-${{ matrix.os }}
           path: release
 
       - name: Download the unpacked app
         if: matrix.test == 'packaged'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: unpacked-${{ matrix.os }}
 
@@ -315,7 +315,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       # Only the downloads: the unpacked-* artifacts are for the tests.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: tuska-*
           merge-multiple: true
