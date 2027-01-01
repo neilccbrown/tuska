@@ -47,7 +47,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -96,7 +96,7 @@ jobs:
           - os: windows-latest
             unpacked: win-unpacked
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -154,7 +154,7 @@ jobs:
     outputs:
       tests: ${{ steps.gate.outputs.tests }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: gate
         run: node scripts/ci-gate.mjs plan
         env:
@@ -176,7 +176,7 @@ jobs:
       TUSKA_EXPECTED_VERSION: ${{ needs.version.outputs.version }}
     steps:
       # The tests and their fixtures; the app under test comes from `package`.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -303,7 +303,7 @@ jobs:
       actions: read
     steps:
       # Before the download: checkout empties the workspace.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check that everything that should have passed did
         id: gate
