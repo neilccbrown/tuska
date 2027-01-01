@@ -118,7 +118,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       # What `publish` releases.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tuska-${{ matrix.os }}
           path: |
@@ -134,7 +134,7 @@ jobs:
         run: tar -cf unpacked.tar -C release ${{ matrix.unpacked }}
         shell: bash
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: unpacked-${{ matrix.os }}
           path: unpacked.tar
